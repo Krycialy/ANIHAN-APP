@@ -6,10 +6,16 @@ import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import AboutUs from '../components/settings-components/AboutUs';
+import HelpCenter from '../components/settings-components/HelpCenter';
+import PrivacyPolicy from '../components/settings-components/PrivacyPolicy';
+import ReportProblem from '../components/settings-components/ReportProblem';
+import TermsOfService from '../components/settings-components/TermsOfService';
 
 export default function ProfileScreen() {
   const [showProfileForm, setShowProfileForm] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const [currentView, setCurrentView] = useState<string>('main');
   const [formData, setFormData] = useState({
     email: '',
     password: '••••••••',
@@ -104,19 +110,19 @@ export default function ProfileScreen() {
         router.push('/manage-products');
         break;
       case 'report-problem':
-        Alert.alert('Report a Problem', 'Report problem functionality coming soon!');
+        setCurrentView('report-problem');
         break;
       case 'help-center':
-        Alert.alert('Help Center', 'Help center functionality coming soon!');
+        setCurrentView('help-center');
         break;
       case 'about-us':
-        Alert.alert('About Us', 'About us functionality coming soon!');
+        setCurrentView('about-us');
         break;
       case 'terms-service':
-        Alert.alert('Terms of Service', 'Terms of service functionality coming soon!');
+        setCurrentView('terms-service');
         break;
       case 'privacy-policy':
-        Alert.alert('Privacy Policy', 'Privacy policy functionality coming soon!');
+        setCurrentView('privacy-policy');
         break;
       default:
         break;
@@ -230,6 +236,27 @@ export default function ProfileScreen() {
 
   if (showProfileForm) {
     return <ProfileForm />;
+  }
+
+  // Render settings components based on current view
+  if (currentView === 'report-problem') {
+    return <ReportProblem onBack={() => setCurrentView('main')} />;
+  }
+
+  if (currentView === 'help-center') {
+    return <HelpCenter onBack={() => setCurrentView('main')} />;
+  }
+
+  if (currentView === 'about-us') {
+    return <AboutUs onBack={() => setCurrentView('main')} />;
+  }
+
+  if (currentView === 'terms-service') {
+    return <TermsOfService onBack={() => setCurrentView('main')} />;
+  }
+
+  if (currentView === 'privacy-policy') {
+    return <PrivacyPolicy onBack={() => setCurrentView('main')} />;
   }
 
   return (

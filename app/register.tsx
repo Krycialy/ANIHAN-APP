@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Alert, Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Animated, Image, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 export default function RegisterScreen() {
   const [fullName, setFullName] = useState('');
@@ -15,6 +15,8 @@ export default function RegisterScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [fadeAnim] = useState(new Animated.Value(0));
 
 
   const hashPassword = async (password: string): Promise<string> => {
@@ -79,28 +81,42 @@ export default function RegisterScreen() {
     setIsLoading(true);
     
     try {
-
-      const { data: existingUser, error: checkError } = await supabase
+      // Check for existing email
+      const { data: existingUserByEmail, error: emailCheckError } = await supabase
         .from('users')
         .select('email')
         .eq('email', emailAddress.trim())
         .maybeSingle();
 
-      if (checkError) {
-        Alert.alert('Registration Error', 'Failed to check existing user: ' + checkError.message);
+      if (emailCheckError) {
+        Alert.alert('Registration Error', 'Failed to check existing email: ' + emailCheckError.message);
         return;
       }
 
-      if (existingUser) {
+      if (existingUserByEmail) {
         Alert.alert('Registration Error', 'An account with this email already exists. Please use a different email or try logging in.');
         return;
       }
 
-      const hashedPassword = await hashPassword(password);
-      console.log('Registration - Original password:', password);
-      console.log('Registration - Hashed password:', hashedPassword);
+      const { data: existingUserByPhone, error: phoneCheckError } = await supabase
+        .from('users')
+        .select('phone_number')
+        .eq('phone_number', phoneNumber.trim())
+        .maybeSingle();
 
-      const userId = Math.random().toString(36).substring(2) + Date.now().toString(36);
+      if (phoneCheckError) {
+        Alert.alert('Registration Error', 'Failed to check existing phone number: ' + phoneCheckError.message);
+        return;
+      }
+
+      if (existingUserByPhone) {
+        Alert.alert('Registration Error', 'An account with this phone number already exists. Please use a different phone number.');
+        return;
+      }
+
+      const hashedPassword = await hashPassword(password);
+
+      const userId = Crypto.randomUUID();
 
       const { error: insertError } = await supabase
         .from('users')
@@ -111,7 +127,6 @@ export default function RegisterScreen() {
             phone_number: phoneNumber.trim(),
             email: emailAddress.trim(),
             password_hash: hashedPassword,
-            is_active: true,
             created_at: new Date().toISOString(),
           }
         ]);
@@ -127,20 +142,31 @@ export default function RegisterScreen() {
       setPassword('');
       setConfirmPassword('');
 
-      Alert.alert(
-        'Registration Successful!', 
-        'Your account has been created successfully. You can now log in.',
-        [
-          {
-            text: 'Go to Login',
-            onPress: () => router.push('/login')
-          }
-        ]
-      );
+      // Show professional success modal
+      setShowSuccessModal(true);
+      
+      // Animate modal appearance
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
+
+      // Auto-redirect to login after 2.5 seconds
+      setTimeout(() => {
+        // Hide modal with animation
+        Animated.timing(fadeAnim, {
+          toValue: 0,
+          duration: 200,
+          useNativeDriver: true,
+        }).start(() => {
+          setShowSuccessModal(false);
+          router.push('/login');
+        });
+      }, 2500);
         
     } catch (error) {
       Alert.alert('Error', 'An unexpected error occurred. Please try again.');
-      console.error('Registration error:', error);
     } finally {
       setIsLoading(false);
     }
@@ -242,6 +268,32 @@ export default function RegisterScreen() {
           <Text style={styles.signInLink}>Sign In</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Professional Success Modal */}
+      <Modal
+        visible={showSuccessModal}
+        transparent={true}
+        animationType="none"
+        statusBarTranslucent={true}
+      >
+        <View style={styles.modalOverlay}>
+          <Animated.View style={[styles.successModal, { opacity: fadeAnim }]}>
+            <View style={styles.successIconContainer}>
+              <FontAwesome name="check-circle" size={60} color="#4CAF50" />
+            </View>
+            <Text style={styles.successTitle}>Registration Successful!</Text>
+            <Text style={styles.successMessage}>
+              Your account has been created successfully.{'\n'}
+              Redirecting to login...
+            </Text>
+            <View style={styles.loadingContainer}>
+              <View style={styles.loadingBar}>
+                <View style={styles.loadingProgress} />
+              </View>
+            </View>
+          </Animated.View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -332,5 +384,65 @@ const styles = StyleSheet.create({
     color: '#4CAF50',
     fontSize: 14,
     fontWeight: '500',
+  },
+  // Professional Success Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  successModal: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 30,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 10,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    elevation: 10,
+    minWidth: 300,
+  },
+  successIconContainer: {
+    backgroundColor: '#E8F5E8',
+    borderRadius: 50,
+    padding: 20,
+    marginBottom: 20,
+  },
+  successTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  successMessage: {
+    fontSize: 16,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 24,
+    marginBottom: 25,
+  },
+  loadingContainer: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  loadingBar: {
+    width: 200,
+    height: 4,
+    backgroundColor: '#E0E0E0',
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  loadingProgress: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#4CAF50',
+    borderRadius: 2,
   },
 });

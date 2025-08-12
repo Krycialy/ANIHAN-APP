@@ -1,3 +1,5 @@
+import { supabase } from '../lib/supabase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
@@ -127,6 +129,28 @@ export default function HomeScreen() {
     }
   }, [navigation]);
 
+  const handleJournalPress = async () => {
+    try {
+      const email = await AsyncStorage.getItem('userEmail');
+      if (!email) {
+        router.push('/user-journal');
+        return;
+      }
+      const { data, error } = await supabase
+        .from('store-owner')
+        .select('email')
+        .eq('email', email)
+        .single();
+      if (data && data.email) {
+        router.push('/sellers-journal');
+      } else {
+        router.push('/user-journal');
+      }
+    } catch (err) {
+      router.push('/user-journal');
+    }
+  };
+
   return (
     <View style={styles.container}>
 
@@ -142,16 +166,13 @@ export default function HomeScreen() {
           <Ionicons name="search" size={20} color="#999" style={styles.searchIcon} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search products..."
+            placeholder="Search"
             placeholderTextColor="#999"
           />
         </View>
         <View style={styles.headerIcons}>
           <TouchableOpacity style={styles.headerIconButton}>
             <Ionicons name="heart-outline" size={24} color="#333" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.headerIconButton} onPress={() => router.push('/journal')}>
-            <Ionicons name="reader-outline" size={24} color="#333" />
           </TouchableOpacity>
           <TouchableOpacity style={styles.headerIconButton}>
             <Ionicons name="filter-outline" size={24} color="#333" />
@@ -295,7 +316,8 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 16,
+    paddingTop: 14.5,
+    fontSize: 13,
     color: '#333',
   },
   headerIcons: {

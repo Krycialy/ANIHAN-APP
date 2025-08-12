@@ -5,13 +5,17 @@ import { useNavigation } from '@react-navigation/native';
 import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Alert, Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Animated, Image, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [showErrorModal, setShowErrorModal] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [errorTitle, setErrorTitle] = useState('');
+  const [fadeAnim] = useState(new Animated.Value(0));
 
   const verifyPassword = async (inputPassword: string, storedHash: string): Promise<boolean> => {
     try {
@@ -62,19 +66,43 @@ export default function LoginScreen() {
     }
   }, [navigation]);
 
+  const showError = (title: string, message: string) => {
+    setErrorTitle(title);
+    setErrorMessage(message);
+    setShowErrorModal(true);
+    
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const hideError = () => {
+    Animated.timing(fadeAnim, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      setShowErrorModal(false);
+      setErrorTitle('');
+      setErrorMessage('');
+    });
+  };
+
   const validateForm = () => {
     if (!email.trim()) {
-      Alert.alert('Error', 'Please enter your email address');
+      showError('Error', 'Please enter your email address');
       return false;
     }
     if (!password.trim()) {
-      Alert.alert('Error', 'Please enter your password');
+      showError('Error', 'Please enter your password');
       return false;
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
-      Alert.alert('Error', 'Please enter a valid email address');
+      showError('Error', 'Please enter a valid email address');
       return false;
     }
 
@@ -92,39 +120,46 @@ export default function LoginScreen() {
         .from('users')
         .select('*')
         .eq('email', email.trim())
-        .eq('is_active', true)
         .maybeSingle();
 
       if (userError) {
-        Alert.alert('Login Error', 'Failed to verify credentials: ' + userError.message);
+        showError('Login Error', 'Failed to verify credentials: ' + userError.message);
         return;
       }
 
       if (!userData) {
-        Alert.alert('Login Error', 'Invalid email or password. Please check your credentials.');
+        showError('Login Error', 'Invalid email or password. Please check your credentials.');
         return;
       }
 
       const isPasswordValid = await verifyPassword(password, userData.password_hash);
       
       if (!isPasswordValid) {
-        Alert.alert('Login Error', 'Invalid email or password. Please check your credentials.');
+        showError('Login Error', 'Invalid email or password. Please check your credentials.');
         return;
       }
+
+      const { data: storeData, error: storeError } = await supabase
+        .from('store-owner')
+        .select('*')
+        .eq('user_id', userData.id)
+        .maybeSingle();
+
+      const hasStore = !storeError && storeData;
 
       await AsyncStorage.setItem('currentUser', JSON.stringify({
         id: userData.id,
         email: userData.email,
         fullName: userData.full_name,
         phoneNumber: userData.phone_number,
-        isActive: userData.is_active,
-        createdAt: userData.created_at
+        createdAt: userData.created_at,
+        hasStore: hasStore
       }));
       
       router.replace('/home');
       
     } catch (error) {
-      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+      showError('Error', 'An unexpected error occurred. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -194,6 +229,27 @@ export default function LoginScreen() {
           <Text style={styles.signUpLink}>Sign Up</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Professional Error Modal */}
+      <Modal
+        visible={showErrorModal}
+        transparent={true}
+        animationType="none"
+        statusBarTranslucent={true}
+      >
+        <View style={styles.modalOverlay}>
+          <Animated.View style={[styles.errorModal, { opacity: fadeAnim }]}>
+            <View style={styles.errorIconContainer}>
+              <FontAwesome name="exclamation-triangle" size={50} color="#f44336" />
+            </View>
+            <Text style={styles.errorTitle}>{errorTitle}</Text>
+            <Text style={styles.errorMessage}>{errorMessage}</Text>
+            <TouchableOpacity style={styles.errorButton} onPress={hideError}>
+              <Text style={styles.errorButtonText}>OK</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -293,5 +349,62 @@ const styles = StyleSheet.create({
     color: '#4CAF50',
     fontSize: 14,
     fontWeight: '500',
+  },
+  // Professional Error Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  errorModal: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 30,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 10,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    elevation: 10,
+    minWidth: 300,
+    maxWidth: 350,
+  },
+  errorIconContainer: {
+    backgroundColor: '#FFEBEE',
+    borderRadius: 50,
+    padding: 20,
+    marginBottom: 20,
+  },
+  errorTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  errorMessage: {
+    fontSize: 16,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 24,
+    marginBottom: 25,
+  },
+  errorButton: {
+    backgroundColor: '#f44336',
+    paddingHorizontal: 30,
+    paddingVertical: 12,
+    borderRadius: 8,
+    minWidth: 100,
+  },
+  errorButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'center',
   },
 });

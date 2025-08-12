@@ -1,6 +1,7 @@
 import { FontAwesome5 } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface NavIconProps {
@@ -26,6 +27,32 @@ interface BottomNavigationProps {
 }
 
 export default function BottomNavigation({ activeTab = 'home' }: BottomNavigationProps) {
+  const [hasStore, setHasStore] = useState(false);
+
+  useEffect(() => {
+    checkUserStoreStatus();
+  }, []);
+
+  const checkUserStoreStatus = async () => {
+    try {
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      if (currentUserString) {
+        const currentUser = JSON.parse(currentUserString);
+        setHasStore(currentUser.hasStore || false);
+      }
+    } catch (error) {
+      console.error('Error checking user store status:', error);
+    }
+  };
+
+  const handleProfilePress = () => {
+    if (hasStore) {
+      router.push('/sellers-manageproducts');
+    } else {
+      router.push('/manage-products');
+    }
+  };
+
   return (
     <View style={styles.bottomNavigation}>
       <NavIcon 
@@ -53,7 +80,7 @@ export default function BottomNavigation({ activeTab = 'home' }: BottomNavigatio
         name="user" 
         label="Profile" 
         isActive={activeTab === 'profile'}
-        onPress={() => router.push('/manage-products')}
+        onPress={handleProfilePress}
       />
     </View>
   );

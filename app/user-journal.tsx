@@ -1,4 +1,4 @@
-import { FontAwesome5, Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
@@ -28,12 +28,13 @@ interface Field {
 
 export default function JournalScreen() {
   const currentDate = new Date();
-  const [selectedDate, setSelectedDate] = useState(currentDate.getDate());
-  
+  const [displayedDate, setDisplayedDate] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState(displayedDate.getDate());
+
   const monthNames = ["January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"];
-  const currentMonth = monthNames[currentDate.getMonth()] + " " + currentDate.getFullYear();
-  
+  const currentMonth = monthNames[displayedDate.getMonth()] + " " + displayedDate.getFullYear();
+
   const [weatherData, setWeatherData] = useState<WeatherData>({
     temperature: 24,
     description: 'Loading weather...',
@@ -45,32 +46,7 @@ export default function JournalScreen() {
   });
   const [isLoadingWeather, setIsLoadingWeather] = useState(true);
 
-  const [fields] = useState<Field[]>([
-    {
-      id: '1',
-      name: 'Tomatoes',
-      crop: 'Tomato Plants',
-      progress: '12 / 14',
-      icon: '🍅',
-      color: '#FF6B6B'
-    },
-    {
-      id: '2',
-      name: 'Lettuce',
-      crop: 'Lettuce Heads',
-      progress: '10 / 16',
-      icon: '🥬',
-      color: '#4CAF50'
-    },
-    {
-      id: '3',
-      name: 'Rice',
-      crop: 'Rice Field',
-      progress: '2.6 / 10',
-      icon: '🌾',
-      color: '#FFC107'
-    }
-  ]);
+  // ...existing code...
 
   const navigation = useNavigation();
   useEffect(() => {
@@ -280,17 +256,29 @@ export default function JournalScreen() {
     return weeks;
   };
   
-  const calendarDays = getDaysInMonth(currentDate);
-  const today = currentDate.getDate();
+  const calendarDays = getDaysInMonth(displayedDate);
+  const today = (displayedDate.getFullYear() === currentDate.getFullYear() && displayedDate.getMonth() === currentDate.getMonth()) ? currentDate.getDate() : null;
 
   const handleDatePress = (day: number | null) => {
     if (day) {
       setSelectedDate(day);
-
-      if (day === today) {
-        router.push('/task');
-      }
     }
+  };
+
+  const handlePrevMonth = () => {
+    setDisplayedDate(prev => {
+      const prevMonth = new Date(prev.getFullYear(), prev.getMonth() - 1, 1);
+      setSelectedDate(1);
+      return prevMonth;
+    });
+  };
+
+  const handleNextMonth = () => {
+    setDisplayedDate(prev => {
+      const nextMonth = new Date(prev.getFullYear(), prev.getMonth() + 1, 1);
+      setSelectedDate(1);
+      return nextMonth;
+    });
   };
 
   return (
@@ -350,11 +338,11 @@ export default function JournalScreen() {
 
         <View style={styles.calendarSection}>
           <View style={styles.calendarHeader}>
-            <TouchableOpacity>
+            <TouchableOpacity onPress={handlePrevMonth}>
               <Ionicons name="chevron-back" size={20} color="#666" />
             </TouchableOpacity>
             <Text style={styles.monthYear}>{currentMonth}</Text>
-            <TouchableOpacity>
+            <TouchableOpacity onPress={handleNextMonth}>
               <Ionicons name="chevron-forward" size={20} color="#666" />
             </TouchableOpacity>
           </View>
@@ -374,71 +362,24 @@ export default function JournalScreen() {
                     key={dayIndex}
                     style={[
                       styles.calendarDay,
-                      day === selectedDate && styles.selectedDay,
-                      day === today && styles.todayDay
+                      day && day === today ? styles.selectedDay : null
                     ]}
                     onPress={() => handleDatePress(day)}
+                    disabled={!day}
                   >
-                    {day && (
+                    {day ? (
                       <Text style={[
                         styles.calendarDayText,
-                        day === selectedDate && styles.selectedDayText,
-                        day === today && styles.todayText
+                        day === today && styles.selectedDayText
                       ]}>
                         {day}
                       </Text>
-                    )}
+                    ) : null}
                   </TouchableOpacity>
                 ))}
               </View>
             ))}
           </View>
-        </View>
-
-        <View style={styles.fieldsSection}>
-          <View style={styles.fieldsSectionHeader}>
-            <View style={styles.topButtonsRow}>
-              <TouchableOpacity 
-                style={styles.myJournalButton}
-                onPress={() => router.push('/my-journal')}
-              >
-                <Text style={styles.myJournalButtonText}>My Journal</Text>
-              </TouchableOpacity>
-              <TouchableOpacity 
-                style={styles.newFieldButton}
-                onPress={() => router.push('/new-journal')}
-              >
-                <Text style={styles.newFieldButtonText}>New Field +</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={styles.bottomHeaderRow}>
-              <TouchableOpacity style={styles.fieldsHeaderButton}>
-                <Text style={styles.fieldsHeaderTitle}>My Fields</Text>
-                <View style={styles.fieldsIconContainer}>
-                  <FontAwesome5 name="leaf" size={12} color="#4CAF50" />
-                </View>
-              </TouchableOpacity>
-              <TouchableOpacity>
-                <Text style={styles.seeAllText}>See All</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.fieldsScroll}>
-            <View style={styles.fieldsContainer}>
-              {fields.map((field) => (
-                <TouchableOpacity key={field.id} style={styles.fieldCard}>
-                  <View style={styles.fieldIconDisplay}>
-                    <Text style={[styles.fieldMainIcon, { color: field.color }]}>{field.icon}</Text>
-                  </View>
-                  <View style={styles.fieldInfo}>
-                    <Text style={styles.fieldName}>{field.name}</Text>
-                    <Text style={styles.fieldProgress}>{field.progress}</Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </ScrollView>
         </View>
 
         <View style={{ height: 100 }} />
@@ -668,174 +609,5 @@ const styles = StyleSheet.create({
     marginLeft: 5,
     fontWeight: '500',
   },
-  fieldsSection: {
-    backgroundColor: '#fff',
-    paddingVertical: 20,
-    paddingHorizontal: 20,
-    marginTop: 0,
-  },
-  fieldsSectionHeader: {
-    marginBottom: 16,
-  },
-  topButtonsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-    gap: 110,
-  },
-  bottomHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  fieldsHeaderButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  fieldsHeaderTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-    marginRight: 8,
-  },
-  fieldsIconContainer: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#E8F5E8',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  myJournalButton: {
-    backgroundColor: '#fff',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
-    
-  },
-  myJournalButtonText: {
-    fontSize: 13,
-    color: '#333',
-    fontWeight: '500',
-    
-  },
-  newFieldButton: {
-    backgroundColor: '#4CAF50',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.15,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  newFieldButtonText: {
-    fontSize: 13,
-    color: '#fff',
-    fontWeight: '500',
-  },
-  seeAllText: {
-    fontSize: 14,
-    color: '#4CAF50',
-    fontWeight: '600',
-  },
-  fieldsScroll: {
-    marginHorizontal: -20,
-    paddingHorizontal: 20,
-  },
-  fieldsContainer: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  fieldCard: {
-    width: 120,
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-    marginRight: 12,
-  },
-  fieldIconDisplay: {
-    height: 80,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f8f9fa',
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-  },
-  fieldMainIcon: {
-    fontSize: 40,
-    marginBottom: 4,
-  },
-  fieldImageContainer: {
-    position: 'relative',
-    height: 80,
-  },
-  fieldBackgroundImage: {
-    width: '100%',
-    height: '100%',
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-  },
-  fieldImage: {
-    width: '100%',
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-  },
-  fieldIcon: {
-    fontSize: 20,
-    textShadowColor: 'rgba(0, 0, 0, 0.5)',
-    textShadowOffset: { width: 1, height: 1 },
-    textShadowRadius: 3,
-  },
-  fieldIconContainer: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  fieldImageOverlay: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 30,
-    backgroundColor: 'rgba(0,0,0,0.2)',
-  },
-  fieldInfo: {
-    padding: 12,
-    backgroundColor: '#fff',
-  },
-  fieldName: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 2,
-  },
-  fieldProgress: {
-    fontSize: 12,
-    color: '#666',
-  },
+  // ...existing code...
 });

@@ -1,12 +1,24 @@
 import { FontAwesome5 } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
-import React, { useEffect } from 'react';
-import { ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Alert, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import { supabase } from '../lib/supabase';
+
+interface UserData {
+  id: string;
+  email: string;
+  fullName: string;
+  phoneNumber: string;
+  hasStore?: boolean;
+}
 
 export default function ManageProductsScreen() {
+  const [userData, setUserData] = useState<UserData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   const navigation = useNavigation();
   useEffect(() => {
@@ -16,7 +28,67 @@ export default function ManageProductsScreen() {
         gestureEnabled: true,
       });
     }
+    loadUserData();
   }, [navigation]);
+
+  const loadUserData = async () => {
+    try {
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      
+      if (currentUserString) {
+        const currentUser = JSON.parse(currentUserString);
+        setUserData(currentUser);
+      }
+    } catch (error) {
+      console.error('Error loading user data:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleStartSelling = async () => {
+    try {
+      // Get current user from AsyncStorage
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      
+      if (!currentUserString) {
+        Alert.alert('Error', 'You must be logged in to start selling');
+        return;
+      }
+
+      const currentUser = JSON.parse(currentUserString);
+
+      // Check if user has existing store data
+      const { data: storeData, error } = await supabase
+        .from('store-owner')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .maybeSingle();
+
+      if (error) {
+        console.error('Error checking store data:', error);
+        Alert.alert('Error', 'Failed to check store information. Please try again.');
+        return;
+      }
+
+      if (storeData) {
+        // User has existing store, update their hasStore status and redirect to my-store
+        const updatedUser = {
+          ...currentUser,
+          hasStore: true
+        };
+        await AsyncStorage.setItem('currentUser', JSON.stringify(updatedUser));
+        navigation.navigate('my-store' as never);
+      } else {
+        // User has no store, redirect to store registration
+        router.push('/store-registration');
+      }
+
+    } catch (error) {
+      console.error('Error in handleStartSelling:', error);
+      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -30,18 +102,24 @@ export default function ManageProductsScreen() {
       <View style={styles.header}>
         <View style={styles.profileSection}>
           <View style={styles.profileImage}>
-            <Text style={styles.profileInitial}>J</Text>
+            <Text style={styles.profileInitial}>
+              {userData?.fullName ? userData.fullName.charAt(0).toUpperCase() : 'U'}
+            </Text>
           </View>
           <View style={styles.profileInfo}>
-            <Text style={styles.profileName}>Joren Mateo</Text>
+            <Text style={styles.profileName}>
+              {userData?.fullName || 'Loading...'}
+            </Text>
             <View style={styles.statusContainer}>
               <View style={styles.statusDot} />
-              <Text style={styles.statusText}>New 13</Text>
+              <Text style={styles.statusText}>
+                {userData ? 'Online' : 'Loading...'}
+              </Text>
             </View>
           </View>
         </View>
         <View style={styles.headerIcons}>
-          <TouchableOpacity style={styles.iconButton}>
+          <TouchableOpacity style={styles.iconButton} onPress={() => router.push('/user-journal')}>
             <FontAwesome5 name="book-open" size={22} color="#333" />
           </TouchableOpacity>
           <TouchableOpacity style={styles.iconButton} onPress={() => router.push('/profile')}>
@@ -100,14 +178,6 @@ export default function ManageProductsScreen() {
             <Text style={styles.actionText}>My Review</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.actionButton}>
-            <FontAwesome5 name="eye" size={16} color="#4CAF50" />
-            <Text style={styles.actionText}>View Products</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.actionButton}>
-            <FontAwesome5 name="chart-line" size={16} color="#4CAF50" />
-            <Text style={styles.actionText}>View Analytics</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.actionButton}>
             <FontAwesome5 name="ticket-alt" size={16} color="#4CAF50" />
             <Text style={styles.actionText}>Get Vouchers</Text>
           </TouchableOpacity>
@@ -115,7 +185,7 @@ export default function ManageProductsScreen() {
             <FontAwesome5 name="coins" size={16} color="#4CAF50" />
             <Text style={styles.actionText}>Daily Coins</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.actionButton}>
+          <TouchableOpacity style={styles.actionButton} onPress={handleStartSelling}>
             <FontAwesome5 name="store" size={16} color="#4CAF50" />
             <Text style={styles.actionText}>Start Selling</Text>
           </TouchableOpacity>
@@ -128,7 +198,116 @@ export default function ManageProductsScreen() {
               <Text style={styles.seeAllText}>See all</Text>
             </TouchableOpacity>
           </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.productsScroll} contentContainerStyle={styles.productsScrollContent}>
+            <View style={styles.productItem}>
+              <View style={styles.productImageContainer}>
+                <FontAwesome5 name="seedling" size={24} color="#8BC34A" />
+              </View>
+              <Text style={styles.productName}>Sitao</Text>
+              <Text style={styles.productPrice}>₱99.99</Text>
+              <View style={styles.productRating}>
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#E0E0E0" solid />
+                <Text style={styles.ratingText}>4.1</Text>
+              </View>
+            </View>
+            
+            <View style={styles.productItem}>
+              <View style={styles.productImageContainer}>
+                <FontAwesome5 name="lemon" size={24} color="#FFD700" />
+              </View>
+              <Text style={styles.productName}>Kalabasa</Text>
+              <Text style={styles.productPrice}>₱89.99</Text>
+              <View style={styles.productRating}>
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <Text style={styles.ratingText}>4.8</Text>
+              </View>
+            </View>
+            
+            <View style={styles.productItem}>
+              <View style={styles.productImageContainer}>
+                <FontAwesome5 name="apple-alt" size={24} color="#FF6B6B" />
+              </View>
+              <Text style={styles.productName}>Ampalaya</Text>
+              <Text style={styles.productPrice}>₱129.99</Text>
+              <View style={styles.productRating}>
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#E0E0E0" solid />
+                <Text style={styles.ratingText}>4.2</Text>
+              </View>
+            </View>
+          </ScrollView>
         </View>
+
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Recommended Products</Text>
+            <TouchableOpacity>
+              <Text style={styles.seeAllText}>See all</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.productsScroll} contentContainerStyle={styles.productsScrollContent}>
+            <View style={styles.productItem}>
+              <View style={styles.productImageContainer}>
+                <FontAwesome5 name="carrot" size={24} color="#FF8C00" />
+              </View>
+              <Text style={styles.productName}>Carrot</Text>
+              <Text style={styles.productPrice}>₱79.99</Text>
+              <View style={styles.productRating}>
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <Text style={styles.ratingText}>4.9</Text>
+              </View>
+            </View>
+            
+            <View style={styles.productItem}>
+              <View style={styles.productImageContainer}>
+                <FontAwesome5 name="leaf" size={24} color="#228B22" />
+              </View>
+              <Text style={styles.productName}>Kangkong</Text>
+              <Text style={styles.productPrice}>₱59.99</Text>
+              <View style={styles.productRating}>
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#E0E0E0" solid />
+                <Text style={styles.ratingText}>4.3</Text>
+              </View>
+            </View>
+            
+            <View style={styles.productItem}>
+              <View style={styles.productImageContainer}>
+                <FontAwesome5 name="pepper-hot" size={24} color="#DC143C" />
+              </View>
+              <Text style={styles.productName}>Sili</Text>
+              <Text style={styles.productPrice}>₱149.99</Text>
+              <View style={styles.productRating}>
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#FFD700" solid />
+                <FontAwesome5 name="star" size={10} color="#E0E0E0" solid />
+                <Text style={styles.ratingText}>4.0</Text>
+              </View>
+            </View>
+          </ScrollView>
+        </View>
+
+        <View style={{ height: 100 }} />
       </ScrollView>
 
       <BottomNavigation activeTab="profile" />
@@ -313,6 +492,69 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#4CAF50',
     marginLeft: 8,
+    fontWeight: '500',
+  },
+  productsScroll: {
+    marginTop: 10,
+    marginBottom: 10,
+  },
+  productsScrollContent: {
+    gap: 12,
+    paddingHorizontal: 2,
+  },
+  productsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  productItem: {
+    flex: 1,
+    backgroundColor: '#f9f9f9',
+    borderRadius: 8,
+    padding: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  productImageContainer: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#fff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  productName: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#333',
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  productPrice: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#4CAF50',
+    marginBottom: 4,
+  },
+  productRating: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  ratingText: {
+    fontSize: 10,
+    color: '#666',
+    marginLeft: 4,
     fontWeight: '500',
   },
 });
