@@ -34,13 +34,12 @@ function NewJournal() {
   };
 
   const handleSubmit = () => {
-    // Validate required fields
+   
     if (!formData.farmerName || !formData.location || !formData.typeOfCrop) {
       Alert.alert('Error', 'Please fill in all required fields');
       return;
     }
 
-    // Save journal entry logic here
     Alert.alert(
       'Success', 
       'Journal entry saved successfully!', 
@@ -64,7 +63,6 @@ function NewJournal() {
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.form}>
           
-          {/* Farmer/Operator Name */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Farmer/Operator Name</Text>
             <TextInput
@@ -76,7 +74,6 @@ function NewJournal() {
             />
           </View>
 
-          {/* Contact Number */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Contact Number</Text>
             <TextInput
@@ -89,7 +86,6 @@ function NewJournal() {
             />
           </View>
 
-          {/* Location */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Location</Text>
             <View style={styles.inputWithIcon}>
@@ -106,7 +102,6 @@ function NewJournal() {
             </View>
           </View>
 
-          {/* Date to try */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Date to try</Text>
             <View style={styles.inputWithIcon}>
@@ -121,7 +116,6 @@ function NewJournal() {
             </View>
           </View>
 
-          {/* Type of Crop */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Type of Crop</Text>
             <TextInput
@@ -133,7 +127,6 @@ function NewJournal() {
             />
           </View>
 
-          {/* Target Value */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Target Value</Text>
             <TextInput
@@ -146,7 +139,6 @@ function NewJournal() {
             />
           </View>
 
-          {/* Harvest Timing */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Harvest Timing</Text>
             <View style={styles.inputWithIcon}>
@@ -163,7 +155,6 @@ function NewJournal() {
             </View>
           </View>
 
-          {/* Submit Button */}
           <View style={styles.formSubmitContainer}>
             <TouchableOpacity style={styles.submitButton} onPress={handleSubmit}>
               <Text style={styles.submitButtonText}>ENTER JOURNAL</Text>

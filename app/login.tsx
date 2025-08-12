@@ -13,22 +13,19 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Password verification function
   const verifyPassword = async (inputPassword: string, storedHash: string): Promise<boolean> => {
     try {
-      // Check if stored hash exists
+
       if (!storedHash) {
         return false;
       }
       
-      // Check if it's a plain text password (for testing)
       if (storedHash === inputPassword) {
         return true;
       }
       
-      // Check if the stored hash has the expected format (salt:hash)
       if (!storedHash.includes(':')) {
-        // Try direct SHA256 hash without salt
+      
         const directHash = await Crypto.digestStringAsync(
           Crypto.CryptoDigestAlgorithm.SHA256,
           inputPassword
@@ -37,17 +34,14 @@ export default function LoginScreen() {
         
         if (directMatch) return true;
         
-        // If still no match, return false
         return false;
       }
       
-      // Split the stored hash to get salt and hash
       const [salt, hash] = storedHash.split(':');
       if (!salt || !hash) {
         return false;
       }
       
-      // Hash the input password with the same salt
       const saltedInputPassword = inputPassword + salt;
       
       const inputHash = await Crypto.digestStringAsync(
@@ -55,14 +49,12 @@ export default function LoginScreen() {
         saltedInputPassword
       );
       
-      // Compare the hashes
       return inputHash === hash;
     } catch (error) {
       return false;
     }
   };
 
-  // Hide header if navigation exists
   const navigation = useNavigation();
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -70,7 +62,6 @@ export default function LoginScreen() {
     }
   }, [navigation]);
 
-  // Validation function
   const validateForm = () => {
     if (!email.trim()) {
       Alert.alert('Error', 'Please enter your email address');
@@ -81,7 +72,6 @@ export default function LoginScreen() {
       return false;
     }
 
-    // Basic email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
       Alert.alert('Error', 'Please enter a valid email address');
@@ -91,14 +81,13 @@ export default function LoginScreen() {
     return true;
   };
 
-  // Login function
   const handleLogin = async () => {
     if (!validateForm()) return;
 
     setIsLoading(true);
     
     try {
-      // Check if user exists in users table with the provided email
+    
       const { data: userData, error: userError } = await supabase
         .from('users')
         .select('*')
@@ -116,7 +105,6 @@ export default function LoginScreen() {
         return;
       }
 
-      // Verify password using our custom verification function
       const isPasswordValid = await verifyPassword(password, userData.password_hash);
       
       if (!isPasswordValid) {
@@ -124,7 +112,6 @@ export default function LoginScreen() {
         return;
       }
 
-      // Store user session data in AsyncStorage
       await AsyncStorage.setItem('currentUser', JSON.stringify({
         id: userData.id,
         email: userData.email,
@@ -134,7 +121,6 @@ export default function LoginScreen() {
         createdAt: userData.created_at
       }));
       
-      // Successful login - redirect directly to home screen
       router.replace('/home');
       
     } catch (error) {
@@ -146,7 +132,7 @@ export default function LoginScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Logo */}
+  
       <View style={styles.logoContainer}>
         <Image 
           source={require('@/assets/images/anihanlogo.png')} 
@@ -155,10 +141,8 @@ export default function LoginScreen() {
         />
       </View>
 
-      {/* Sign In Title */}
       <Text style={styles.title}>Sign In</Text>
 
-      {/* Input Fields */}
       <View style={styles.inputContainer}>
         <TextInput
           style={styles.input}
@@ -169,7 +153,6 @@ export default function LoginScreen() {
           autoCapitalize="none"
         />
         
-        {/* Password Input with Eye Icon */}
         <View style={styles.passwordContainer}>
           <TextInput
             style={styles.passwordInput}
@@ -191,12 +174,10 @@ export default function LoginScreen() {
         </View>
       </View>
 
-      {/* Forgot Password */}
       <TouchableOpacity style={styles.forgotPasswordContainer}>
         <Text style={styles.forgotPassword}>Forgot Password?</Text>
       </TouchableOpacity>
 
-      {/* Login Button */}
       <TouchableOpacity 
         style={[styles.loginButton, isLoading && styles.loginButtonDisabled]}
         onPress={handleLogin}
@@ -207,7 +188,6 @@ export default function LoginScreen() {
         </Text>
       </TouchableOpacity>
 
-      {/* Sign Up Link */}
       <View style={styles.signUpContainer}>
         <Text style={styles.signUpText}>Don't have an Account? </Text>
         <TouchableOpacity onPress={() => router.push('/register')}>

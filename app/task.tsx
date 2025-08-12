@@ -70,25 +70,21 @@ function TaskScreen() {
     }
   }, [navigation]);
 
-  // Get current date info
   const currentDate = new Date();
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const currentMonth = monthNames[currentDate.getMonth()];
   const currentYear = currentDate.getFullYear();
 
-  // Generate week view around current date
   const getWeekDays = (date: Date) => {
     const today = new Date(date);
-    const dayOfWeek = today.getDay(); // 0 = Sunday, 1 = Monday, etc.
+    const dayOfWeek = today.getDay(); 
     
     const weekDays = [];
     
-    // Calculate the start of the week (Sunday)
     const startOfWeek = new Date(today);
     startOfWeek.setDate(today.getDate() - dayOfWeek);
     
-    // Generate 7 days for the week
     for (let i = 0; i < 7; i++) {
       const day = new Date(startOfWeek);
       day.setDate(startOfWeek.getDate() + i);
@@ -133,7 +129,7 @@ function TaskScreen() {
       />
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Date Header */}
+     
         <View style={styles.dateHeader}>
           <Text style={styles.dateText}>{currentMonth}, {currentYear}</Text>
           <TouchableOpacity style={styles.addButton} onPress={openAddTaskModal}>
@@ -142,9 +138,7 @@ function TaskScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Calendar */}
         <View style={styles.calendarContainer}>
-          {/* Week view */}
           <View style={styles.weekRow}>
             {weekDays.map((day, index) => {
               const isToday = day.toDateString() === currentDate.toDateString();
@@ -178,7 +172,6 @@ function TaskScreen() {
           </View>
         </View>
 
-        {/* Task Tabs */}
         <View style={styles.tabContainer}>
           <TouchableOpacity 
             style={[styles.tab, activeTab === 'daily' && styles.activeTab]}
@@ -198,7 +191,6 @@ function TaskScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Task List */}
         <View style={styles.taskList}>
           {filteredTasks.map((task) => (
             <TouchableOpacity 
@@ -243,7 +235,6 @@ function TaskScreen() {
             </View>
 
             <ScrollView style={styles.modalContent} showsVerticalScrollIndicator={false}>
-              {/* Task Title */}
               <View style={styles.detailSection}>
                 <Text style={styles.detailLabel}>Title</Text>
                 <View style={styles.detailCard}>
@@ -251,7 +242,6 @@ function TaskScreen() {
                 </View>
               </View>
 
-              {/* Date Range */}
               {(selectedTask.startDate || selectedTask.endDate) && (
                 <View style={styles.detailSection}>
                   <Text style={styles.detailLabel}>Schedule</Text>
@@ -278,7 +268,6 @@ function TaskScreen() {
                 </View>
               )}
 
-              {/* Category */}
               <View style={styles.detailSection}>
                 <Text style={styles.detailLabel}>Category</Text>
                 <View style={[styles.categoryBadge, selectedTask.priority === 'priority' && styles.priorityCategoryBadge]}>
@@ -288,7 +277,6 @@ function TaskScreen() {
                 </View>
               </View>
 
-              {/* Description */}
               {selectedTask.description && (
                 <View style={styles.detailSection}>
                   <Text style={styles.detailLabel}>Description</Text>
@@ -298,7 +286,6 @@ function TaskScreen() {
                 </View>
               )}
 
-              {/* Status */}
               <View style={styles.detailSection}>
                 <Text style={styles.detailLabel}>Status</Text>
                 <View style={[styles.statusBadge, selectedTask.completed && styles.completedBadge]}>
@@ -484,7 +471,6 @@ const styles = StyleSheet.create({
   bottomSpacing: {
     height: 100,
   },
-  // Modal Styles
   modalContainer: {
     flex: 1,
     backgroundColor: '#f8f9fa',

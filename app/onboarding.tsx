@@ -27,7 +27,6 @@ const screens = [
 export default function OnboardingScreen() {
   const [page, setPage] = useState(0);
   const { width } = Dimensions.get('window');
-  // Hide header if navigation exists
   const navigation = useNavigation();
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -37,19 +36,19 @@ export default function OnboardingScreen() {
 
   const handleButtonPress = () => {
     if (page === screens.length - 1) {
-      // If on last slide (GET STARTED), navigate to login
+    
       router.push('/login');
     } else {
-      // Otherwise, go to next slide
+     
       setPage(page + 1);
     }
   };
 
   return (
     <View style={styles.container}>
-      {/* Green curved background for all pages */}
+   
       <View style={styles.curveBg} />
-      {/* Consistent layout for all pages */}
+      
       <View style={styles.imageWrap}>
         <Image 
           source={screens[page].image} 

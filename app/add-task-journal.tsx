@@ -28,7 +28,7 @@ function AddTaskJournalScreen() {
 
   const createTask = () => {
     if (newTaskTitle.trim()) {
-      // Here you would typically save the task to your state management or database
+
       console.log('Creating task:', {
         title: newTaskTitle.trim(),
         description: newTaskDescription.trim(),
@@ -37,7 +37,7 @@ function AddTaskJournalScreen() {
         category: newTaskCategory
       });
       
-      // Navigate back after creating task
+
       navigation.goBack();
     }
   };
@@ -51,7 +51,7 @@ function AddTaskJournalScreen() {
       />
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Start and End Date */}
+
         <View style={styles.dateRow}>
           <View style={styles.dateInputContainer}>
             <Text style={styles.inputLabel}>Start</Text>
@@ -74,7 +74,6 @@ function AddTaskJournalScreen() {
           </View>
         </View>
 
-        {/* Title */}
         <View style={styles.inputGroup}>
           <Text style={styles.inputLabel}>Title</Text>
           <TextInput
@@ -86,7 +85,6 @@ function AddTaskJournalScreen() {
           />
         </View>
 
-        {/* Category */}
         <View style={styles.inputGroup}>
           <Text style={styles.inputLabel}>Category</Text>
           <View style={styles.categoryContainer}>
@@ -109,7 +107,6 @@ function AddTaskJournalScreen() {
           </View>
         </View>
 
-        {/* Description */}
         <View style={styles.inputGroup}>
           <Text style={styles.inputLabel}>Description</Text>
           <TextInput
@@ -126,7 +123,6 @@ function AddTaskJournalScreen() {
         <View style={styles.bottomSpacing} />
       </ScrollView>
 
-      {/* Create Task Button */}
       <View style={styles.footer}>
         <TouchableOpacity style={styles.createTaskButton} onPress={createTask}>
           <Text style={styles.createTaskButtonText}>CREATE TASK</Text>

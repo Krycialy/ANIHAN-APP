@@ -30,7 +30,6 @@ export default function JournalScreen() {
   const currentDate = new Date();
   const [selectedDate, setSelectedDate] = useState(currentDate.getDate());
   
-  // Generate real calendar data
   const monthNames = ["January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"];
   const currentMonth = monthNames[currentDate.getMonth()] + " " + currentDate.getFullYear();
@@ -46,7 +45,6 @@ export default function JournalScreen() {
   });
   const [isLoadingWeather, setIsLoadingWeather] = useState(true);
 
-  // Sample field data
   const [fields] = useState<Field[]>([
     {
       id: '1',
@@ -191,7 +189,7 @@ export default function JournalScreen() {
         temperature: Math.round(26 + Math.random() * 8), 
         description: 'Tropical climate with high humidity',
         humidity: Math.round(70 + Math.random() * 20), 
-        precipitation: Math.random() * 5, // 0-5mm
+        precipitation: Math.random() * 5, 
         windSpeed: Math.round(5 + Math.random() * 10), 
         icon: '🌤️',
         location: 'Batangas, Philippines'
@@ -248,24 +246,21 @@ export default function JournalScreen() {
 
   const daysOfWeek = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
   
-  // Generate real calendar data for current month
   const getDaysInMonth = (date: Date) => {
     const year = date.getFullYear();
     const month = date.getMonth();
     const firstDay = new Date(year, month, 1);
     const lastDay = new Date(year, month + 1, 0);
     const daysInMonth = lastDay.getDate();
-    const startingDayOfWeek = (firstDay.getDay() + 6) % 7; // Adjust for Monday start
+    const startingDayOfWeek = (firstDay.getDay() + 6) % 7; 
     
     const weeks = [];
     let currentWeek = [];
     
-    // Add empty cells for days before the first day of the month
     for (let i = 0; i < startingDayOfWeek; i++) {
       currentWeek.push(null);
     }
     
-    // Add all days of the month
     for (let day = 1; day <= daysInMonth; day++) {
       currentWeek.push(day);
       
@@ -275,7 +270,6 @@ export default function JournalScreen() {
       }
     }
     
-    // Fill the last week with null values if needed
     while (currentWeek.length < 7 && currentWeek.length > 0) {
       currentWeek.push(null);
     }
@@ -292,7 +286,7 @@ export default function JournalScreen() {
   const handleDatePress = (day: number | null) => {
     if (day) {
       setSelectedDate(day);
-      // If clicking on today's date, navigate to task screen
+
       if (day === today) {
         router.push('/task');
       }
@@ -401,7 +395,6 @@ export default function JournalScreen() {
           </View>
         </View>
 
-        {/* My Fields Section */}
         <View style={styles.fieldsSection}>
           <View style={styles.fieldsSectionHeader}>
             <View style={styles.topButtonsRow}>

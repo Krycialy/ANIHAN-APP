@@ -17,10 +17,8 @@ export default function ProfileScreen() {
     address: ''
   });
 
-  // Get route parameters
   const { tab } = useLocalSearchParams();
 
-  // Hide navigation header
   const navigation = useNavigation();
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -31,14 +29,12 @@ export default function ProfileScreen() {
     }
   }, [navigation]);
 
-  // Handle route parameters
   useEffect(() => {
     if (tab === 'manage-account') {
       setShowProfileForm(true);
     }
   }, [tab]);
 
-  // Load current user data
   useEffect(() => {
     loadCurrentUser();
   }, []);
@@ -73,10 +69,8 @@ export default function ProfileScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              // Clear user data from AsyncStorage
               await AsyncStorage.removeItem('currentUser');
               
-              // Reset state
               setCurrentUser(null);
               setFormData({
                 email: '',
@@ -86,7 +80,6 @@ export default function ProfileScreen() {
               });
               setShowProfileForm(false);
               
-              // Redirect to login
               router.replace('/login');
             } catch (error) {
               console.error('Error during logout:', error);
@@ -142,15 +135,12 @@ export default function ProfileScreen() {
 
   const ProfileForm = () => (
     <View style={styles.profileFormContainer}>
-      {/* Header */}
       <AppHeader 
         title="Manage Account" 
         onBackPress={() => setShowProfileForm(false)}
       />
 
-      {/* Profile Form Content - Scrollable */}
       <ScrollView style={styles.profileContent} showsVerticalScrollIndicator={false}>
-        {/* Profile Picture */}
         <View style={styles.profilePictureSection}>
           <View style={styles.profileImageContainer}>
             <View style={styles.profileImage}>
@@ -162,7 +152,6 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* Personal Details Section */}
         <View style={styles.formSection}>
           <Text style={styles.sectionLabel}>Personal Details</Text>
           
@@ -200,7 +189,6 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* Address Details Section */}
         <View style={styles.formSection}>
           <Text style={styles.sectionLabel}>Address Details</Text>
           
@@ -226,7 +214,6 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* Logout Button */}
         <View style={styles.logoutSection}>
           <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
             <FontAwesome5 name="sign-out-alt" size={16} color="#fff" />
@@ -234,11 +221,9 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         </View>
         
-        {/* Extra padding for bottom navigation */}
         <View style={{ height: 100 }} />
       </ScrollView>
 
-      {/* Bottom Navigation - Fixed */}
       <BottomNavigation activeTab="profile" />
     </View>
   );
@@ -310,7 +295,6 @@ export default function ProfileScreen() {
         </View>
       </ScrollView>
 
-      {/* Bottom Navigation */}
       <BottomNavigation activeTab="profile" />
     </View>
   );
@@ -386,7 +370,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0f0f0',
     marginLeft: 52,
   },
-  // Profile Form Styles
   profileFormContainer: {
     flex: 1,
     backgroundColor: '#f8f9fa',

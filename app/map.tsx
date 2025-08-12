@@ -359,7 +359,6 @@ export default function MapScreen() {
   const webViewRef = React.useRef<WebView>(null);
   const { width, height } = Dimensions.get('window');
 
-  // Hide navigation header
   const navigation = useNavigation();
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -565,31 +564,26 @@ export default function MapScreen() {
         <body>
           <div id="map"></div>
           <script>
-            // Initialize the map
             var map = L.map('map', {
               zoomControl: true,
               attributionControl: true
             }).setView([${coords.latitude}, ${coords.longitude}], 14);
             
-            // Add OpenStreetMap tiles
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
               attribution: '© OpenStreetMap contributors',
               maxZoom: 19
             }).addTo(map);
             
-            // Municipality marker icon
             var municipalityIcon = L.divIcon({
               className: 'custom-div-icon',
               html: '<div style="background-color: #4CAF50; width: 24px; height: 24px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 12px;">🏛️</div>',
               iconSize: [24, 24],
               iconAnchor: [12, 12]
             });
-            
-            // User location marker (will be added from React Native)
+
             var userLocationMarker = null;
             var userLocationCircle = null;
             
-            // User location icon
             var userIcon = L.divIcon({
               className: 'user-location-icon',
               html: '<div style="background-color: #2196F3; width: 16px; height: 16px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 0 2px #2196F3; animation: pulse 2s infinite;"></div><style>@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(33, 150, 243, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(33, 150, 243, 0); } 100% { box-shadow: 0 0 0 0 rgba(33, 150, 243, 0); } }</style>',
@@ -597,11 +591,9 @@ export default function MapScreen() {
               iconAnchor: [8, 8]
             });
             
-            // Function to update user location from React Native
             window.updateUserLocation = function(lat, lng, accuracy) {
               console.log('Updating user location:', lat, lng, accuracy);
               
-              // Remove previous markers
               if (userLocationMarker) {
                 map.removeLayer(userLocationMarker);
               }
@@ -609,7 +601,6 @@ export default function MapScreen() {
                 map.removeLayer(userLocationCircle);
               }
               
-              // Add user location marker
               userLocationMarker = L.marker([lat, lng], {icon: userIcon}).addTo(map);
               userLocationMarker.bindPopup(\`
                 <div style="text-align: center;">
@@ -619,7 +610,6 @@ export default function MapScreen() {
                 </div>
               \`);
               
-              // Add accuracy circle
               userLocationCircle = L.circle([lat, lng], {
                 color: '#2196F3',
                 fillColor: '#2196F3',
@@ -628,7 +618,6 @@ export default function MapScreen() {
               }).addTo(map);
             };
             
-            // Store marker icons by type
             var storeIcons = {
               'Native Products': L.divIcon({
                 className: 'store-icon',
@@ -674,10 +663,8 @@ export default function MapScreen() {
               })
             };
             
-            // Add municipality marker
             var municipalityMarker = L.marker([${coords.latitude}, ${coords.longitude}], {icon: municipalityIcon}).addTo(map);
             
-            // Municipality popup content
             var municipalityPopupContent = \`
               <div class="municipality-popup">
                 <h3>${municipalityName}</h3>
@@ -692,7 +679,6 @@ export default function MapScreen() {
               className: 'custom-popup'
             });
             
-            // Add store markers
             ${stores.map(store => `
             var store${store.id} = L.marker([${store.latitude}, ${store.longitude}], {
               icon: storeIcons['${store.type}'] || storeIcons['Native Products']
@@ -719,7 +705,6 @@ export default function MapScreen() {
             });
             `).join('')}
             
-            // Add a circle to highlight the municipality area
             var municipalityCircle = L.circle([${coords.latitude}, ${coords.longitude}], {
               color: '#4CAF50',
               fillColor: '#4CAF50',
@@ -727,11 +712,9 @@ export default function MapScreen() {
               radius: 2000
             }).addTo(map);
             
-            // Auto-fit map to show all markers
             var group = new L.featureGroup([municipalityMarker${stores.length > 0 ? ', ' + stores.map(store => `store${store.id}`).join(', ') : ''}]);
             map.fitBounds(group.getBounds().pad(0.1));
             
-            // Show municipality popup initially
             setTimeout(() => {
               municipalityMarker.openPopup();
             }, 1000);
@@ -773,13 +756,11 @@ export default function MapScreen() {
               maxZoom: 19
             }).addTo(map);
             
-            // Add a welcome message
             var welcomePopup = L.popup()
               .setLatLng([14.0, 121.0])
               .setContent('<div style="text-align: center;"><h3 style="color: #4CAF50; margin: 0 0 8px 0;">Batangas Province</h3><p style="margin: 0; color: #666;">Select a municipality to view its location</p></div>')
               .openOn(map);
               
-            // Function to update user location from React Native
             window.updateUserLocation = function(lat, lng, accuracy) {
               console.log('Updating user location:', lat, lng, accuracy);
             };
@@ -843,7 +824,6 @@ export default function MapScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Header */}
       <AppHeader 
         title="Map" 
         showBackButton={true}
@@ -852,7 +832,6 @@ export default function MapScreen() {
         textColor="#fff"
       />
 
-      {/* Location Status Indicator */}
       <View style={styles.statusContainer}>
         <Text style={[styles.statusText, locationStatus.includes('Error') || locationStatus.includes('denied') ? styles.statusError : styles.statusActive]}>
           {locationStatus}

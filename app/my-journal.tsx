@@ -54,7 +54,7 @@ function MyJournal() {
   }, [navigation]);
 
   const handleEntryPress = (entry: JournalEntry) => {
-    // Navigate to journal entry details or edit screen
+  
     console.log('Pressed entry:', entry.title);
   };
 

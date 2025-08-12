@@ -5,14 +5,14 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarStyle: { display: 'none' }, // Hide the tab bar
+        tabBarStyle: { display: 'none' }, 
         headerShown: false,
       }}>
       <Tabs.Screen
         name="index"
         options={{
           title: 'Home',
-          tabBarButton: () => null, // Remove tab bar button
+          tabBarButton: () => null, 
         }}
       />
     </Tabs>

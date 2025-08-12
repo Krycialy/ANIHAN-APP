@@ -49,7 +49,6 @@ export default function HomeScreen() {
     },
   ]);
 
-  // Hide navigation header
   const navigation = useNavigation();
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -61,12 +60,12 @@ export default function HomeScreen() {
   }, [navigation]);
 
   const handleBackPress = () => {
-    // Navigate back or to previous screen
+
     router.back();
   };
 
   const handleFilterPress = () => {
-    // Handle filter by date functionality
+
     console.log('Filter by date pressed');
   };
 
@@ -88,20 +87,17 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerContent}>
           <Text style={styles.headerTitle}>Dashboard</Text>
         </View>
       </View>
 
-      {/* Filter Option */}
       <TouchableOpacity style={styles.filterButton} onPress={handleFilterPress}>
         <Text style={styles.filterText}>Filter by Date</Text>
         <Ionicons name="chevron-down" size={16} color="#4CAF50" />
       </TouchableOpacity>
 
-      {/* Dashboard Cards */}
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.cardsContainer}>
           {dashboardData.map((item) => (
@@ -120,7 +116,6 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-      {/* Bottom Navigation */}
       <View style={styles.bottomNavigation}>
         <NavIcon name="people-outline" label="Community" />
         <NavIcon name="chatbubble-outline" label="Message" />
@@ -189,7 +184,7 @@ const styles = StyleSheet.create({
   },
   cardsContainer: {
     gap: 16,
-    paddingBottom: 100, // Space for bottom navigation
+    paddingBottom: 100,
   },
   card: {
     backgroundColor: '#fff',

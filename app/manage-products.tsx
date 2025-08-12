@@ -7,7 +7,7 @@ import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 
 export default function ManageProductsScreen() {
-  // Hide navigation header
+
   const navigation = useNavigation();
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -51,7 +51,6 @@ export default function ManageProductsScreen() {
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        {/* My Orders Section */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>My Orders</Text>
@@ -87,7 +86,6 @@ export default function ManageProductsScreen() {
           </View>
         </View>
 
-        {/* Action Buttons Grid */}
         <View style={styles.actionsGrid}>
           <TouchableOpacity style={styles.actionButton}>
             <FontAwesome5 name="heart" size={16} color="#4CAF50" />
@@ -123,7 +121,6 @@ export default function ManageProductsScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* You May Also Like Section */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>You May Also Like</Text>
@@ -134,7 +131,6 @@ export default function ManageProductsScreen() {
         </View>
       </ScrollView>
 
-      {/* Bottom Navigation */}
       <BottomNavigation activeTab="profile" />
     </View>
   );

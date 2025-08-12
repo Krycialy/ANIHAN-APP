@@ -16,22 +16,21 @@ export default function RegisterScreen() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Simple password hashing function using expo-crypto
+
   const hashPassword = async (password: string): Promise<string> => {
-    // Generate a random salt
+  
     const salt = Math.random().toString(36).substring(2, 15);
-    // Combine password and salt
+   
     const saltedPassword = password + salt;
-    // Hash the salted password
+
     const hashedPassword = await Crypto.digestStringAsync(
       Crypto.CryptoDigestAlgorithm.SHA256,
       saltedPassword
     );
-    // Return salt + hash (we'll need the salt for verification)
+
     return salt + ':' + hashedPassword;
   };
 
-  // Hide header if navigation exists
   const navigation = useNavigation();
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -39,7 +38,6 @@ export default function RegisterScreen() {
     }
   }, [navigation]);
 
-  // Validation function
   const validateForm = () => {
     if (!fullName.trim()) {
       Alert.alert('Error', 'Please enter your full name');
@@ -66,7 +64,6 @@ export default function RegisterScreen() {
       return false;
     }
 
-    // Basic email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(emailAddress)) {
       Alert.alert('Error', 'Please enter a valid email address');
@@ -76,14 +73,13 @@ export default function RegisterScreen() {
     return true;
   };
 
-  // Register function
   const handleRegister = async () => {
     if (!validateForm()) return;
 
     setIsLoading(true);
     
     try {
-      // Check if user already exists
+
       const { data: existingUser, error: checkError } = await supabase
         .from('users')
         .select('email')
@@ -100,15 +96,12 @@ export default function RegisterScreen() {
         return;
       }
 
-      // Hash the password before storing
       const hashedPassword = await hashPassword(password);
       console.log('Registration - Original password:', password);
       console.log('Registration - Hashed password:', hashedPassword);
 
-      // Generate a unique user ID (you can use UUID or any other method)
       const userId = Math.random().toString(36).substring(2) + Date.now().toString(36);
 
-      // Insert user data directly into the users table (no Supabase Auth)
       const { error: insertError } = await supabase
         .from('users')
         .insert([
@@ -128,7 +121,6 @@ export default function RegisterScreen() {
         return;
       }
 
-      // Clear form
       setFullName('');
       setPhoneNumber('');
       setEmailAddress('');
@@ -156,7 +148,7 @@ export default function RegisterScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Logo */}
+ 
       <View style={styles.logoContainer}>
         <Image 
           source={require('@/assets/images/anihanlogo.png')} 
@@ -164,11 +156,9 @@ export default function RegisterScreen() {
           resizeMode="contain"
         />
       </View>
-
-      {/* Sign Up Title */}
+ 
       <Text style={styles.title}>Sign Up</Text>
 
-      {/* Input Fields */}
       <View style={styles.inputContainer}>
         <TextInput
           style={styles.input}
@@ -195,7 +185,6 @@ export default function RegisterScreen() {
           autoCapitalize="none"
         />
         
-        {/* Password Input with FontAwesome Eye Icons */}
         <View style={styles.passwordContainer}>
           <TextInput
             style={styles.passwordInput}
@@ -216,7 +205,6 @@ export default function RegisterScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Confirm Password Input with FontAwesome Eye Icons */}
         <View style={styles.passwordContainer}>
           <TextInput
             style={styles.passwordInput}
@@ -238,7 +226,6 @@ export default function RegisterScreen() {
         </View>
       </View>
 
-      {/* Register Button */}
       <TouchableOpacity 
         style={[styles.registerButton, isLoading && styles.registerButtonDisabled]}
         onPress={handleRegister}
@@ -249,7 +236,6 @@ export default function RegisterScreen() {
         </Text>
       </TouchableOpacity>
 
-      {/* Sign In Link */}
       <View style={styles.signInContainer}>
         <Text style={styles.signInText}>Already have an Account? </Text>
         <TouchableOpacity onPress={() => router.push('/login')}>
