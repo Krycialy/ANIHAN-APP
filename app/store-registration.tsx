@@ -84,7 +84,6 @@ export default function StoreRegistrationScreen() {
     }
 
     try {
-      // Get current user from AsyncStorage
       const currentUserString = await AsyncStorage.getItem('currentUser');
       
       if (!currentUserString) {

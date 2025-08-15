@@ -46,8 +46,6 @@ export default function JournalScreen() {
   });
   const [isLoadingWeather, setIsLoadingWeather] = useState(true);
 
-  // ...existing code...
-
   const navigation = useNavigation();
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -609,5 +607,4 @@ const styles = StyleSheet.create({
     marginLeft: 5,
     fontWeight: '500',
   },
-  // ...existing code...
 });

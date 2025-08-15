@@ -64,6 +64,7 @@ export default function BottomNavigation({ activeTab = 'home' }: BottomNavigatio
         name="comments" 
         label="Message" 
         isActive={activeTab === 'message'}
+        onPress={() => router.push('/chats')}
       />
       <NavIcon 
         name="home" 
@@ -75,6 +76,7 @@ export default function BottomNavigation({ activeTab = 'home' }: BottomNavigatio
         name="bell" 
         label="Notification" 
         isActive={activeTab === 'notification'}
+        onPress={() => router.push('/notification')}
       />
       <NavIcon 
         name="user" 

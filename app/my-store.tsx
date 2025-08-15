@@ -1,21 +1,11 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
+import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from 'react';
-import { Alert, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { supabase } from '../lib/supabase';
-
-interface Product {
-  id: string;
-  name: string;
-  price: string;
-  icon: string;
-  iconColor: string;
-  quantity: string;
-  rating: string;
-}
-
 interface StoreData {
   id: string;
   store_name: string;
@@ -27,50 +17,88 @@ interface StoreData {
   created_at: string;
 }
 
-const sampleProducts: Product[] = [
-  {
-    id: '1',
-    name: 'Dragon Fruit',
-    price: '₱99.99',
-    icon: 'apple-alt',
-    iconColor: '#FF69B4',
-    quantity: '1.5 tons',
-    rating: '4.5'
-  },
-  {
-    id: '2',
-    name: 'Mango (Carabao)',
-    price: '₱69.99',
-    icon: 'lemon',
-    iconColor: '#FFA500',
-    quantity: '2.1 tons',
-    rating: '4.8'
-  },
-  {
-    id: '3',
-    name: 'Mango (Piko)',
-    price: '₱59.99',
-    icon: 'lemon',
-    iconColor: '#FFD700',
-    quantity: '1.8 tons',
-    rating: '4.3'
-  },
-  {
-    id: '4',
-    name: 'Custard Apple',
-    price: '₱79.99',
-    icon: 'seedling',
-    iconColor: '#90EE90',
-    quantity: '1.2 tons',
-    rating: '4.6'
-  }
+
+interface Product {
+  id: string;
+  name: string;
+  price: string;
+  icon: string;
+  iconColor: string;
+  quantity: string;
+  rating: string;
+}
+
+
+interface DBProduct {
+  id: string;
+  name: string;
+  price: string;
+  size: string;
+  variation: string;
+  description: string;
+  discount: string;
+  image_url: string;
+}
+
+const PRODUCT_ICONS = [
+  { icon: 'apple-alt', color: '#FF69B4' },
+  { icon: 'lemon', color: '#FFA500' },
+  { icon: 'lemon', color: '#FFD700' },
+  { icon: 'seedling', color: '#90EE90' },
+  { icon: 'carrot', color: '#FFA07A' },
+  { icon: 'pepper-hot', color: '#FF6347' },
+  { icon: 'leaf', color: '#228B22' },
 ];
+
+import { useLocalSearchParams } from 'expo-router';
 
 export default function MyStoreScreen() {
   const navigation = useNavigation();
+  const params = useLocalSearchParams();
+  const initialTab = params.tab === 'Manage Product' ? 'Manage Product' : 'My Store';
   const [storeData, setStoreData] = useState<StoreData | null>(null);
-  const [activeTab, setActiveTab] = useState('My Store');
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [isLoading, setIsLoading] = useState(true);
+  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [showAddProduct, setShowAddProduct] = useState(false);
+  const [productName, setProductName] = useState('');
+  const [productPrice, setProductPrice] = useState('');
+  const [productSize, setProductSize] = useState('');
+  const [productVariation, setProductVariation] = useState('');
+  const [productDescription, setProductDescription] = useState('');
+  const [productDiscount, setProductDiscount] = useState('');
+  const [products, setProducts] = useState<DBProduct[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const loadProducts = async () => {
+    setProductsLoading(true);
+    try {
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      if (!currentUserString) {
+        setProducts([]);
+        setProductsLoading(false);
+        return;
+      }
+      const currentUser = JSON.parse(currentUserString);
+      const { data, error } = await supabase
+        .from('my_products')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('id', { ascending: false });
+      if (error) {
+        setProducts([]);
+      } else {
+        setProducts(data || []);
+      }
+    } catch (e) {
+      setProducts([]);
+    } finally {
+      setProductsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadProducts();
+  }, []);
 
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -114,35 +142,105 @@ export default function MyStoreScreen() {
     }
   };
 
-  const renderProduct = ({ item }: { item: Product }) => (
-    <TouchableOpacity style={styles.productCard}>
-      <View style={styles.productImageContainer}>
-        <FontAwesome5 name={item.icon} size={40} color={item.iconColor} />
-      </View>
-      <View style={styles.productInfo}>
-        <Text style={styles.productName}>{item.name}</Text>
-        <Text style={styles.productPrice}>{item.price}</Text>
-        <View style={styles.productDetails}>
-          <View style={styles.quantityContainer}>
-            <FontAwesome5 name="weight-hanging" size={12} color="#666" />
-            <Text style={styles.quantityText}>{item.quantity}</Text>
-          </View>
-          <View style={styles.ratingContainer}>
-            <FontAwesome5 name="star" size={12} color="#FFD700" />
-            <Text style={styles.ratingText}>{item.rating}</Text>
+  const renderProduct = ({ item, index }: { item: DBProduct, index: number }) => {
+    const iconData = PRODUCT_ICONS[index % PRODUCT_ICONS.length];
+    return (
+      <TouchableOpacity style={styles.productCard}>
+        <View style={styles.productImageContainer}>
+          {item.image_url ? (
+            <Image source={{ uri: item.image_url }} style={{ width: 80, height: 80, borderRadius: 8, resizeMode: 'cover' }} />
+          ) : (
+            <FontAwesome5 name={iconData.icon} size={40} color={iconData.color} />
+          )}
+        </View>
+        <View style={styles.productInfo}>
+          <Text style={styles.productName}>{item.name}</Text>
+          <Text style={styles.productPrice}>₱{item.price}</Text>
+          <View style={styles.productDetails}>
+            <View style={styles.quantityContainer}>
+              <FontAwesome5 name="weight-hanging" size={12} color="#666" />
+              <Text style={styles.quantityText}>{item.size}</Text>
+            </View>
           </View>
         </View>
-      </View>
-    </TouchableOpacity>
-  );
-
-  if (isLoading) {
-    return (
-      <View style={[styles.container, styles.loadingContainer]}>
-        <Text>Loading store information...</Text>
-      </View>
+      </TouchableOpacity>
     );
-  }
+  };
+
+
+  const handleAddProduct = async () => {
+    setShowAddProduct(true);
+  };
+
+  const pickImage = async () => {
+    let result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      quality: 1,
+    });
+
+    if (!result.canceled && result.assets && result.assets.length > 0) {
+      setSelectedImage(result.assets[0].uri);
+    }
+  };
+
+  const handleSaveProduct = async () => {
+    if (!productName || !productPrice || !productSize || !productVariation) {
+      Alert.alert('Error', 'Please fill in all required fields.');
+      return;
+    }
+
+    try {
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      if (!currentUserString) {
+        Alert.alert('Error', 'User not found.');
+        return;
+      }
+      const currentUser = JSON.parse(currentUserString);
+      const { data: userData, error: userError } = await supabase
+        .from('users')
+        .select('id')
+        .eq('email', currentUser.email)
+        .single();
+      if (userError || !userData) {
+        Alert.alert('Error', 'Could not find user id.');
+        return;
+      }
+      const userId = userData.id;
+
+      const { error } = await supabase
+        .from('my_products')
+        .insert([
+          {
+            user_id: userId,
+            name: productName,
+            price: productPrice,
+            size: productSize,
+            variation: productVariation,
+            description: productDescription,
+            discount: productDiscount,
+            image_url: selectedImage,
+          },
+        ]);
+
+      if (error) {
+        Alert.alert('Error', 'Failed to save product.');
+      } else {
+        Alert.alert('Success', 'Product saved!');
+        setShowAddProduct(false);
+        setProductName('');
+        setProductPrice('');
+        setProductSize('');
+        setProductVariation('');
+        setProductDescription('');
+        setProductDiscount('');
+        setSelectedImage(null);
+        loadProducts();
+      }
+    } catch (e) {
+      Alert.alert('Error', 'An unexpected error occurred.');
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -152,7 +250,6 @@ export default function MyStoreScreen() {
         onBackPress={() => navigation.goBack()}
       />
 
-      {/* Tab Navigation */}
       <View style={styles.tabContainer}>
         <TouchableOpacity 
           style={[styles.tab, activeTab === 'My Store' && styles.activeTab]}
@@ -174,7 +271,7 @@ export default function MyStoreScreen() {
 
       {activeTab === 'My Store' ? (
         <ScrollView style={styles.content}>
-          {/* Store Info Card */}
+          
           <View style={styles.storeInfoCard}>
             <View style={styles.storeHeader}>
               <View style={styles.storeIcon}>
@@ -207,39 +304,103 @@ export default function MyStoreScreen() {
             </View>
           </View>
 
-          {/* Quick Actions */}
-          <View style={styles.quickActions}>
-            <TouchableOpacity style={styles.quickActionButton}>
-              <FontAwesome5 name="chart-line" size={20} color="#4CAF50" />
-              <Text style={styles.quickActionText}>Analytics</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.quickActionButton}>
-              <FontAwesome5 name="clipboard-list" size={20} color="#4CAF50" />
-              <Text style={styles.quickActionText}>Orders</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.quickActionButton}>
-              <FontAwesome5 name="cog" size={20} color="#4CAF50" />
-              <Text style={styles.quickActionText}>Settings</Text>
-            </TouchableOpacity>
-          </View>
         </ScrollView>
       ) : (
         <View style={styles.content}>
-          {/* Add Product Button */}
-          <TouchableOpacity style={styles.addProductButton}>
+          <TouchableOpacity style={styles.addProductButton} onPress={handleAddProduct}>
             <FontAwesome5 name="plus" size={18} color="#fff" />
             <Text style={styles.addProductText}>ADD NEW PRODUCT</Text>
           </TouchableOpacity>
 
-          {/* Products Grid */}
+          <Modal
+            visible={showAddProduct}
+            animationType="slide"
+            transparent
+            onRequestClose={() => setShowAddProduct(false)}
+          >
+            <Pressable style={styles.modalOverlay} onPress={() => setShowAddProduct(false)} />
+            <View style={styles.modalContainer}>
+              <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
+                <TouchableOpacity
+                  style={styles.imageUploadBox}
+                  onPress={pickImage}
+                  activeOpacity={0.7}
+                >
+                  {selectedImage ? (
+                    <Image
+                      source={{ uri: selectedImage }}
+                      style={{ width: 80, height: 80, borderRadius: 8, resizeMode: 'cover' }}
+                    />
+                  ) : (
+                    <View style={{ alignItems: 'center' }}>
+                      <FontAwesome5 name="image" size={24} color="#bbb" />
+                      <Text style={{ color: '#4CAF50', marginTop: 8 }}>
+                        Click here to upload or drop image here
+                      </Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+                <Text style={styles.inputLabel}>Name</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="Product Name"
+                  value={productName}
+                  onChangeText={setProductName}
+                />
+                <Text style={styles.inputLabel}>Price</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="Price"
+                  value={productPrice}
+                  onChangeText={setProductPrice}
+                  keyboardType="numeric"
+                />
+                <Text style={styles.inputLabel}>Size</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="Size"
+                  value={productSize}
+                  onChangeText={setProductSize}
+                />
+                <Text style={styles.inputLabel}>Variation</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="Variation"
+                  value={productVariation}
+                  onChangeText={setProductVariation}
+                />
+                <Text style={styles.inputLabel}>Description</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="Description"
+                  value={productDescription}
+                  onChangeText={setProductDescription}
+                />
+                <Text style={styles.inputLabel}>Discount</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="Discount"
+                  value={productDiscount}
+                  onChangeText={setProductDiscount}
+                  keyboardType="numeric"
+                />
+                <TouchableOpacity style={styles.saveButton} onPress={handleSaveProduct}>
+                  <Text style={styles.saveButtonText}>SAVE</Text>
+                </TouchableOpacity>
+
+              </ScrollView>
+            </View>
+          </Modal>
+
           <FlatList
-            data={sampleProducts}
+            data={products}
             renderItem={renderProduct}
             keyExtractor={(item) => item.id}
             numColumns={2}
             contentContainerStyle={styles.productsContainer}
             columnWrapperStyle={styles.productRow}
             showsVerticalScrollIndicator={false}
+            ListEmptyComponent={productsLoading ? <Text>Loading products...</Text> : <Text>No products found.</Text>}
           />
         </View>
       )}
@@ -248,6 +409,42 @@ export default function MyStoreScreen() {
 }
 
 const styles = StyleSheet.create({
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 1,
+  },
+  modalContainer: {
+    position: 'absolute',
+    top: '4%',
+    left: 0,
+    right: 0,
+    marginHorizontal: 1,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    padding: 20,
+    zIndex: 2,
+    margin: 5,
+    elevation: 10,
+  },
+  saveButton: {
+    backgroundColor: '#4CAF50',
+    borderRadius: 6,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  saveButtonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 16,
+    letterSpacing: 1,
+  },
   container: {
     flex: 1,
     backgroundColor: '#f8f9fa',
@@ -447,5 +644,39 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#666',
     marginLeft: 4,
+  },
+  addProductFormContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  imageUploadBox: {
+    borderWidth: 1,
+    borderColor: '#bbb',
+    borderStyle: 'dashed',
+    borderRadius: 8,
+    height: 120,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+    backgroundColor: '#fafafa',
+  },
+  inputLabel: {
+    fontSize: 14,
+    color: '#4CAF50',
+    fontWeight: 'bold',
+    marginBottom: 4,
+    marginTop: 8,
+  },
+  inputField: {
+    borderWidth: 1,
+    borderColor: '#4CAF50',
+    borderRadius: 6,
+    padding: 10,
+    marginBottom: 8,
+    backgroundColor: '#fff',
   },
 });

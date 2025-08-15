@@ -109,20 +109,21 @@ export default function SellersProfileScreen() {
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Action Buttons */}
         <View style={styles.actionButtons}>
           <TouchableOpacity style={styles.actionButton}>
             <FontAwesome5 name="star" size={16} color="#4CAF50" />
             <Text style={styles.actionButtonText}>My Review</Text>
           </TouchableOpacity>
           
-          <TouchableOpacity style={styles.actionButton}>
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={() => router.push({ pathname: '/my-store', params: { tab: 'Manage Product' } })}
+          >
             <FontAwesome5 name="box" size={16} color="#4CAF50" />
             <Text style={styles.actionButtonText}>View Products</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Info Cards */}
         <View style={styles.infoCards}>
           <TouchableOpacity style={styles.infoCard} onPress={() => router.push('/analytics')}>
             <FontAwesome5 name="chart-bar" size={16} color="#fff" />
@@ -135,7 +136,6 @@ export default function SellersProfileScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Customer's Orders Section */}
         <View style={styles.ordersSection}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Customer's Orders</Text>
@@ -149,37 +149,20 @@ export default function SellersProfileScreen() {
               <View style={styles.orderIconContainer}>
                 <FontAwesome5 name="shopping-cart" size={16} color="#666" />
               </View>
-              <Text style={styles.orderStatNumber}>12</Text>
-              <Text style={styles.orderStatLabel}>Payment</Text>
-            </View>
-            
-            <View style={styles.orderStat}>
-              <View style={styles.orderIconContainer}>
-                <FontAwesome5 name="truck" size={16} color="#666" />
-              </View>
-              <Text style={styles.orderStatNumber}>5</Text>
-              <Text style={styles.orderStatLabel}>To Deliver</Text>
-            </View>
-            
-            <View style={styles.orderStat}>
-              <View style={styles.orderIconContainer}>
-                <FontAwesome5 name="clipboard-check" size={16} color="#666" />
-              </View>
-              <Text style={styles.orderStatNumber}>3</Text>
-              <Text style={styles.orderStatLabel}>Delivered</Text>
+              <Text style={styles.orderStatNumber}>0</Text>
+              <Text style={styles.orderStatLabel}>Customer Order</Text>
             </View>
             
             <View style={styles.orderStat}>
               <View style={styles.orderIconContainer}>
                 <FontAwesome5 name="star" size={16} color="#666" />
               </View>
-              <Text style={styles.orderStatNumber}>8</Text>
-              <Text style={styles.orderStatLabel}>To be Reviewed</Text>
+              <Text style={styles.orderStatNumber}>0</Text>
+              <Text style={styles.orderStatLabel}>To Ship in Hub</Text>
             </View>
           </View>
         </View>
 
-        {/* Top Selling Section */}
         <View style={styles.topSellingSection}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Top Selling</Text>

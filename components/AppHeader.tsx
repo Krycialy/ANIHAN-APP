@@ -31,8 +31,8 @@ export default function AppHeader({
 
   return (
     <>
-      <StatusBar backgroundColor={backgroundColor} barStyle="light-content" />
-      <View style={[styles.header, { backgroundColor }]}>
+      <StatusBar backgroundColor={backgroundColor} barStyle="light-content" translucent />
+      <View style={[styles.header, { backgroundColor, paddingTop: 30 }]}> 
         <View style={styles.leftContainer}>
           {showBackButton && (
             <TouchableOpacity 
@@ -43,9 +43,7 @@ export default function AppHeader({
             </TouchableOpacity>
           )}
         </View>
-        
         <Text style={[styles.title, { color: textColor }]}>{title}</Text>
-        
         <View style={styles.rightContainer}>
           {rightComponent || <View style={styles.placeholder} />}
         </View>

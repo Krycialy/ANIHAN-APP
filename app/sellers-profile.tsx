@@ -238,7 +238,6 @@ export default function ProfileScreen() {
     return <ProfileForm />;
   }
 
-  // Render settings components based on current view
   if (currentView === 'report-problem') {
     return <ReportProblem onBack={() => setCurrentView('main')} />;
   }

@@ -1,0 +1,293 @@
+import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useNavigation } from '@react-navigation/native';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import AppHeader from '../components/AppHeader';
+import { supabase } from '../lib/supabase';
+
+export default function Chats() {
+    const navigation = useNavigation();
+      useLayoutEffect(() => {
+        navigation.setOptions?.({ headerShown: false });
+      }, [navigation]);
+  const [friends, setFriends] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [currentUserName, setCurrentUserName] = useState('');
+  const [currentUserEmail, setCurrentUserEmail] = useState('');
+  const [suggestions, setSuggestions] = useState<any[]>([]);
+
+  useEffect(() => {
+    const fetchCurrentUserAndData = async () => {
+      setLoading(true);
+      // Get current user from AsyncStorage (as in profile.tsx)
+      let userEmail = '';
+      let userName = '';
+      try {
+        const userData = await AsyncStorage.getItem('currentUser');
+        if (userData) {
+          const user = JSON.parse(userData);
+          userEmail = user.email || '';
+          userName = user.fullName || '';
+        }
+      } catch (e) {
+        // fallback to blank
+      }
+      setCurrentUserEmail(userEmail);
+      setCurrentUserName(userName);
+
+      // Fetch friends from chat table where status is 'accepted' and user_name or friend_name matches current user (by email or full name)
+      let friendsQuery = supabase
+        .from('chat')
+        .select('id, friend_name, user_name, status')
+        .eq('status', 'accepted')
+        .or(`user_name.eq.${userEmail},user_name.eq.${userName},friend_name.eq.${userEmail},friend_name.eq.${userName}`);
+      const { data: friendsData, error: friendsError } = await friendsQuery;
+      if (!friendsError && friendsData) {
+        setFriends(friendsData);
+      } else {
+        setFriends([]);
+      }
+      // Fetch suggestions from users table, excluding current user by email
+      if (userEmail) {
+        const { data: usersData, error: usersError } = await supabase
+          .from('users')
+          .select('id, full_name, email')
+          .neq('email', userEmail);
+        if (!usersError && usersData) {
+          // Fetch all chats where current user is user_name and suggestion is friend_name (or vice versa), status pending or accepted
+          const { data: chatsData, error: chatsError } = await supabase
+            .from('chat')
+            .select('user_name, friend_name, status')
+            .or(`user_name.eq.${userName},user_name.eq.${userEmail},friend_name.eq.${userName},friend_name.eq.${userEmail}`)
+            .in('status', ['pending', 'accepted']);
+          let filteredSuggestions = usersData;
+          if (!chatsError && chatsData) {
+            filteredSuggestions = usersData.filter(s => {
+              // Check if there is a chat with status pending or accepted between current user and this suggestion
+              return !chatsData.some(chat =>
+                (
+                  (chat.user_name === userName || chat.user_name === userEmail) &&
+                  (chat.friend_name === s.full_name || chat.friend_name === s.email)
+                ) || (
+                  (chat.friend_name === userName || chat.friend_name === userEmail) &&
+                  (chat.user_name === s.full_name || chat.user_name === s.email)
+                )
+              );
+            });
+          }
+          setSuggestions(filteredSuggestions);
+        } else {
+          setSuggestions([]);
+        }
+      } else {
+        setSuggestions([]);
+      }
+      setLoading(false);
+    };
+    fetchCurrentUserAndData();
+  }, []);
+
+  return (
+    <View style={styles.container}>
+    <AppHeader 
+      title="Friends" 
+      showBackButton={true} 
+      backgroundColor="#4CAF50" 
+      textColor="#fff" 
+      onBackPress={() => navigation.goBack()} 
+    />
+      <ScrollView style={{ flex: 1 }}>
+        <View style={styles.section}>
+          <View style={styles.friendsHeader}>
+            <Text style={styles.friendsTitle}>Friends</Text>
+            <TouchableOpacity><Text style={styles.seeAll}>See all</Text></TouchableOpacity>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.friendsScroll}>
+            <View style={styles.friendsRow}>
+              {loading ? (
+                <Text>Loading...</Text>
+              ) : (
+                <>
+                  {/* Only current user as first person-circle */}
+                  {currentUserName ? (
+                    <View key="current-user" style={styles.friendCircle}>
+                      <Ionicons name="person-circle" size={60} color="#4CAF50" style={styles.friendImage} />
+                      <Text style={styles.friendName}>{currentUserName}</Text>
+                    </View>
+                  ) : null}
+                  {/* Friends (excluding current user) */}
+                  {friends.length === 0 ? (
+                    <Text>No friends found.</Text>
+                  ) : (
+                    friends
+                      .map(friend => {
+                        // Determine the other party (the friend)
+                        let friendDisplay = '';
+                        if (
+                          (friend.user_name === currentUserEmail || friend.user_name === currentUserName)
+                        ) {
+                          friendDisplay = friend.friend_name;
+                        } else {
+                          friendDisplay = friend.user_name;
+                        }
+                        // Don't show current user as their own friend
+                        if (friendDisplay === currentUserEmail || friendDisplay === currentUserName) return null;
+                        return (
+                          <View key={friend.id} style={styles.friendCircle}>
+                            <Ionicons name="person-circle" size={60} color="#BDBDBD" style={styles.friendImage} />
+                            <Text style={styles.friendName}>{friendDisplay || 'No Name'}</Text>
+                          </View>
+                        );
+                      })
+                  )}
+                </>
+              )}
+            </View>
+          </ScrollView>
+        </View>
+        <View style={styles.section}>
+          <View style={styles.suggestionHeader}>
+            <Text style={styles.suggestionTitle}>Friends Suggestion</Text>
+            <TouchableOpacity><Text style={styles.seeAll}>See all</Text></TouchableOpacity>
+          </View>
+          <View style={styles.suggestionList}>
+            {loading ? (
+              <Text>Loading...</Text>
+            ) : suggestions.length === 0 ? (
+              <Text>No suggestions found.</Text>
+            ) : (
+              suggestions.map(s => (
+                      <View key={s.id} style={styles.suggestionRow}>
+                        <Ionicons name="person-circle" size={40} color="#BDBDBD" style={{ marginRight: 12 }} />
+                        <Text style={styles.suggestionName}>{s.full_name || 'No Name'}</Text>
+                        <TouchableOpacity
+                          style={styles.addButton}
+                          onPress={async () => {
+                            // Insert a friend request with status 'pending'
+                            const { error } = await supabase.from('chat').insert([
+                              { user_name: currentUserName, friend_name: s.full_name, status: 'pending' }
+                            ]);
+                            if (!error) {
+                              Alert.alert('Friend Request Sent', `You have sent a friend request to ${s.full_name}.`);
+                              // Remove from suggestions
+                              setSuggestions(prev => prev.filter(u => u.id !== s.id));
+                            } else {
+                              Alert.alert('Error', 'Failed to send friend request.');
+                            }
+                          }}
+                        >
+                          <Text style={styles.addButtonText}>Add</Text>
+                        </TouchableOpacity>
+                      </View>
+              ))
+            )}
+          </View>
+        </View>
+      </ScrollView>
+      <View style={styles.bottomNavSpace} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#fffcfcff',
+  },
+  section: {
+    marginBottom: 24,
+  },
+  friendsHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  friendsTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#222',
+  },
+  seeAll: {
+    color: '#219653',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  friendsScroll: {
+    paddingLeft: 20,
+    marginBottom: 8,
+  },
+  friendsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 20,
+  },
+  friendCircle: {
+    alignItems: 'center',
+    marginRight: 20,
+  },
+  friendImage: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    marginBottom: 6,
+    backgroundColor: '#E0E0E0',
+  },
+  friendName: {
+    fontSize: 13,
+    color: '#222',
+    fontWeight: '500',
+  },
+  suggestionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    marginBottom: 8,
+  },
+  suggestionTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#222',
+  },
+  suggestionList: {
+    paddingHorizontal: 20,
+  },
+  suggestionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  suggestionName: {
+    flex: 1,
+    fontSize: 15,
+    color: '#222',
+    fontWeight: '500',
+  },
+  addButton: {
+    backgroundColor: '#6FCF97',
+    borderRadius: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 6,
+  },
+  addButtonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  bottomNavSpace: {
+    height: 70,
+  },
+});

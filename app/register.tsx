@@ -81,7 +81,6 @@ export default function RegisterScreen() {
     setIsLoading(true);
     
     try {
-      // Check for existing email
       const { data: existingUserByEmail, error: emailCheckError } = await supabase
         .from('users')
         .select('email')
@@ -142,19 +141,15 @@ export default function RegisterScreen() {
       setPassword('');
       setConfirmPassword('');
 
-      // Show professional success modal
       setShowSuccessModal(true);
       
-      // Animate modal appearance
       Animated.timing(fadeAnim, {
         toValue: 1,
         duration: 300,
         useNativeDriver: true,
       }).start();
 
-      // Auto-redirect to login after 2.5 seconds
       setTimeout(() => {
-        // Hide modal with animation
         Animated.timing(fadeAnim, {
           toValue: 0,
           duration: 200,
@@ -269,7 +264,6 @@ export default function RegisterScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Professional Success Modal */}
       <Modal
         visible={showSuccessModal}
         transparent={true}
@@ -385,7 +379,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
   },
-  // Professional Success Modal Styles
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',

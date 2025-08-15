@@ -1,12 +1,12 @@
-import { supabase } from '../lib/supabase';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import { supabase } from '../lib/supabase';
 
 interface Location {
   id: string;
@@ -113,11 +113,65 @@ export default function HomeScreen() {
     { id: '4', name: 'Sapling', icon: 'tree', color: '#795548' },
   ]);
 
-  const [products] = useState<Product[]>([
-    { id: '1', name: 'Dragon Fruit', image: 'fruit', isFavorite: true },
-    { id: '2', name: 'Turmeric', image: 'turmeric', isFavorite: false },
-    { id: '3', name: 'Green Beans', image: 'beans', isFavorite: true },
-  ]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [userId, setUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchUserId = async () => {
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      if (!currentUserString) return;
+      const currentUser = JSON.parse(currentUserString);
+      const { data, error } = await supabase
+        .from('users')
+        .select('id')
+        .eq('email', currentUser.email)
+        .single();
+      if (!error && data && data.id) {
+        setUserId(data.id);
+      }
+    };
+    fetchUserId();
+  }, []);
+
+  useEffect(() => {
+    const fetchProductsAndFavorites = async () => {
+      try {
+        if (!userId) {
+          setProducts([]);
+          return;
+        }
+        let favoriteIds: string[] = [];
+        const { data: favData, error: favError } = await supabase
+          .from('my_favorite')
+          .select('product_id')
+          .eq('user_id', userId);
+        if (!favError && favData) {
+          favoriteIds = favData.map((f: any) => f.product_id);
+        }
+        const { data, error } = await supabase
+          .from('my_products')
+          .select('id, name, image_url, user_id');
+        if (error) {
+          setProducts([]);
+        } else {
+          // Always filter out products where user_id matches the logged-in user
+          setProducts(
+            (data || [])
+              .filter((item: any) => item.user_id && item.user_id !== userId)
+              .map((item: any) => ({
+                id: item.id,
+                name: item.name,
+                image: item.image_url,
+                isFavorite: favoriteIds.includes(item.id),
+              }))
+          );
+        }
+      } catch (e) {
+        setProducts([]);
+      }
+    };
+    fetchProductsAndFavorites();
+  }, [userId]);
 
   const navigation = useNavigation();
   useEffect(() => {
@@ -171,11 +225,22 @@ export default function HomeScreen() {
           />
         </View>
         <View style={styles.headerIcons}>
-          <TouchableOpacity style={styles.headerIconButton}>
+          <TouchableOpacity
+            style={styles.headerIconButton}
+            onPress={async () => {
+              const currentUserString = await AsyncStorage.getItem('currentUser');
+              let email = '';
+              if (currentUserString) {
+                const currentUser = JSON.parse(currentUserString);
+                email = currentUser.email;
+              }
+              router.push(`/favorite?email=${encodeURIComponent(email)}`);
+            }}
+          >
             <Ionicons name="heart-outline" size={24} color="#333" />
           </TouchableOpacity>
           <TouchableOpacity style={styles.headerIconButton}>
-            <Ionicons name="filter-outline" size={24} color="#333" />
+            <Ionicons name="cart-outline" size={24} color="#333" />
           </TouchableOpacity>
         </View>
       </View>
@@ -251,31 +316,59 @@ export default function HomeScreen() {
 
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Fruits</Text>
+            <Text style={styles.sectionTitle}>Products</Text>
             <TouchableOpacity>
               <Text style={styles.seeAllText}>See all</Text>
             </TouchableOpacity>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.productsScroll}>
             <View style={styles.productsContainer}>
-              {products.map((product) => (
-                <TouchableOpacity key={product.id} style={styles.productCard}>
-                  <View style={styles.productImageContainer}>
-                    <View style={styles.productImage}>
-                      <FontAwesome5 name="apple-alt" size={30} color="#FF6B6B" />
+              {products.length === 0 ? (
+                <View style={styles.noProductsContainer}>
+                  <Text style={styles.noProductsText}>No products found.</Text>
+                </View>
+              ) : (
+                products.map((product) => (
+                  <TouchableOpacity key={product.id} style={styles.productCard}>
+                    <View style={styles.productImageContainer}>
+                      <View style={styles.productImage}>
+                        {product.image ? (
+                          <Image source={{ uri: product.image }} style={{ width: 50, height: 50, borderRadius: 8, resizeMode: 'cover' }} />
+                        ) : (
+                          <FontAwesome5 name="apple-alt" size={30} color="#FF6B6B" />
+                        )}
+                        <TouchableOpacity
+                          style={styles.favoriteButtonFixed}
+                          disabled={product.isFavorite}
+                          onPress={async () => {
+                            if (!userId || product.isFavorite) return;
+                            setProducts((prev) => prev.map((p) =>
+                              p.id === product.id ? { ...p, isFavorite: true } : p
+                            ));
+                            await supabase
+                              .from('my_favorite')
+                              .insert([
+                                {
+                                  user_id: userId,
+                                  product_id: product.id,
+                                },
+                              ]);
+                          }}
+                        >
+                          <Ionicons
+                            name={product.isFavorite ? "heart" : "heart-outline"}
+                            size={16}
+                            color={product.isFavorite ? "#FF6B6B" : "#999"}
+                          />
+                        </TouchableOpacity>
+                      </View>
                     </View>
-                    <TouchableOpacity style={styles.favoriteButton}>
-                      <Ionicons 
-                        name={product.isFavorite ? "heart" : "heart-outline"} 
-                        size={16} 
-                        color={product.isFavorite ? "#FF6B6B" : "#999"} 
-                      />
-                    </TouchableOpacity>
-                  </View>
-                  <Text style={styles.productName}>{product.name}</Text>
-                </TouchableOpacity>
-              ))}
+                    <Text style={styles.productName}>{product.name}</Text>
+                  </TouchableOpacity>
+                ))
+              )}
             </View>
+
           </ScrollView>
         </View>
 
@@ -511,10 +604,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  favoriteButton: {
+
+  favoriteButtonFixed: {
     position: 'absolute',
-    top: 8,
-    right: 8,
+    top: 0,
+    right: 0,
     width: 24,
     height: 24,
     backgroundColor: '#fff',
@@ -551,5 +645,18 @@ const styles = StyleSheet.create({
     width: 45,
     height: 45,
     borderRadius: 22.5,
+  },
+  noProductsContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minHeight: 100,
+    width: '100%',
+  },
+  noProductsText: {
+    textAlign: 'center',
+    color: '#888',
+    fontSize: 16,
+    fontWeight: '500',
   },
 });
