@@ -241,7 +241,10 @@ export default function HomeScreen() {
           >
             <Ionicons name="heart-outline" size={24} color="#333" />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.headerIconButton}>
+          <TouchableOpacity
+            style={styles.headerIconButton}
+            onPress={() => router.push('/cart')}
+          >
             <Ionicons name="cart-outline" size={24} color="#333" />
           </TouchableOpacity>
         </View>

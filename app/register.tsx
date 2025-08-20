@@ -16,6 +16,7 @@ export default function RegisterScreen() {
     'Rosario', 'San Jose', 'San Juan', 'Tysan', 'Batangas City', 'Lipa City'
   ];
   const [fullName, setFullName] = useState('');
+  const [address, setAddress] = useState('');
   const [municipality, setMunicipality] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [emailAddress, setEmailAddress] = useState('');
@@ -56,6 +57,10 @@ export default function RegisterScreen() {
     }
     if (!municipality) {
       Alert.alert('Error', 'Please select your municipality');
+      return false;
+    }
+    if (!address.trim()) {
+      Alert.alert('Error', 'Please enter your address');
       return false;
     }
     if (!phoneNumber.trim()) {
@@ -137,6 +142,7 @@ export default function RegisterScreen() {
             id: userId,
             full_name: fullName.trim(),
             municipality: municipality,
+            address: address.trim(),
             phone_number: phoneNumber.trim(),
             email: emailAddress.trim(),
             password_hash: hashedPassword,
@@ -150,11 +156,12 @@ export default function RegisterScreen() {
       }
 
       setFullName('');
-      setPhoneNumber('');
-      setEmailAddress('');
-      setPassword('');
-      setConfirmPassword('');
-      setMunicipality('');
+  setPhoneNumber('');
+  setEmailAddress('');
+  setPassword('');
+  setConfirmPassword('');
+  setMunicipality('');
+  setAddress('');
 
       setShowSuccessModal(true);
       
@@ -192,7 +199,7 @@ export default function RegisterScreen() {
           resizeMode="contain"
         />
       </View>
- 
+
       <Text style={styles.title}>Sign Up</Text>
 
   <View style={styles.inputContainer}>
@@ -218,6 +225,14 @@ export default function RegisterScreen() {
           value={fullName}
           onChangeText={setFullName}
           autoCapitalize="words"
+        />
+
+        <TextInput
+          style={styles.input}
+          placeholder="Address"
+          value={address}
+          onChangeText={setAddress}
+          autoCapitalize="sentences"
         />
         
         <TextInput
@@ -324,94 +339,102 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#F5F7FA',
+    paddingHorizontal: 24,
+    paddingTop: 50,
+  },
+  logoContainer: {
+    alignItems: 'center',
+  },
+  logo: {
+    width: 150,
+    height: 110,
+  },
+  title: {
+    fontSize: 30,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginVertical: 1,
+    color: '#2E3A59',
+    letterSpacing: 0.5,
+    paddingTop: 20,
+    paddingBottom: 30,
+  },
+  inputContainer: {
+    marginBottom: 10,
+  },
+  label: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#555',
+    marginBottom: 10,
+    marginLeft: 2,
+  },
   pickerWrapper: {
-    marginBottom: 16,
+    marginBottom: 10,
   },
   pickerContainer: {
     borderWidth: 1,
-    borderColor: '#cfcfcfff',
-    borderRadius: 8,
-    backgroundColor: '#f9f9f9',
+    borderColor: '#D1D5DB',
+    borderRadius: 10,
+    backgroundColor: '#fff',
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
+    elevation: 1,
   },
   picker: {
-    height: 55,
+    height: 50,
     width: '100%',
-    color: '#222',
-    fontSize: 16,
+    color: '#111',
+    fontSize: 15,
     backgroundColor: 'transparent',
   },
   pickerItem: {
     fontSize: 14,
-    color: '#222',
-  },
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    paddingHorizontal: 24,
-    paddingTop: 60,
-  },
-  logoContainer: {
-    alignItems: 'center',
-    marginBottom: 10,
-    marginTop: 20,
-  },
-  logo: {
-    width: 120,
-    height: 120,
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    marginBottom: 40,
-    color: '#222',
-  },
-  inputContainer: {
-    marginBottom: 32,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 16,
-    marginBottom: 16,
+    borderColor: '#D1D5DB',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    marginBottom: 10,
     backgroundColor: '#fff',
   },
   passwordContainer: {
     position: 'relative',
-    marginBottom: 16,
+    marginBottom: 10,
   },
   passwordInput: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    paddingRight: 50,
-    fontSize: 16,
+    borderColor: '#D1D5DB',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    paddingRight: 45,
+    fontSize: 15,
     backgroundColor: '#fff',
   },
   eyeButton: {
     position: 'absolute',
-    right: 16,
+    right: 14,
     top: '50%',
-    transform: [{ translateY: -9 }],
-    padding: 4,
+    transform: [{ translateY: -12 }],
+    padding: 6,
   },
   registerButton: {
-    backgroundColor: '#4CAF50',
+    backgroundColor: '#2E7D32',
     paddingVertical: 16,
-    borderRadius: 8,
+    borderRadius: 10,
     alignItems: 'center',
-    marginBottom: 32,
+    marginBottom: 30,
+    shadowColor: '#2E7D32',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 4,
   },
   registerButtonDisabled: {
     backgroundColor: '#A5D6A7',
@@ -420,63 +443,61 @@ const styles = StyleSheet.create({
   registerButtonText: {
     color: '#fff',
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '600',
+    letterSpacing: 0.3,
   },
   signInContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
-    alignItems: 'center',
   },
   signInText: {
-    color: '#666',
+    color: '#555',
     fontSize: 14,
   },
   signInLink: {
-    color: '#4CAF50',
+    color: '#2E7D32',
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
+    marginLeft: 4,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
   },
   successModal: {
     backgroundColor: '#fff',
-    borderRadius: 20,
-    padding: 30,
+    borderRadius: 18,
+    padding: 28,
     alignItems: 'center',
     shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 10,
-    },
-    shadowOpacity: 0.25,
-    shadowRadius: 20,
-    elevation: 10,
-    minWidth: 300,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    elevation: 8,
+    width: 320,
   },
   successIconContainer: {
-    backgroundColor: '#E8F5E8',
-    borderRadius: 50,
-    padding: 20,
+    backgroundColor: '#E8F5E9',
+    borderRadius: 60,
+    padding: 22,
     marginBottom: 20,
   },
   successTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 12,
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#2E3A59',
+    marginBottom: 10,
     textAlign: 'center',
   },
   successMessage: {
-    fontSize: 16,
+    fontSize: 15,
     color: '#666',
     textAlign: 'center',
-    lineHeight: 24,
-    marginBottom: 25,
+    lineHeight: 22,
+    marginBottom: 20,
   },
   loadingContainer: {
     width: '100%',
@@ -492,7 +513,6 @@ const styles = StyleSheet.create({
   loadingProgress: {
     width: '100%',
     height: '100%',
-    backgroundColor: '#4CAF50',
-    borderRadius: 2,
+    backgroundColor: '#2E7D32',
   },
 });
