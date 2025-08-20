@@ -1,3 +1,4 @@
+import { supabase } from '@/lib/supabase';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
@@ -50,7 +51,13 @@ export default function ProfileScreen() {
       const userData = await AsyncStorage.getItem('currentUser');
       if (userData) {
         const user = JSON.parse(userData);
-        setCurrentUser(user);
+   
+        const { data, error } = await supabase
+          .from('users')
+          .select('municipality')
+          .eq('email', user.email)
+          .maybeSingle();
+        setCurrentUser({ ...user, municipality: data?.municipality || '' });
         setFormData(prev => ({
           ...prev,
           email: user.email || '',
@@ -161,6 +168,7 @@ export default function ProfileScreen() {
         <View style={styles.formSection}>
           <Text style={styles.sectionLabel}>Personal Details</Text>
           
+
           <View style={styles.inputGroup}>
             <Text style={styles.inputLabel}>Full Name</Text>
             <TextInput
@@ -168,6 +176,17 @@ export default function ProfileScreen() {
               value={currentUser?.fullName || ''}
               editable={false}
               placeholder="Full name will appear here"
+              pointerEvents="none"
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>Municipality</Text>
+            <TextInput
+              style={[styles.textInput, styles.disabledInput]}
+              value={currentUser?.municipality || ''}
+              editable={false}
+              placeholder="Municipality will appear here"
               pointerEvents="none"
             />
           </View>
@@ -191,31 +210,6 @@ export default function ProfileScreen() {
               editable={false}
               placeholder="Phone number will appear here"
               pointerEvents="none"
-            />
-          </View>
-        </View>
-
-        <View style={styles.formSection}>
-          <Text style={styles.sectionLabel}>Address Details</Text>
-          
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>House No.</Text>
-            <TextInput
-              style={styles.textInput}
-              value={formData.houseNo}
-              onChangeText={(text) => setFormData({...formData, houseNo: text})}
-              placeholder="Enter house number"
-            />
-          </View>
-
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>Address</Text>
-            <TextInput
-              style={styles.textInput}
-              value={formData.address}
-              onChangeText={(text) => setFormData({...formData, address: text})}
-              placeholder="Enter your address"
-              multiline
             />
           </View>
         </View>

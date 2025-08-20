@@ -48,7 +48,7 @@ export default function ManageProductsScreen() {
 
   const handleStartSelling = async () => {
     try {
-      // Get current user from AsyncStorage
+
       const currentUserString = await AsyncStorage.getItem('currentUser');
       
       if (!currentUserString) {
@@ -58,7 +58,6 @@ export default function ManageProductsScreen() {
 
       const currentUser = JSON.parse(currentUserString);
 
-      // Check if user has existing store data
       const { data: storeData, error } = await supabase
         .from('store-owner')
         .select('*')
@@ -72,7 +71,7 @@ export default function ManageProductsScreen() {
       }
 
       if (storeData) {
-        // User has existing store, update their hasStore status and redirect to my-store
+       
         const updatedUser = {
           ...currentUser,
           hasStore: true
@@ -80,7 +79,7 @@ export default function ManageProductsScreen() {
         await AsyncStorage.setItem('currentUser', JSON.stringify(updatedUser));
         navigation.navigate('my-store' as never);
       } else {
-        // User has no store, redirect to store registration
+     
         router.push('/store-registration');
       }
 

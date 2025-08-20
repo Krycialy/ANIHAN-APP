@@ -33,8 +33,8 @@ interface DBProduct {
   id: string;
   name: string;
   price: string;
-  size: string;
-  variation: string;
+  quantity: string;
+  category: string;
   description: string;
   discount: string;
   image_url: string;
@@ -51,6 +51,7 @@ const PRODUCT_ICONS = [
 ];
 
 import { useLocalSearchParams } from 'expo-router';
+import { Picker } from '@react-native-picker/picker';
 
 export default function MyStoreScreen() {
   const navigation = useNavigation();
@@ -63,10 +64,10 @@ export default function MyStoreScreen() {
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [productName, setProductName] = useState('');
   const [productPrice, setProductPrice] = useState('');
-  const [productSize, setProductSize] = useState('');
-  const [productVariation, setProductVariation] = useState('');
   const [productDescription, setProductDescription] = useState('');
   const [productDiscount, setProductDiscount] = useState('');
+  const [productQuantity, setProductQuantity] = useState('');
+  const [productCategory, setProductCategory] = useState('');
   const [products, setProducts] = useState<DBProduct[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
   const loadProducts = async () => {
@@ -159,7 +160,7 @@ export default function MyStoreScreen() {
           <View style={styles.productDetails}>
             <View style={styles.quantityContainer}>
               <FontAwesome5 name="weight-hanging" size={12} color="#666" />
-              <Text style={styles.quantityText}>{item.size}</Text>
+              <Text style={styles.quantityText}>{item.quantity}</Text>
             </View>
           </View>
         </View>
@@ -185,7 +186,7 @@ export default function MyStoreScreen() {
   };
 
   const handleSaveProduct = async () => {
-    if (!productName || !productPrice || !productSize || !productVariation) {
+    if (!productName || !productPrice || !productQuantity || !productCategory) {
       Alert.alert('Error', 'Please fill in all required fields.');
       return;
     }
@@ -215,8 +216,8 @@ export default function MyStoreScreen() {
             user_id: userId,
             name: productName,
             price: productPrice,
-            size: productSize,
-            variation: productVariation,
+            quantity: productQuantity,
+            category: productCategory,
             description: productDescription,
             discount: productDiscount,
             image_url: selectedImage,
@@ -230,8 +231,8 @@ export default function MyStoreScreen() {
         setShowAddProduct(false);
         setProductName('');
         setProductPrice('');
-        setProductSize('');
-        setProductVariation('');
+        setProductQuantity('');
+        setProductCategory('');
         setProductDescription('');
         setProductDiscount('');
         setSelectedImage(null);
@@ -355,20 +356,30 @@ export default function MyStoreScreen() {
                   onChangeText={setProductPrice}
                   keyboardType="numeric"
                 />
-                <Text style={styles.inputLabel}>Size</Text>
+                <Text style={styles.inputLabel}>Quantity</Text>
                 <TextInput
                   style={styles.inputField}
-                  placeholder="Size"
-                  value={productSize}
-                  onChangeText={setProductSize}
+                  placeholder="Quantity"
+                  value={productQuantity}
+                  onChangeText={setProductQuantity}
+                  keyboardType="numeric"
                 />
-                <Text style={styles.inputLabel}>Variation</Text>
-                <TextInput
-                  style={styles.inputField}
-                  placeholder="Variation"
-                  value={productVariation}
-                  onChangeText={setProductVariation}
-                />
+              
+                <Text style={styles.inputLabel}>Category</Text>
+                <View style={[styles.inputField, { padding: 0 }]}> 
+                  <Picker
+                    selectedValue={productCategory}
+                    onValueChange={setProductCategory}
+                    style={{ height: 40, width: '100%' }}
+                  >
+                    <Picker.Item label="Select Category" value="" />
+                    <Picker.Item label="Vegetable" value="Vegetable" />
+                    <Picker.Item label="Sapling" value="Sapling" />
+                    <Picker.Item label="Seeds" value="Seeds" />
+                    <Picker.Item label="Fertilizer" value="Fertilizer" />
+                    <Picker.Item label="Farming" value="Farming" />
+                  </Picker>
+                </View>
                 <Text style={styles.inputLabel}>Description</Text>
                 <TextInput
                   style={styles.inputField}
@@ -384,6 +395,7 @@ export default function MyStoreScreen() {
                   onChangeText={setProductDiscount}
                   keyboardType="numeric"
                 />
+                
                 <TouchableOpacity style={styles.saveButton} onPress={handleSaveProduct}>
                   <Text style={styles.saveButtonText}>SAVE</Text>
                 </TouchableOpacity>

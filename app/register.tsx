@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { FontAwesome } from '@expo/vector-icons';
+import { Picker } from '@react-native-picker/picker';
 import { useNavigation } from '@react-navigation/native';
 import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
@@ -7,7 +8,15 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Animated, Image, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 export default function RegisterScreen() {
+  const municipalities = [
+    'Balayan', 'Calaca City', 'Calatagan', 'Lemery', 'Lian', 'Nasugbu', 'Taal', 'Tuy',
+    'Bauan', 'Lobo', 'Mabini', 'San Luis', 'San Pascual', 'Tingloy', 'Tanuan City',
+    'Agoncillo', 'Alitagtag', 'Balete', 'Cuenca', 'Laurel', 'Malvar', 'Mataas na Kahoy',
+    'San Nicolas', 'Sta. Teresita', 'Sto. Tomas City', 'Talisay', 'Ibaan', 'Padre Garcia',
+    'Rosario', 'San Jose', 'San Juan', 'Tysan', 'Batangas City', 'Lipa City'
+  ];
   const [fullName, setFullName] = useState('');
+  const [municipality, setMunicipality] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [emailAddress, setEmailAddress] = useState('');
   const [password, setPassword] = useState('');
@@ -41,8 +50,12 @@ export default function RegisterScreen() {
   }, [navigation]);
 
   const validateForm = () => {
-    if (!fullName.trim()) {
+  if (!fullName.trim()) {
       Alert.alert('Error', 'Please enter your full name');
+      return false;
+    }
+    if (!municipality) {
+      Alert.alert('Error', 'Please select your municipality');
       return false;
     }
     if (!phoneNumber.trim()) {
@@ -123,6 +136,7 @@ export default function RegisterScreen() {
           {
             id: userId,
             full_name: fullName.trim(),
+            municipality: municipality,
             phone_number: phoneNumber.trim(),
             email: emailAddress.trim(),
             password_hash: hashedPassword,
@@ -140,6 +154,7 @@ export default function RegisterScreen() {
       setEmailAddress('');
       setPassword('');
       setConfirmPassword('');
+      setMunicipality('');
 
       setShowSuccessModal(true);
       
@@ -180,7 +195,23 @@ export default function RegisterScreen() {
  
       <Text style={styles.title}>Sign Up</Text>
 
-      <View style={styles.inputContainer}>
+  <View style={styles.inputContainer}>
+        <View style={styles.pickerWrapper}>
+          <View style={styles.pickerContainer}>
+            <Picker
+              selectedValue={municipality}
+              onValueChange={(itemValue) => setMunicipality(itemValue)}
+              style={styles.picker}
+              itemStyle={styles.pickerItem}
+              dropdownIconColor="#4CAF50"
+            >
+              <Picker.Item label="Select Municipality" value="" color="#888" />
+              {municipalities.map((m) => (
+                <Picker.Item key={m} label={m} value={m} color="#222" />
+              ))}
+            </Picker>
+          </View>
+        </View>
         <TextInput
           style={styles.input}
           placeholder="Full Name"
@@ -293,6 +324,32 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
+  pickerWrapper: {
+    marginBottom: 16,
+  },
+  pickerContainer: {
+    borderWidth: 1,
+    borderColor: '#cfcfcfff',
+    borderRadius: 8,
+    backgroundColor: '#f9f9f9',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  picker: {
+    height: 55,
+    width: '100%',
+    color: '#222',
+    fontSize: 16,
+    backgroundColor: 'transparent',
+  },
+  pickerItem: {
+    fontSize: 14,
+    color: '#222',
+  },
   container: {
     flex: 1,
     backgroundColor: '#fff',

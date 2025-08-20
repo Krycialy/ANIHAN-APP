@@ -106,12 +106,14 @@ export default function HomeScreen() {
     { id: '34', name: 'Lipa City', image: 'lipa-city' },
   ]);
 
-  const [categories] = useState<Category[]>([
-    { id: '1', name: 'Vegetables', icon: 'carrot', color: '#4CAF50' },
-    { id: '2', name: 'Fruits', icon: 'apple-alt', color: '#FF9800' },
-    { id: '3', name: 'Seeds', icon: 'seedling', color: '#8BC34A' },
-    { id: '4', name: 'Sapling', icon: 'tree', color: '#795548' },
-  ]);
+  const categories: { id: string; name: string; icon: string; iconColor: string }[] = [
+    { id: '1', name: 'Vegetables', icon: 'carrot', iconColor: '#FF9800' },
+    { id: '2', name: 'Sapling', icon: 'seedling', iconColor: '#4CAF50' },
+    { id: '3', name: 'Seeds', icon: 'lemon', iconColor: '#FFD600' },
+    { id: '4', name: 'Fertilizer', icon: 'flask', iconColor: '#8BC34A' },
+    { id: '5', name: 'Farming', icon: 'tools', iconColor: '#607D8B' },
+    { id: '6', name: 'Fruits', icon: 'apple-alt', iconColor: '#E91E63' },
+  ];
 
   const [products, setProducts] = useState<Product[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
@@ -154,7 +156,7 @@ export default function HomeScreen() {
         if (error) {
           setProducts([]);
         } else {
-          // Always filter out products where user_id matches the logged-in user
+      
           setProducts(
             (data || [])
               .filter((item: any) => item.user_id && item.user_id !== userId)
@@ -282,35 +284,39 @@ export default function HomeScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Category</Text>
-            <TouchableOpacity>
+            <TouchableOpacity onPress={() => router.push('/category')}>
               <Text style={styles.seeAllText}>See all</Text>
             </TouchableOpacity>
           </View>
-          <View style={styles.categoriesContainer}>
-            <TouchableOpacity style={styles.categoryCard}>
-              <View style={styles.categoryIconVegetables}>
-                <FontAwesome5 name="carrot" size={18} color="#fff" />
-              </View>
-              <Text style={styles.categoryName}>Vegetables</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.categoryCard}>
-              <View style={styles.categoryIconFruits}>
-                <FontAwesome5 name="apple-alt" size={18} color="#fff" />
-              </View>
-              <Text style={styles.categoryName}>Fruits</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.categoryCard}>
-              <View style={styles.categoryIconSeeds}>
-                <FontAwesome5 name="seedling" size={18} color="#666" />
-              </View>
-              <Text style={styles.categoryName}>Seeds</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.categoryCard}>
-              <View style={styles.categoryIconSapling}>
-                <FontAwesome5 name="tree" size={18} color="#fff" />
-              </View>
-              <Text style={styles.categoryName}>Sapling</Text>
-            </TouchableOpacity>
+          <View style={{ backgroundColor: '#4CAF50', marginHorizontal: 16, paddingVertical: 20, borderRadius: 12 }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: 15, gap: 20 }}
+            >
+              {categories.map((cat) => (
+                <TouchableOpacity
+                  key={cat.id}
+                  style={styles.categoryCard}
+                  onPress={() => {
+                    router.push(`/category?category=${encodeURIComponent(cat.name)}&openModal=true`);
+                  }}
+                >
+                  <View style={{
+                    width: 50,
+                    height: 50,
+                    borderRadius: 25,
+                    backgroundColor: cat.iconColor,
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    marginBottom: 8,
+                  }}>
+                    <FontAwesome5 name={cat.icon} size={18} color="#fff" />
+                  </View>
+                  <Text style={styles.categoryName}>{cat.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
           </View>
         </View>
 

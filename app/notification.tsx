@@ -4,6 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
+import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
 
 const TABS = [
@@ -13,28 +14,34 @@ const TABS = [
 ];
 
 export default function NotificationScreen() {
-    const navigation = useNavigation();
-          useLayoutEffect(() => {
-            navigation.setOptions?.({ headerShown: false });
-          }, [navigation]);
+  const navigation = useNavigation();
+  useLayoutEffect(() => {
+    navigation.setOptions?.({ headerShown: false });
+  }, [navigation]);
   const [activeTab, setActiveTab] = useState('all');
   const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [userEmail, setUserEmail] = useState('');
+  const [userFullName, setUserFullName] = useState('');
 
   useEffect(() => {
-    // Fetch notifications for the current user based on their email
-    const fetchNotifications = async () => {
-      setLoading(true);
-      let userEmail = '';
-      let userFullName = '';
+
+    const fetchUser = async () => {
       try {
         const userData = await AsyncStorage.getItem('currentUser');
         if (userData) {
           const user = JSON.parse(userData);
-          userEmail = user.email || '';
-          userFullName = user.fullName || '';
+          setUserEmail(user.email || '');
+          setUserFullName(user.fullName || '');
         }
       } catch (e) {}
+    };
+    fetchUser();
+  }, []);
+
+  useEffect(() => {
+    const fetchNotifications = async () => {
+      setLoading(true);
       if (!userEmail && !userFullName) {
         setNotifications([]);
         setLoading(false);
@@ -42,12 +49,11 @@ export default function NotificationScreen() {
       }
       let query = supabase.from('chat').select('id, user_name, friend_name, status, created_at');
       if (activeTab === 'friend_request') {
-
-        query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName}`).eq('status', 'pending');
+        query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName},user_name.eq.${userEmail},user_name.eq.${userFullName}`).eq('status', 'pending');
       } else if (activeTab === 'approval') {
-        query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName}`).eq('status', 'accepted');
+        query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName},user_name.eq.${userEmail},user_name.eq.${userFullName}`).eq('status', 'accepted');
       } else {
-        query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName}`);
+        query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName},user_name.eq.${userEmail},user_name.eq.${userFullName}`);
       }
       const { data, error } = await query;
       if (!error && data) {
@@ -58,7 +64,7 @@ export default function NotificationScreen() {
       setLoading(false);
     };
     fetchNotifications();
-  }, [activeTab]);
+  }, [activeTab, userEmail, userFullName]);
 
   return (
     <View style={styles.container}>
@@ -74,7 +80,7 @@ export default function NotificationScreen() {
           </TouchableOpacity>
         ))}
       </View>
-      <ScrollView contentContainerStyle={styles.content}>
+  <ScrollView contentContainerStyle={styles.content}>
         {loading ? (
           <Text style={styles.emptyText}>Loading...</Text>
         ) : notifications.length === 0 ? (
@@ -94,7 +100,8 @@ export default function NotificationScreen() {
                   <Text style={{ fontWeight: 'bold', color: '#222' }}>{notif.user_name}</Text> sent you a friend request
                 </Text>
                 <Text style={styles.notificationTime}>{notif.created_at ? new Date(notif.created_at).toLocaleString() : ''}</Text>
-                {notif.status === 'pending' && (
+                {notif.status === 'pending' &&
+                  (notif.friend_name === userEmail || notif.friend_name === userFullName) && (
                   <View style={styles.actionRow}>
                     <TouchableOpacity
                       style={styles.acceptButton}
@@ -126,10 +133,14 @@ export default function NotificationScreen() {
             </View>
           ))
         )}
+        <View style={{ height: 70 }} />
       </ScrollView>
+      <BottomNavigation activeTab="notification" />
     </View>
+    
   );
 }
+
 
 const width = Dimensions.get('window').width;
 

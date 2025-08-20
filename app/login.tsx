@@ -230,7 +230,6 @@ export default function LoginScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Professional Error Modal */}
       <Modal
         visible={showErrorModal}
         transparent={true}
@@ -350,7 +349,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
   },
-  // Professional Error Modal Styles
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',

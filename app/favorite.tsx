@@ -27,7 +27,7 @@ export default function FavoriteScreen() {
     const fetchFavorites = async () => {
       setLoading(true);
       try {
-        // Get user id from email
+   
         const { data: userData, error: userError } = await supabase
           .from('users')
           .select('id')
@@ -39,7 +39,7 @@ export default function FavoriteScreen() {
           return;
         }
         const userId = userData.id;
-        // Get favorite product ids for this user only
+    
         const { data: favData, error: favError } = await supabase
           .from('my_favorite')
           .select('product_id')
@@ -51,7 +51,6 @@ export default function FavoriteScreen() {
         }
         const productIds = favData.map((f: any) => f.product_id);
 
-        // Only fetch products that are in the user's favorites
         const { data: prodData, error: prodError } = await supabase
           .from('my_products')
           .select('id, name, image_url, price')

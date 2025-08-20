@@ -59,6 +59,7 @@ export default function BottomNavigation({ activeTab = 'home' }: BottomNavigatio
         name="users" 
         label="Community" 
         isActive={activeTab === 'community'}
+        onPress={() => router.push('/community')}
       />
       <NavIcon 
         name="comments" 

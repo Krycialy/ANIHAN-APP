@@ -4,6 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
+import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
 
 export default function Chats() {
@@ -20,7 +21,7 @@ export default function Chats() {
   useEffect(() => {
     const fetchCurrentUserAndData = async () => {
       setLoading(true);
-      // Get current user from AsyncStorage (as in profile.tsx)
+     
       let userEmail = '';
       let userName = '';
       try {
@@ -31,12 +32,11 @@ export default function Chats() {
           userName = user.fullName || '';
         }
       } catch (e) {
-        // fallback to blank
+        
       }
       setCurrentUserEmail(userEmail);
       setCurrentUserName(userName);
 
-      // Fetch friends from chat table where status is 'accepted' and user_name or friend_name matches current user (by email or full name)
       let friendsQuery = supabase
         .from('chat')
         .select('id, friend_name, user_name, status')
@@ -48,14 +48,14 @@ export default function Chats() {
       } else {
         setFriends([]);
       }
-      // Fetch suggestions from users table, excluding current user by email
+
       if (userEmail) {
         const { data: usersData, error: usersError } = await supabase
           .from('users')
           .select('id, full_name, email')
           .neq('email', userEmail);
         if (!usersError && usersData) {
-          // Fetch all chats where current user is user_name and suggestion is friend_name (or vice versa), status pending or accepted
+         
           const { data: chatsData, error: chatsError } = await supabase
             .from('chat')
             .select('user_name, friend_name, status')
@@ -64,7 +64,7 @@ export default function Chats() {
           let filteredSuggestions = usersData;
           if (!chatsError && chatsData) {
             filteredSuggestions = usersData.filter(s => {
-              // Check if there is a chat with status pending or accepted between current user and this suggestion
+     
               return !chatsData.some(chat =>
                 (
                   (chat.user_name === userName || chat.user_name === userEmail) &&
@@ -109,20 +109,20 @@ export default function Chats() {
                 <Text>Loading...</Text>
               ) : (
                 <>
-                  {/* Only current user as first person-circle */}
+                 
                   {currentUserName ? (
                     <View key="current-user" style={styles.friendCircle}>
                       <Ionicons name="person-circle" size={60} color="#4CAF50" style={styles.friendImage} />
                       <Text style={styles.friendName}>{currentUserName}</Text>
                     </View>
                   ) : null}
-                  {/* Friends (excluding current user) */}
+               
                   {friends.length === 0 ? (
                     <Text>No friends found.</Text>
                   ) : (
                     friends
                       .map(friend => {
-                        // Determine the other party (the friend)
+                 
                         let friendDisplay = '';
                         if (
                           (friend.user_name === currentUserEmail || friend.user_name === currentUserName)
@@ -131,13 +131,28 @@ export default function Chats() {
                         } else {
                           friendDisplay = friend.user_name;
                         }
-                        // Don't show current user as their own friend
+
                         if (friendDisplay === currentUserEmail || friendDisplay === currentUserName) return null;
                         return (
-                          <View key={friend.id} style={styles.friendCircle}>
+                          <TouchableOpacity
+                            key={friend.id}
+                            style={styles.friendCircle}
+                            onPress={() => {
+                              let friendEmail = '';
+                              if (friend.friend_name === friendDisplay) {
+                                friendEmail = friend.friend_name.includes('@') ? friend.friend_name : '';
+                              } else if (friend.user_name === friendDisplay) {
+                                friendEmail = friend.user_name.includes('@') ? friend.user_name : '';
+                              }
+                              (navigation as any).navigate('message', {
+                                friendName: friendDisplay,
+                                friendEmail: friendEmail,
+                              });
+                            }}
+                          >
                             <Ionicons name="person-circle" size={60} color="#BDBDBD" style={styles.friendImage} />
                             <Text style={styles.friendName}>{friendDisplay || 'No Name'}</Text>
-                          </View>
+                          </TouchableOpacity>
                         );
                       })
                   )}
@@ -164,13 +179,13 @@ export default function Chats() {
                         <TouchableOpacity
                           style={styles.addButton}
                           onPress={async () => {
-                            // Insert a friend request with status 'pending'
+                       
                             const { error } = await supabase.from('chat').insert([
                               { user_name: currentUserName, friend_name: s.full_name, status: 'pending' }
                             ]);
                             if (!error) {
                               Alert.alert('Friend Request Sent', `You have sent a friend request to ${s.full_name}.`);
-                              // Remove from suggestions
+                           
                               setSuggestions(prev => prev.filter(u => u.id !== s.id));
                             } else {
                               Alert.alert('Error', 'Failed to send friend request.');
@@ -185,7 +200,8 @@ export default function Chats() {
           </View>
         </View>
       </ScrollView>
-      <View style={styles.bottomNavSpace} />
+  <View style={styles.bottomNavSpace} />
+  <BottomNavigation activeTab="message" />
     </View>
   );
 }
@@ -277,13 +293,13 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   addButton: {
-    backgroundColor: '#6FCF97',
+    backgroundColor: '#008e3bff',
     borderRadius: 8,
     paddingHorizontal: 18,
     paddingVertical: 6,
   },
   addButtonText: {
-    color: '#fff',
+    color: '#ffffffff',
     fontWeight: 'bold',
     fontSize: 14,
   },
