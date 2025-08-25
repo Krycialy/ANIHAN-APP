@@ -2,12 +2,33 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useNavigation } from '@react-navigation/native';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Alert, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 
+const SOIL_TYPES = [
+  'Ultisols',
+  'Alfisols',
+  'Inceptisols',
+  'Vertisols',
+  'Entisols',
+  'Oxisols',
+];
+
+const SOIL_RECOMMENDATIONS: Record<string, string[]> = {
+  Ultisols: ['Cassava', 'Pineapple', 'Sweet Potato', 'Banana'],
+  Alfisols: ['Corn', 'Soybean', 'Wheat', 'Cotton'],
+  Inceptisols: ['Rice', 'Vegetables', 'Sugarcane'],
+  Vertisols: ['Rice', 'Cotton', 'Wheat', 'Corn'],
+  Entisols: ['Watermelon', 'Melon', 'Peanut'],
+  Oxisols: ['Cassava', 'Soybean', 'Pineapple', 'Sugarcane'],
+};
+
 export default function StoreRegistrationScreen() {
   const navigation = useNavigation();
+    useLayoutEffect(() => {
+      navigation.setOptions?.({ headerShown: false });
+    }, [navigation]);
   const [storeName, setStoreName] = useState('');
   const [operationTime, setOperationTime] = useState('');
   const [showTimePicker, setShowTimePicker] = useState(false);
@@ -17,8 +38,18 @@ export default function StoreRegistrationScreen() {
   const [showLocationInput, setShowLocationInput] = useState(false);
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
-  const [sizeOfFields, setSizeOfFields] = useState('');
   const [cropsType, setCropsType] = useState('');
+  const [landSize, setLandSize] = useState('');
+  const [soilType, setSoilType] = useState('');
+  const [showSoilDropdown, setShowSoilDropdown] = useState(false);
+  const [recommendedPlants, setRecommendedPlants] = useState<string[]>([]);
+  useEffect(() => {
+    if (soilType) {
+      setRecommendedPlants(SOIL_RECOMMENDATIONS[soilType] || []);
+    } else {
+      setRecommendedPlants([]);
+    }
+  }, [soilType]);
 
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -52,11 +83,6 @@ export default function StoreRegistrationScreen() {
     }
   };
 
-  const handleNumberInput = (text: string) => {
-    const numericText = text.replace(/[^0-9.]/g, '');
-    setSizeOfFields(numericText);
-  };
-
   const handleStoreRegistration = async () => {
     if (!storeName.trim()) {
       Alert.alert('Error', 'Please enter store name');
@@ -72,17 +98,15 @@ export default function StoreRegistrationScreen() {
       Alert.alert('Error', 'Please enter store location coordinates');
       return;
     }
-    
-    if (!sizeOfFields) {
-      Alert.alert('Error', 'Please enter size of fields');
-      return;
-    }
-    
-    if (!cropsType.trim()) {
-      Alert.alert('Error', 'Please enter crops type');
-      return;
-    }
 
+    if (!landSize) {
+      Alert.alert('Error', 'Please enter land size');
+      return;
+    }
+    if (!soilType) {
+      Alert.alert('Error', 'Please select type of soil');
+      return;
+    }
     try {
       const currentUserString = await AsyncStorage.getItem('currentUser');
       
@@ -100,7 +124,6 @@ export default function StoreRegistrationScreen() {
         .single();
 
       if (userError || !userData) {
-        console.error('Error fetching user data:', userError);
         Alert.alert('Error', 'User session expired. Please login again.');
         await AsyncStorage.removeItem('currentUser');
         return;
@@ -112,8 +135,10 @@ export default function StoreRegistrationScreen() {
         operation_time: operationTime,
         latitude: parseFloat(latitude),
         longitude: parseFloat(longitude),
-        size_of_fields: parseFloat(sizeOfFields),
-        crops_type: cropsType.trim()
+        crops_type: cropsType.trim(),
+        land_size: parseFloat(landSize),
+        soil_type: soilType,
+        recommendation: recommendedPlants.join(', '),
       };
 
       const { data, error } = await supabase
@@ -122,7 +147,6 @@ export default function StoreRegistrationScreen() {
         .select();
 
       if (error) {
-        console.error('Supabase error:', error);
         Alert.alert('Error', 'Failed to register store. Please try again.');
         return;
       }
@@ -153,16 +177,7 @@ export default function StoreRegistrationScreen() {
   return (
     <View style={styles.container}>
       <StatusBar backgroundColor="#fff" barStyle="dark-content" />
-      
-      <View style={styles.header}>
-        <TouchableOpacity 
-          onPress={() => navigation.goBack()}
-          style={styles.backButton}
-        >
-          <FontAwesome5 name="arrow-left" size={18} color="#333" />
-        </TouchableOpacity>
-      </View>
-      
+
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.logoContainer}>
           <Image source={require('../assets/images/anihanlogo.png')} style={styles.logo} />
@@ -205,14 +220,53 @@ export default function StoreRegistrationScreen() {
             />
             <FontAwesome5 name="map-marker-alt" size={16} color="#999" style={styles.inputIcon} />
           </TouchableOpacity>
+
           <TextInput 
             style={styles.input} 
-            placeholder="Size of Fields (hectares)" 
+            placeholder="Land Size (sqm)" 
             placeholderTextColor="#999" 
-            value={sizeOfFields}
-            onChangeText={handleNumberInput}
+            value={landSize}
+            onChangeText={setLandSize}
             keyboardType="numeric"
           />
+          <TouchableOpacity
+            style={styles.inputWrapper}
+            onPress={() => setShowSoilDropdown(!showSoilDropdown)}
+          >
+            <TextInput
+              style={styles.inputWithIconText}
+              placeholder="Type of Soil"
+              placeholderTextColor="#999"
+              value={soilType}
+              editable={false}
+              pointerEvents="none"
+            />
+            <FontAwesome5 name="chevron-down" size={16} color="#999" style={styles.inputIcon} />
+          </TouchableOpacity>
+          {showSoilDropdown && (
+            <View style={{ backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#e0e0e0', marginBottom: 16 }}>
+              {SOIL_TYPES.map((type) => (
+                <TouchableOpacity
+                  key={type}
+                  style={{ padding: 16, borderBottomWidth: 1, borderBottomColor: '#eee' }}
+                  onPress={() => {
+                    setSoilType(type);
+                    setShowSoilDropdown(false);
+                  }}
+                >
+                  <Text style={{ color: '#222', fontSize: 16 }}>{type}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+          {soilType && recommendedPlants.length > 0 && (
+            <View style={{ backgroundColor: '#f8f9ff', borderRadius: 8, padding: 16, marginBottom: 16, borderLeftWidth: 4, borderLeftColor: '#219653' }}>
+              <Text style={{ fontWeight: 'bold', color: '#219653', marginBottom: 8 }}>Recommended for {soilType}:</Text>
+              {recommendedPlants.map((plant) => (
+                <Text key={plant} style={{ color: '#333', fontSize: 15, marginBottom: 2 }}>• {plant}</Text>
+              ))}
+            </View>
+          )}
           <TextInput 
             style={styles.input} 
             placeholder="Crops Type" 
@@ -324,26 +378,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#fff',
   },
-  header: {
-    backgroundColor: '#fff',
-    paddingTop: 10,
-    paddingBottom: 10,
-    paddingHorizontal: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: 20,
-  },
   content: {
     flex: 1,
   },
@@ -353,11 +387,11 @@ const styles = StyleSheet.create({
   },
   logoContainer: {
     alignItems: 'center',
-    paddingVertical: 30,
-    paddingHorizontal: 20,
+    paddingVertical: 50,
+    paddingHorizontal: 40,
   },
   logo: {
-    width: 100,
+    width: 150,
     height: 100,
     resizeMode: 'contain',
     marginBottom: 10,
@@ -367,6 +401,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#222',
     textAlign: 'center',
+    marginTop: 10,
   },
   inputContainer: {
     paddingHorizontal: 30,

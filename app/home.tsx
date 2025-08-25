@@ -26,6 +26,7 @@ interface Product {
   name: string;
   image: string;
   isFavorite: boolean;
+  category?: string;
 }
 
 export default function HomeScreen() {
@@ -116,6 +117,8 @@ export default function HomeScreen() {
   ];
 
   const [products, setProducts] = useState<Product[]>([]);
+  const [allProducts, setAllProducts] = useState<Product[]>([]); // Store all products for filtering
+  const [searchText, setSearchText] = useState('');
   const [userId, setUserId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -140,6 +143,7 @@ export default function HomeScreen() {
       try {
         if (!userId) {
           setProducts([]);
+          setAllProducts([]);
           return;
         }
         let favoriteIds: string[] = [];
@@ -150,30 +154,45 @@ export default function HomeScreen() {
         if (!favError && favData) {
           favoriteIds = favData.map((f: any) => f.product_id);
         }
+
         const { data, error } = await supabase
           .from('my_products')
-          .select('id, name, image_url, user_id');
+          .select('id, name, image_url, user_id, category');
         if (error) {
           setProducts([]);
+          setAllProducts([]);
         } else {
-      
-          setProducts(
-            (data || [])
-              .filter((item: any) => item.user_id && item.user_id !== userId)
-              .map((item: any) => ({
-                id: item.id,
-                name: item.name,
-                image: item.image_url,
-                isFavorite: favoriteIds.includes(item.id),
-              }))
-          );
+          const filtered = (data || [])
+            .filter((item: any) => item.user_id && item.user_id !== userId)
+            .map((item: any) => ({
+              id: item.id,
+              name: item.name,
+              image: item.image_url,
+              isFavorite: favoriteIds.includes(item.id),
+              category: item.category,
+            }));
+          setProducts(filtered);
+          setAllProducts(filtered);
         }
       } catch (e) {
         setProducts([]);
+        setAllProducts([]);
       }
     };
     fetchProductsAndFavorites();
   }, [userId]);
+
+  useEffect(() => {
+    if (!searchText) {
+      setProducts(allProducts);
+    } else {
+      setProducts(
+        allProducts.filter((product) =>
+          product.name.toLowerCase().includes(searchText.toLowerCase())
+        )
+      );
+    }
+  }, [searchText, allProducts]);
 
   const navigation = useNavigation();
   useEffect(() => {
@@ -222,8 +241,13 @@ export default function HomeScreen() {
           <Ionicons name="search" size={20} color="#999" style={styles.searchIcon} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search"
+            placeholder="Search products"
             placeholderTextColor="#999"
+            value={searchText}
+            onChangeText={setSearchText}
+            returnKeyType="search"
+            autoCorrect={false}
+            autoCapitalize="none"
           />
         </View>
         <View style={styles.headerIcons}>
@@ -301,8 +325,25 @@ export default function HomeScreen() {
                 <TouchableOpacity
                   key={cat.id}
                   style={styles.categoryCard}
-                  onPress={() => {
-                    router.push(`/category?category=${encodeURIComponent(cat.name)}&openModal=true`);
+                  onPress={async () => {
+                
+                    let currentUserId = userId;
+                    if (!currentUserId) {
+                      const currentUserString = await AsyncStorage.getItem('currentUser');
+                      if (currentUserString) {
+                        const currentUser = JSON.parse(currentUserString);
+                        const { data, error } = await supabase
+                          .from('users')
+                          .select('id')
+                          .eq('email', currentUser.email)
+                          .single();
+                        if (!error && data && data.id) {
+                          currentUserId = data.id;
+                        }
+                      }
+                    }
+                 
+                    router.push(`/category?category=${encodeURIComponent(cat.name)}&openModal=true${currentUserId ? `&excludeUserId=${currentUserId}` : ''}`);
                   }}
                 >
                   <View style={{
@@ -326,9 +367,6 @@ export default function HomeScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Products</Text>
-            <TouchableOpacity>
-              <Text style={styles.seeAllText}>See all</Text>
-            </TouchableOpacity>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.productsScroll}>
             <View style={styles.productsContainer}>
@@ -338,7 +376,14 @@ export default function HomeScreen() {
                 </View>
               ) : (
                 products.map((product) => (
-                  <TouchableOpacity key={product.id} style={styles.productCard}>
+                  <TouchableOpacity
+                    key={product.id}
+                    style={styles.productCard}
+                    onPress={() => {
+                      // Redirect to category.tsx with modal open and productId for details modal
+                      router.push(`/category?category=${encodeURIComponent(product.category || '')}&openModal=true&productId=${product.id}`);
+                    }}
+                  >
                     <View style={styles.productImageContainer}>
                       <View style={styles.productImage}>
                         {product.image ? (

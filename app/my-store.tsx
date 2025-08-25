@@ -12,8 +12,9 @@ interface StoreData {
   operation_time: string;
   latitude: number;
   longitude: number;
-  size_of_fields: number;
   crops_type: string;
+  land_size?: number;
+  soil_type?: string;
   created_at: string;
 }
 
@@ -50,8 +51,8 @@ const PRODUCT_ICONS = [
   { icon: 'leaf', color: '#228B22' },
 ];
 
-import { useLocalSearchParams } from 'expo-router';
 import { Picker } from '@react-native-picker/picker';
+import { useLocalSearchParams } from 'expo-router';
 
 export default function MyStoreScreen() {
   const navigation = useNavigation();
@@ -125,8 +126,7 @@ export default function MyStoreScreen() {
       const { data, error } = await supabase
         .from('store-owner')
         .select('*')
-        .eq('user_id', currentUser.id)
-        .single();
+        .eq('user_id', currentUser.id);
 
       if (error) {
         console.error('Error loading store data:', error);
@@ -134,7 +134,12 @@ export default function MyStoreScreen() {
         return;
       }
 
-      setStoreData(data);
+      // If multiple stores, use the first one
+      if (Array.isArray(data) && data.length > 0) {
+        setStoreData(data[0]);
+      } else {
+        setStoreData(null);
+      }
     } catch (error) {
       console.error('Error in loadStoreData:', error);
       Alert.alert('Error', 'An unexpected error occurred');
@@ -167,7 +172,6 @@ export default function MyStoreScreen() {
       </TouchableOpacity>
     );
   };
-
 
   const handleAddProduct = async () => {
     setShowAddProduct(true);
@@ -209,6 +213,26 @@ export default function MyStoreScreen() {
       }
       const userId = userData.id;
 
+      // Get store id for this user
+      let storeId = '';
+      if (storeData && storeData.id) {
+        storeId = storeData.id;
+      } else {
+        // fallback: fetch store data if not loaded
+        const { data: storeRows, error: storeError } = await supabase
+          .from('store-owner')
+          .select('id')
+          .eq('user_id', userId)
+          .single();
+        if (!storeError && storeRows && storeRows.id) {
+          storeId = storeRows.id;
+        }
+      }
+      if (!storeId) {
+        Alert.alert('Error', 'Could not find your store.');
+        return;
+      }
+
       const { error } = await supabase
         .from('my_products')
         .insert([
@@ -221,6 +245,7 @@ export default function MyStoreScreen() {
             description: productDescription,
             discount: productDiscount,
             image_url: selectedImage,
+            store_id: storeId,
           },
         ]);
 
@@ -291,16 +316,16 @@ export default function MyStoreScreen() {
             
             <View style={styles.storeStats}>
               <View style={styles.statItem}>
-                <Text style={styles.statValue}>{storeData?.size_of_fields} ha</Text>
-                <Text style={styles.statLabel}>Field Size</Text>
-              </View>
-              <View style={styles.statItem}>
                 <Text style={styles.statValue}>{storeData?.crops_type}</Text>
                 <Text style={styles.statLabel}>Crops Type</Text>
               </View>
               <View style={styles.statItem}>
-                <Text style={styles.statValue}>4.7</Text>
-                <Text style={styles.statLabel}>Rating</Text>
+                <Text style={styles.statValue}>{storeData?.land_size ? `${storeData.land_size} sqm` : '-'}</Text>
+                <Text style={styles.statLabel}>Land Size</Text>
+              </View>
+              <View style={styles.statItem}>
+                <Text style={styles.statValue}>{storeData?.soil_type || '-'}</Text>
+                <Text style={styles.statLabel}>Soil Type</Text>
               </View>
             </View>
           </View>

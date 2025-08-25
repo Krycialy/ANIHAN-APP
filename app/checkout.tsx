@@ -1,7 +1,10 @@
 import { FontAwesome5 } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
 import React, { useEffect, useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { supabase } from '../lib/supabase';
 
@@ -24,22 +27,38 @@ const CheckoutScreen = () => {
     navigation.setOptions?.({ headerShown: false });
   }, [navigation]);
 
+  const router = useRouter();
   const route = useRoute<any>();
-
   const params = route.params || {};
   const items: CartItem[] = Array.isArray(params.items) ? params.items : [];
   const total: number = typeof params.total === 'number' ? params.total : 0;
   const address: string = params.address || '';
   const fullName: string = params.fullName || '';
   const phone: string = params.phone || '';
-
   const [message, setMessage] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'pickup' | 'emoney'>('cod');
   const [voucher, setVoucher] = useState('');
   const [useCoins, setUseCoins] = useState(false);
-
   const [allSameSeller, setAllSameSeller] = useState(false);
   const [checkingSeller, setCheckingSeller] = useState(true);
+  const [emoneyImage, setEmoneyImage] = useState<string | null>(null);
+  const [emoneyUploading, setEmoneyUploading] = useState(false);
+  
+  const pickEmoneyImage = async () => {
+    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permissionResult.granted) {
+      Alert.alert('Permission required', 'Permission to access media library is required!');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      quality: 0.7,
+    });
+    if (!result.canceled && result.assets && result.assets.length > 0) {
+      setEmoneyImage(result.assets[0].uri);
+    }
+  };
 
   useEffect(() => {
     const checkSameSeller = async () => {
@@ -74,6 +93,101 @@ const CheckoutScreen = () => {
   const shipping = 55.0;
   const bagTotal = subtotal + shipping;
 
+  const handlePlaceOrder = async () => {
+    try {
+      if (!items || items.length === 0) {
+        Alert.alert("No items", "Your cart is empty.");
+        return;
+      }
+
+      const currentUserStr = await AsyncStorage.getItem('currentUser');
+      if (!currentUserStr) {
+        Alert.alert("Error", "You must be logged in to place an order.");
+        return;
+      }
+      const currentUser = JSON.parse(currentUserStr);
+      if (!currentUser.email || !currentUser.id) {
+        Alert.alert("Error", "User info missing. Please log in again.");
+        return;
+      }
+
+      const orderData = {
+        user_id: currentUser.id,
+        subtotal,
+        shipping,
+        total: bagTotal,
+        payment_method: paymentMethod,
+        message,
+        voucher,
+        use_coins: useCoins,
+        status: "pending",
+        fullName,
+        address,
+        phone,
+      };
+
+      const { data: orderInsertData, error: insertError } = await supabase
+        .from("orders")
+        .insert([orderData])
+        .select('id')
+        .single();
+
+      if (insertError || !orderInsertData) {
+        console.error(insertError);
+        Alert.alert("Error", "Failed to place order. Please try again.");
+        return;
+      }
+
+      const orderItems = items.map(i => ({
+        order_id: orderInsertData.id,
+        product_id: i.product_id, 
+        quantity: i.quantity,
+        price: i.price,
+      }));
+
+      const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      for (const item of orderItems) {
+        if (!uuidRegex.test(item.product_id)) {
+          Alert.alert("Error", `Product ID ${item.product_id} is not a valid uuid.`);
+          return;
+        }
+      }
+
+      const { error: orderItemsError } = await supabase
+        .from('order_items')
+        .insert(orderItems);
+
+      if (orderItemsError) {
+        console.error(orderItemsError);
+        Alert.alert("Error", "Order placed but failed to save items.");
+        return;
+      }
+
+      const { error: deleteCartError } = await supabase
+        .from('add_to_cart')
+        .delete()
+        .eq('user_email', currentUser.email);
+      if (deleteCartError) {
+        console.error(deleteCartError);
+       
+      }
+
+      router.push({ pathname: '/checkout-confirmation', params: { orderId: orderInsertData.id } });
+      router.push({
+        pathname: '/checkout-confirmation',
+        params: {
+          orderId: orderInsertData.id,
+          subtotal: subtotal.toString(),
+          shipping: shipping.toString(),
+          total: bagTotal.toString(),
+        },
+      });
+    } catch (err) {
+      console.error(err);
+      Alert.alert("Error", "Something went wrong.");
+    }
+  };
+
   const renderItem = ({ item }: { item: CartItem }) => (
     <View style={styles.cartItem}>
       {item.image_url ? (
@@ -95,6 +209,25 @@ const CheckoutScreen = () => {
     <View style={styles.container}>
       <AppHeader title="Checkout" showBackButton={true} />
       <ScrollView contentContainerStyle={styles.scrollContent}>
+
+        <View style={styles.addressCard}>
+          <View style={{ marginRight: 14, marginTop: 2 }}>
+            <FontAwesome5 name="map-marker-alt" size={22} color="#4CAF50" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontWeight: 'bold', fontSize: 15, color: '#222', marginBottom: 3, letterSpacing: 0.2 }}>Delivery Address</Text>
+            <Text style={{ color: '#444', fontSize: 14, lineHeight: 20 }} numberOfLines={3} ellipsizeMode="tail">
+              {address || 'No address provided.'}
+            </Text>
+            <Text style={{ color: '#666', fontSize: 13, marginTop: 6 }}>
+              {fullName ? `Recipient: ${fullName}` : 'Recipient: -'}
+            </Text>
+            <Text style={{ color: '#666', fontSize: 13, marginTop: 2 }}>
+              {phone ? `Phone: ${phone}` : 'Phone: -'}
+            </Text>
+          </View>
+        </View>
+
         <View style={styles.itemsSection}>
           <Text style={styles.itemsTitle}>Items to Checkout</Text>
           {items.length === 0 ? (
@@ -143,21 +276,21 @@ const CheckoutScreen = () => {
                 </View>
               </TouchableOpacity>
             </View>
-
             {paymentMethod === 'emoney' && (
               <View style={styles.emoneyProofBox}>
-                <Text style={styles.emoneyProofTitle}>Upload Payment Proof</Text>
-                <Text style={styles.emoneyProofDesc}>Please upload a screenshot or photo of your payment transaction.</Text>
-                <View style={styles.emoneyProofBtnRow}>
-                  <TouchableOpacity style={styles.emoneyProofBtn}>
-                    <FontAwesome5 name="image" size={16} color="#fff" style={{ marginRight: 6 }} />
-                    <Text style={styles.emoneyProofBtnText}>Gallery</Text>
+                <Text style={styles.emoneyProofTitle}>Upload E-Money Payment Proof</Text>
+                <Text style={styles.emoneyProofDesc}>Please upload a screenshot or photo of your E-Money payment/transaction receipt.</Text>
+                {emoneyImage ? (
+                  <TouchableOpacity onPress={pickEmoneyImage} style={{ alignItems: 'center' }}>
+                    <Image source={{ uri: emoneyImage }} style={{ width: 180, height: 180, borderRadius: 12, marginBottom: 10 }} />
+                    <Text style={{ color: '#4CAF50', fontWeight: 'bold', marginBottom: 8 }}>Change Photo</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.emoneyProofBtn}>
-                    <FontAwesome5 name="camera" size={16} color="#fff" style={{ marginRight: 6 }} />
-                    <Text style={styles.emoneyProofBtnText}>Camera</Text>
+                ) : (
+                  <TouchableOpacity onPress={pickEmoneyImage} style={styles.emoneyProofBtn}>
+                    <FontAwesome5 name="upload" size={18} color="#fff" style={{ marginRight: 8 }} />
+                    <Text style={styles.emoneyProofBtnText}>Upload Photo</Text>
                   </TouchableOpacity>
-                </View>
+                )}
               </View>
             )}
           </>
@@ -208,22 +341,39 @@ const CheckoutScreen = () => {
             </Text>
           </View>
         </View>
+
       </ScrollView>
 
       <View style={styles.footer}>
         <Text style={styles.totalText}>
           Total: <Text style={styles.totalValue}>₱{bagTotal.toFixed(2)}</Text>
         </Text>
-        <TouchableOpacity style={styles.placeOrderBtn}>
+        <TouchableOpacity style={styles.placeOrderBtn} onPress={handlePlaceOrder}>
           <Text style={styles.placeOrderText}>PLACE ORDER</Text>
           <FontAwesome5 name="shopping-cart" size={18} color="#fff" style={styles.iconMarginLeft} />
         </TouchableOpacity>
       </View>
     </View>
+    
   );
 };
 
 const styles = StyleSheet.create({
+  addressCard: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    padding: 16,
+    marginHorizontal: 16,
+    marginTop: 16,
+    marginBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    elevation: 2,
+    shadowColor: '#000',
+  shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+  },
   container: { 
     flex: 1, 
     backgroundColor: '#F8F8F8' 

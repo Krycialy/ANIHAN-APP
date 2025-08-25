@@ -1,8 +1,12 @@
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import AppHeader from '../components/AppHeader';
+import BottomNavigation from '../components/BottomNavigation';
+import { supabase } from '../lib/supabase';
 
 interface DashboardCard {
   id: string;
@@ -18,7 +22,7 @@ export default function HomeScreen() {
     {
       id: '1',
       title: 'Total Revenue',
-      value: '₱wla pa database',
+      value: '₱Loading...',
       percentage: '+6%',
       icon: 'money-bill-wave',
       iconColor: '#4CAF50',
@@ -26,7 +30,7 @@ export default function HomeScreen() {
     {
       id: '2',
       title: 'Total Customer',
-      value: 'wala pa ngani',
+      value: 'Loading...',
       percentage: '+6%',
       icon: 'users',
       iconColor: '#4CAF50',
@@ -34,7 +38,7 @@ export default function HomeScreen() {
     {
       id: '3',
       title: 'Total Transaction',
-      value: 'aahh ahh',
+      value: 'Loading...',
       percentage: '+6%',
       icon: 'exchange-alt',
       iconColor: '#4CAF50',
@@ -42,12 +46,167 @@ export default function HomeScreen() {
     {
       id: '4',
       title: 'Total Product',
-      value: 'wala pa nga',
+      value: '0',
       percentage: '+6%',
       icon: 'box',
       iconColor: '#4CAF50',
     },
   ]);
+
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        let userEmail = null;
+        try {
+          const currentUserString = await AsyncStorage.getItem('currentUser');
+          if (currentUserString) {
+            const currentUser = JSON.parse(currentUserString);
+            userEmail = currentUser.email;
+          }
+        } catch {}
+        if (!userEmail) {
+          setDashboardData(prev => prev.map(card =>
+            card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue'
+              ? { ...card, value: 'No user' }
+              : card
+          ));
+          return;
+        }
+
+        const { data: userData, error: userError } = await supabase
+          .from('users')
+          .select('id')
+          .eq('email', userEmail)
+          .single();
+        if (userError || !userData || !userData.id) {
+          setDashboardData(prev => prev.map(card =>
+            card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue'
+              ? { ...card, value: 'No user' }
+              : card
+          ));
+          return;
+        }
+        const userId = userData.id;
+        const { data: myProducts, error: prodError } = await supabase
+          .from('my_products')
+          .select('id')
+          .eq('user_id', userId);
+        if (prodError || !myProducts) {
+          setDashboardData(prev => prev.map(card =>
+            card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue'
+              ? { ...card, value: 'Error' }
+              : card
+          ));
+          return;
+        }
+        const myProductIds = myProducts.map((p: any) => p.id);
+        if (myProductIds.length === 0) {
+          setDashboardData(prev => prev.map(card =>
+            card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue'
+              ? { ...card, value: '0' }
+              : card
+          ));
+          return;
+        }
+        const { data: orderItems, error: orderItemsError } = await supabase
+          .from('order_items')
+          .select('id, product_id, order_id')
+          .in('product_id', myProductIds);
+        if (orderItemsError || !orderItems) {
+          setDashboardData(prev => prev.map(card =>
+            card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue'
+              ? { ...card, value: 'Error' }
+              : card
+          ));
+          return;
+        }
+        // For revenue, get all order_ids from these orderItems
+        const orderIds = Array.from(new Set(orderItems.map((oi: any) => oi.order_id)));
+        let totalRevenue = 0;
+        if (orderIds.length > 0) {
+          const { data: orders, error: ordersError } = await supabase
+            .from('orders')
+            .select('id, subtotal')
+            .in('id', orderIds);
+          if (!ordersError && orders) {
+            totalRevenue = orders.reduce((sum: number, order: any) => sum + (Number(order.subtotal) || 0), 0);
+          }
+        }
+        setDashboardData(prev => prev.map(card => {
+          if (card.title === 'Total Customer' || card.title === 'Total Transaction') {
+            return { ...card, value: orderItems.length.toString() };
+          }
+          if (card.title === 'Total Revenue') {
+            return { ...card, value: `₱${totalRevenue.toLocaleString()}` };
+          }
+          return card;
+        }));
+      } catch (e) {
+        setDashboardData(prev => prev.map(card =>
+          card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue'
+            ? { ...card, value: 'Error' }
+            : card
+        ));
+      }
+
+      try {
+        let userEmail = null;
+        try {
+          const currentUserString = await (await import('@react-native-async-storage/async-storage')).default.getItem('currentUser');
+          if (currentUserString) {
+            const currentUser = JSON.parse(currentUserString);
+            userEmail = currentUser.email;
+          }
+        } catch {}
+        if (!userEmail) {
+          setDashboardData(prev => prev.map(card =>
+            card.title === 'Total Product'
+              ? { ...card, value: 'No user' }
+              : card
+          ));
+          return;
+        }
+        const { data: userData, error: userError } = await supabase
+          .from('users')
+          .select('id')
+          .eq('email', userEmail)
+          .single();
+        if (userError || !userData || !userData.id) {
+          setDashboardData(prev => prev.map(card =>
+            card.title === 'Total Product'
+              ? { ...card, value: 'No user' }
+              : card
+          ));
+          return;
+        }
+        const userId = userData.id;
+        const { data: myProducts, error: prodError } = await supabase
+          .from('my_products')
+          .select('id')
+          .eq('user_id', userId);
+        if (!prodError && myProducts) {
+          setDashboardData(prev => prev.map(card =>
+            card.title === 'Total Product'
+              ? { ...card, value: myProducts.length.toString() }
+              : card
+          ));
+        } else {
+          setDashboardData(prev => prev.map(card =>
+            card.title === 'Total Product'
+              ? { ...card, value: 'Error' }
+              : card
+          ));
+        }
+      } catch (e) {
+        setDashboardData(prev => prev.map(card =>
+          card.title === 'Total Product'
+            ? { ...card, value: 'Error' }
+            : card
+        ));
+      }
+    };
+    fetchDashboardData();
+  }, []);
 
   const navigation = useNavigation();
   useEffect(() => {
@@ -87,20 +246,13 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <View style={styles.headerContent}>
-          <TouchableOpacity style={styles.backButton} onPress={handleBackPress}>
-            <Ionicons name="arrow-back" size={24} color="#fff" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Dashboard</Text>
-          <View style={styles.headerRight} />
-        </View>
-      </View>
-
-      <TouchableOpacity style={styles.filterButton} onPress={handleFilterPress}>
-        <Text style={styles.filterText}>Filter by Date</Text>
-        <Ionicons name="chevron-down" size={16} color="#4CAF50" />
-      </TouchableOpacity>
+      <AppHeader
+        title="Dashboard"
+        showBackButton={true}
+        onBackPress={handleBackPress}
+        backgroundColor="#4CAF50"
+        textColor="#fff"
+      />
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.cardsContainer}>
@@ -110,9 +262,7 @@ export default function HomeScreen() {
                 <View style={styles.cardIcon}>
                   <FontAwesome5 name={item.icon} size={20} color={item.iconColor} />
                 </View>
-                <Text style={styles.cardPercentage}>{item.percentage}</Text>
               </View>
-              
               <Text style={styles.cardTitle}>{item.title}</Text>
               <Text style={styles.cardValue}>{item.value}</Text>
             </View>
@@ -120,13 +270,7 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-      <View style={styles.bottomNavigation}>
-        <NavIcon name="people-outline" label="Community" />
-        <NavIcon name="chatbubble-outline" label="Message" />
-        <NavIcon name="home" label="Home" isActive={true} />
-        <NavIcon name="notifications-outline" label="Notification" />
-        <NavIcon name="person-outline" label="Profile" onPress={() => router.push('/manage-products')} />
-      </View>
+      <BottomNavigation activeTab="home" />
     </View>
   );
 }
@@ -139,48 +283,6 @@ const styles = StyleSheet.create({
   header: {
     backgroundColor: '#4CAF50',
     paddingTop: 10,
-    paddingBottom: 5,
-    paddingHorizontal: 16,
-  },
-  headerContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#fff',
-    textAlign: 'center',
-    flex: 1,
-  },
-  headerRight: {
-    width: 40,
-  },
-  filterButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-end',
-    backgroundColor: '#fff',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    gap: 4,
-    marginHorizontal: 16,
-    marginTop: 10,
-    marginBottom: 10,
-  },
-  filterText: {
-    color: '#4CAF50',
-    fontSize: 12,
-    fontWeight: '500',
   },
   content: {
     flex: 1,
@@ -217,11 +319,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0f9f0',
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  cardPercentage: {
-    color: '#4CAF50',
-    fontSize: 14,
-    fontWeight: '600',
   },
   cardTitle: {
     fontSize: 14,

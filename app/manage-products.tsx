@@ -164,7 +164,7 @@ export default function ManageProductsScreen() {
         </View>
 
         <View style={styles.actionsGrid}>
-          <TouchableOpacity style={styles.actionButton}>
+          <TouchableOpacity style={styles.actionButton} onPress={() => router.push('/favorite')}>
             <FontAwesome5 name="heart" size={16} color="#4CAF50" />
             <Text style={styles.actionText}>My Favorite</Text>
           </TouchableOpacity>
@@ -175,10 +175,6 @@ export default function ManageProductsScreen() {
           <TouchableOpacity style={styles.actionButton}>
             <FontAwesome5 name="star" size={16} color="#4CAF50" />
             <Text style={styles.actionText}>My Review</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.actionButton}>
-            <FontAwesome5 name="ticket-alt" size={16} color="#4CAF50" />
-            <Text style={styles.actionText}>Get Vouchers</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.actionButton}>
             <FontAwesome5 name="coins" size={16} color="#4CAF50" />

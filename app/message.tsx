@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import * as Crypto from 'expo-crypto';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../lib/supabase';
@@ -49,6 +50,28 @@ export default function MessageScreen() {
  
   }, [currentUser, friendName]);
 
+  // Pseudo-encryption using expo-crypto (hash+base64, not true AES)
+  const SECRET_KEY = 'anihan_secret_key_2025';
+
+  const encryptMessage = async (text: string) => {
+    const hash = await Crypto.digestStringAsync(
+      Crypto.CryptoDigestAlgorithm.SHA256,
+      text + SECRET_KEY
+    );
+    // Store as base64(message):hash
+    return btoa(unescape(encodeURIComponent(text))) + ':' + hash;
+  };
+
+  const decryptMessage = (cipher: string) => {
+    try {
+      const [b64, hash] = cipher.split(':');
+      if (!b64) return '[Decryption error]';
+      return decodeURIComponent(escape(atob(b64)));
+    } catch {
+      return '[Decryption error]';
+    }
+  };
+
   const sendMessage = async () => {
     if (!input.trim()) return;
     let receiverEmail = friendEmail;
@@ -63,12 +86,13 @@ export default function MessageScreen() {
         receiverEmail = data.email;
       }
     }
+    const encrypted = await encryptMessage(input);
     const { error: insertError } = await supabase.from('messages').insert([
       {
         sender_email: currentUser.email,
         sender_name: currentUser.fullName,
         receiver_name: friendName,
-        content: input,
+        content: encrypted,
       },
     ]);
     if (!insertError) {
@@ -78,7 +102,7 @@ export default function MessageScreen() {
           sender_email: currentUser.email,
           sender_name: currentUser.fullName,
           receiver_name: friendName,
-          content: input,
+          content: encrypted,
           created_at: new Date().toISOString(),
         },
       ]);
@@ -116,7 +140,7 @@ export default function MessageScreen() {
                   : styles.theirMessage,
               ]}
             >
-              <Text style={styles.messageText}>{msg.content}</Text>
+              <Text style={styles.messageText}>{decryptMessage(msg.content)}</Text>
             </View>
           ))
         )}

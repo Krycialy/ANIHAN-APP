@@ -163,38 +163,6 @@ export default function SellersProfileScreen() {
           </View>
         </View>
 
-        <View style={styles.topSellingSection}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Top Selling</Text>
-            <TouchableOpacity>
-              <Text style={styles.seeAllText}>See all ›</Text>
-            </TouchableOpacity>
-          </View>
-          
-          <View style={styles.topSellingGrid}>
-            <View style={styles.topSellingItem}>
-              <View style={styles.topSellingImageContainer}>
-                <FontAwesome5 name="seedling" size={24} color="#8BC34A" />
-              </View>
-              <Text style={styles.topSellingName}>Sitao</Text>
-            </View>
-            
-            <View style={styles.topSellingItem}>
-              <View style={styles.topSellingImageContainer}>
-                <FontAwesome5 name="lemon" size={24} color="#FFD700" />
-              </View>
-              <Text style={styles.topSellingName}>Kalabasa</Text>
-            </View>
-            
-            <View style={styles.topSellingItem}>
-              <View style={styles.topSellingImageContainer}>
-                <FontAwesome5 name="apple-alt" size={24} color="#FF6B6B" />
-              </View>
-              <Text style={styles.topSellingName}>Ampalaya</Text>
-            </View>
-          </View>
-        </View>
-
         <View style={{ height: 100 }} />
       </ScrollView>
 

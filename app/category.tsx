@@ -29,6 +29,7 @@ interface DBProduct {
   description: string;
   discount: string;
   image_url: string;
+  ratings?: number; 
 }
 
 export interface CategoryItem {
@@ -57,11 +58,12 @@ const CategoryScreen: React.FC = () => {
   const [selectedProduct, setSelectedProduct] = useState<DBProduct | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
-  const [quantityModalVisible, setQuantityModalVisible] = useState(false);
+  const [quantityModalVisible, setQuantityModalVisible] = useState<false | 'addToCart' | 'buyNow'>(false);
   const [cartQuantity, setCartQuantity] = useState('1');
   const [showCartSuccessModal, setShowCartSuccessModal] = useState(false);
   const [cartSuccessFadeAnim] = useState(new Animated.Value(0));
   const [cartSuccessMessage, setCartSuccessMessage] = useState('');
+
 
   React.useEffect(() => {
     const fetchUserInfo = async () => {
@@ -100,6 +102,17 @@ const CategoryScreen: React.FC = () => {
     }
   }, []);
 
+  React.useEffect(() => {
+    const params = (route?.params || {}) as any;
+    const productId = params.productId;
+    if (productId && products.length > 0) {
+      const found = products.find((p) => p.id === productId);
+      if (found) {
+        setSelectedProduct(found);
+      }
+    }
+  }, [products, route?.params]);
+
   useLayoutEffect(() => {
     navigation.setOptions?.({ headerShown: false });
   }, [navigation]);
@@ -116,14 +129,38 @@ const CategoryScreen: React.FC = () => {
       query = query.eq('category', category);
     }
 
-    if (userId) {
-      query = query.neq('user_id', userId);
+    const params = (route?.params || {}) as any;
+    const excludeUserId = params.excludeUserId || userId;
+    if (excludeUserId) {
+      query = query.neq('user_id', excludeUserId);
     }
 
     const { data, error } = await query;
 
     if (!error && data) {
-      setProducts(data);
+      const productsWithRatings = await Promise.all(
+        data.map(async (product: DBProduct) => {
+          try {
+            const { data: ratingsData, error: ratingsError } = await supabase
+              .from('order_items')
+              .select('ratings')
+              .eq('product_id', product.id)
+              .not('ratings', 'is', null);
+            if (!ratingsError && ratingsData && ratingsData.length > 0) {
+              const ratingsArr = ratingsData
+                .map((r: any) => Number(r.ratings))
+                .filter((r: number) => !isNaN(r));
+              const avgRating = ratingsArr.length > 0 ? ratingsArr.reduce((a, b) => a + b, 0) / ratingsArr.length : undefined;
+              return { ...product, ratings: avgRating };
+            } else {
+              return { ...product, ratings: undefined };
+            }
+          } catch (e) {
+            return { ...product, ratings: undefined };
+          }
+        })
+      );
+      setProducts(productsWithRatings);
     } else {
       setProducts([]);
     }
@@ -205,6 +242,7 @@ const CategoryScreen: React.FC = () => {
                         {product.name}
                       </Text>
                       <Text style={styles.productPrice}>₱{product.price}</Text>
+                      
                       <Text style={styles.productMeta}>
                         Qty: <Text style={styles.boldText}>{product.quantity}</Text>
                       </Text>
@@ -216,7 +254,29 @@ const CategoryScreen: React.FC = () => {
                           <Text style={styles.discountText}>-{product.discount}%</Text>
                         </View>
                       )}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
+                        {[1,2,3,4,5].map((star) => (
+                          <FontAwesome5
+                            key={star}
+                            name="star"
+                            size={13}
+                            color={
+                              product.ratings && product.ratings >= star
+                                ? '#FFD600'
+                                : '#e0e0e0'
+                            }
+                            solid
+                            style={{ marginRight: 1 }}
+                          />
+                        ))}
+                        <Text style={{ marginLeft: 6, fontSize: 13, color: '#888', fontWeight: 'bold' }}>
+                          {typeof product.ratings === 'number' && !isNaN(product.ratings)
+                            ? product.ratings.toFixed(1)
+                            : '0.0'}
+                        </Text>
+                      </View>
                     </View>
+                    
                   </TouchableOpacity>
                 )}
               />
@@ -247,22 +307,10 @@ const CategoryScreen: React.FC = () => {
                   />
                 </View>
                 <View
-                  style={{
-                    backgroundColor: '#fff',
-                    paddingHorizontal: 18,
-                    paddingTop: 10,
-                    paddingBottom: 8,
-                    borderBottomWidth: 1,
-                    borderColor: '#f0f0f0',
-                  }}
+                  style={styles.detailsCardShopee}
                 >
                   <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'flex-start',
-                      justifyContent: 'space-between',
-                      marginBottom: 6,
-                    }}
+                    style={styles.detailsRowShopee}
                   >
                     <Text
                       numberOfLines={2}
@@ -298,41 +346,23 @@ const CategoryScreen: React.FC = () => {
                   </Text>
                   <Text style={{ fontSize: 15, color: '#444' }}>{selectedProduct.description}</Text>
                 </View>
+                
               </ScrollView>
               <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  height: 60,
-                  backgroundColor: '#fff',
-                  position: 'absolute',
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  borderTopWidth: 1,
-                  borderColor: '#eee',
-                  padding: 0,
-                }}
+                style={styles.detailsActionBar}
               >
                 <TouchableOpacity
-                  style={{ flex: 1, alignItems: 'center', justifyContent: 'center', flexDirection: 'column', height: 60 }}
-                  activeOpacity={0.7}
-                >
-                  <FontAwesome5 name="store" size={20} color="#888" />
-                  <Text style={{ fontSize: 11, color: '#888', marginTop: 2, fontWeight: 'bold' }}>Store</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={{ flex: 1, alignItems: 'center', justifyContent: 'center', flexDirection: 'column', height: 60 }}
+                  style={styles.addCartButton}
                   activeOpacity={0.8}
                   onPress={() => {
                     setCartQuantity('1');
-                    setQuantityModalVisible(true);
+                    setQuantityModalVisible('addToCart');
                   }}
                 >
-                  <FontAwesome5 name="shopping-cart" size={20} color="#4CAF50" />
-                  <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 11, marginTop: 2 }}>Add to Cart</Text>
+                  <FontAwesome5 name="shopping-cart" size={18} color="#fff" style={{ marginRight: 8 }} />
+                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 }}>Add to Cart</Text>
                 </TouchableOpacity>
-                <Modal visible={quantityModalVisible} transparent animationType="fade">
+                <Modal visible={!!quantityModalVisible} transparent animationType="fade">
                   <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center' }}>
                     <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 24, width: 300, alignItems: 'center' }}>
                       <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 12 }}>Enter Quantity</Text>
@@ -378,6 +408,45 @@ const CategoryScreen: React.FC = () => {
                           onPress={async () => {
                             if (!cartQuantity || isNaN(Number(cartQuantity)) || Number(cartQuantity) <= 0) {
                               alert('Please enter a valid quantity.');
+                              return;
+                            }
+                            if (quantityModalVisible === 'buyNow') {
+                              setQuantityModalVisible(false);
+                             
+                              let address = '';
+                              let fullName = '';
+                              let phone = '';
+                              try {
+                                if (userEmail) {
+                                  const { data: userData, error } = await supabase
+                                    .from('users')
+                                    .select('address, full_name, phone_number')
+                                    .eq('email', userEmail)
+                                    .maybeSingle();
+                                  if (!error && userData) {
+                                    address = userData.address || '';
+                                    fullName = userData.full_name || '';
+                                    phone = userData.phone_number || '';
+                                  }
+                                }
+                              } catch (e) {}
+                              // @ts-expect-error: navigation params type mismatch
+                              navigation.navigate('checkout', {
+                                items: [{
+                                  id: selectedProduct.id, 
+                                  product_id: selectedProduct.id, 
+                                  name: selectedProduct.name,
+                                  price: Number(selectedProduct.price),
+                                  quantity: Number(cartQuantity),
+                                  description: selectedProduct.description,
+                                  discount: selectedProduct.discount ? Number(selectedProduct.discount) : null,
+                                  image_url: selectedProduct.image_url,
+                                }],
+                                total: Number(selectedProduct.price) * Number(cartQuantity),
+                                address,
+                                fullName,
+                                phone,
+                              });
                               return;
                             }
                             let emailToUse = userEmail;
@@ -455,8 +524,12 @@ const CategoryScreen: React.FC = () => {
                   </View>
                 </Modal>
                 <TouchableOpacity
-                  style={{ flex: 2, backgroundColor: '#FF5722', borderRadius: 6, alignItems: 'center', justifyContent: 'center', height: 48, marginHorizontal: 8 }}
+                  style={styles.buyNowButton}
                   activeOpacity={0.8}
+                  onPress={() => {
+                    setCartQuantity('1');
+                    setQuantityModalVisible('buyNow');
+                  }}
                 >
                   <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 }}>Buy Now</Text>
                 </TouchableOpacity>
@@ -495,7 +568,46 @@ const CategoryScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#E6F6E6' },
+    detailsActionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 65,
+    backgroundColor: '#fff',
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopWidth: 1,
+    borderColor: '#eee',
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  addCartButton: {
+    flex: 1,
+    backgroundColor: '#4CAF50',
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 48,
+    marginRight: 6,
+    flexDirection: 'row',
+  },
+  buyNowButton: {
+    flex: 1,
+    backgroundColor: '#FF5722',
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 48,
+    marginLeft: 6,
+    flexDirection: 'row',
+  },
+  container: { 
+    flex: 1, 
+    backgroundColor: '#E6F6E6' 
+  },
 
   searchContainer: { 
     backgroundColor: '#E6F6E6', 
@@ -747,68 +859,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between', 
     alignItems: 'center' 
   },
-  storeButton: {
-    width: 50,
-    height: 50,
-    backgroundColor: '#fff',
-    borderWidth: 1.5,
-    borderColor: '#8BC17C',
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    marginRight: 10,
-  },
-  addCartButton: {
-    flex: 1,
-    marginRight: 10,
-    backgroundColor: '#fff',
-    borderWidth: 2,
-    borderColor: '#4CAF50',
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    flexDirection: 'row',
-    justifyContent: 'center',
-  },
-  addCartText: { 
-    color: '#4CAF50', 
-    fontWeight: 'bold', 
-    fontSize: 16 
-  },
-  buyNowButton: {
-    flex: 1,
-    backgroundColor: '#4CAF50',
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    flexDirection: 'row',
-    justifyContent: 'center',
-  },
-  buyNowText: { 
-    color: '#fff', 
-    fontWeight: 'bold', 
-    fontSize: 16 
-  },
+ 
   detailsCardShopee: {
     backgroundColor: '#fff',
     paddingHorizontal: 18,
-    paddingTop: 18,
-    paddingBottom: 10,
+    paddingTop: 10,
+    paddingBottom: 8,
     borderBottomWidth: 1,
     borderColor: '#f0f0f0',
   },
@@ -861,57 +917,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#222',
     marginBottom: 6,
-  },
-  shopeeChatButton: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'column',
-    paddingVertical: 0,
-    backgroundColor: 'transparent',
-    height: 60,
-  },
-  shopeeChatText: {
-    fontSize: 11,
-    color: '#888',
-    marginTop: 2,
-    fontWeight: 'bold',
-  },
-  shopeeAddCartButton: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'column',
-    paddingVertical: 0,
-    backgroundColor: 'transparent',
-    height: 60,
-  },
-  shopeeAddCartText: {
-    color: '#4CAF50',
-    fontWeight: 'bold',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  shopeeBuyNowButton: {
-    flex: 2,
-    backgroundColor: '#FF5722',
-    borderRadius: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 60,
-    marginLeft: 0,
-    marginRight: 0,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  shopeeBuyNowText: {
-    color: '#fff',
-    fontWeight: 'bold',
-    fontSize: 16,
-    letterSpacing: 1,
   },
   modalOverlay: {
     flex: 1,
