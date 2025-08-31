@@ -117,7 +117,7 @@ export default function HomeScreen() {
   ];
 
   const [products, setProducts] = useState<Product[]>([]);
-  const [allProducts, setAllProducts] = useState<Product[]>([]); // Store all products for filtering
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [searchText, setSearchText] = useState('');
   const [userId, setUserId] = useState<string | null>(null);
 
@@ -380,7 +380,7 @@ export default function HomeScreen() {
                     key={product.id}
                     style={styles.productCard}
                     onPress={() => {
-                      // Redirect to category.tsx with modal open and productId for details modal
+                      
                       router.push(`/category?category=${encodeURIComponent(product.category || '')}&openModal=true&productId=${product.id}`);
                     }}
                   >

@@ -50,7 +50,6 @@ export default function MessageScreen() {
  
   }, [currentUser, friendName]);
 
-  // Pseudo-encryption using expo-crypto (hash+base64, not true AES)
   const SECRET_KEY = 'anihan_secret_key_2025';
 
   const encryptMessage = async (text: string) => {
@@ -58,7 +57,7 @@ export default function MessageScreen() {
       Crypto.CryptoDigestAlgorithm.SHA256,
       text + SECRET_KEY
     );
-    // Store as base64(message):hash
+  
     return btoa(unescape(encodeURIComponent(text))) + ':' + hash;
   };
 

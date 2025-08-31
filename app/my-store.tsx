@@ -134,7 +134,6 @@ export default function MyStoreScreen() {
         return;
       }
 
-      // If multiple stores, use the first one
       if (Array.isArray(data) && data.length > 0) {
         setStoreData(data[0]);
       } else {
@@ -213,12 +212,11 @@ export default function MyStoreScreen() {
       }
       const userId = userData.id;
 
-      // Get store id for this user
       let storeId = '';
       if (storeData && storeData.id) {
         storeId = storeData.id;
       } else {
-        // fallback: fetch store data if not loaded
+    
         const { data: storeRows, error: storeError } = await supabase
           .from('store-owner')
           .select('id')

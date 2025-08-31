@@ -120,7 +120,7 @@ export default function HomeScreen() {
           ));
           return;
         }
-        // For revenue, get all order_ids from these orderItems
+
         const orderIds = Array.from(new Set(orderItems.map((oi: any) => oi.order_id)));
         let totalRevenue = 0;
         if (orderIds.length > 0) {
