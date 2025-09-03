@@ -114,7 +114,19 @@ export default function ProfileScreen() {
         setShowProfileForm(true);
         break;
       case 'manage-products':
-        router.push('/manage-products');
+        if (!currentUser?.hasStore) {
+          // User has not registered as a seller, allow access to manage-products or registration
+          router.push('/manage-products');
+        } else if (currentUser?.storeStatus === 'pending') {
+          Alert.alert('Store Pending Approval', 'Your store registration is pending approval. You cannot access seller functions until approved.');
+        } else if (currentUser?.storeStatus === 'declined') {
+          Alert.alert('Store Registration Declined', 'Your store registration has been declined. Please contact support for more information.');
+        } else if (currentUser?.storeStatus === 'accepted') {
+          router.push('/manage-products');
+        } else {
+          // Fallback: allow access
+          router.push('/manage-products');
+        }
         break;
       case 'report-problem':
         setCurrentView('report-problem');

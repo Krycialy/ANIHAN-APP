@@ -129,6 +129,18 @@ export default function StoreRegistrationScreen() {
         return;
       }
 
+      // Check if user already has a store registration
+      const { data: existingStore, error: checkError } = await supabase
+        .from('store-owner')
+        .select('*')
+        .eq('user_id', userData.id)
+        .single();
+
+      if (existingStore) {
+        Alert.alert('Error', 'You already have a store registration. Please check your profile for status updates.');
+        return;
+      }
+
       const storeData = {
         user_id: userData.id, 
         store_name: storeName.trim(),
@@ -139,7 +151,10 @@ export default function StoreRegistrationScreen() {
         land_size: parseFloat(landSize),
         soil_type: soilType,
         recommendation: recommendedPlants.join(', '),
+        status: 'pending',
       };
+
+      console.log('Inserting store data:', storeData);
 
       const { data, error } = await supabase
         .from('store-owner')
@@ -147,23 +162,28 @@ export default function StoreRegistrationScreen() {
         .select();
 
       if (error) {
-        Alert.alert('Error', 'Failed to register store. Please try again.');
+        console.error('Database error:', error);
+        Alert.alert('Error', `Failed to register store: ${error.message}`);
         return;
       }
 
+      console.log('Store registration successful:', data);
+
       const updatedUser = {
         ...currentUser,
-        hasStore: true
+        hasStore: true,
+        storeStatus: 'pending',
+        storeId: data[0]?.id
       };
       await AsyncStorage.setItem('currentUser', JSON.stringify(updatedUser));
 
       Alert.alert(
-        'Success!', 
-        'Store registered successfully!',
+        'Registration Submitted!', 
+        'Your store registration has been submitted and is pending approval. You will be notified once your store is approved.\n\nNote: You cannot access seller functions until your store is approved.',
         [
           {
             text: 'OK',
-            onPress: () => navigation.navigate('sellers-manageproducts' as never)
+            onPress: () => navigation.navigate('profile' as never)
           }
         ]
       );

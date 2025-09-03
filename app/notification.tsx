@@ -20,9 +20,11 @@ export default function NotificationScreen() {
   }, [navigation]);
   const [activeTab, setActiveTab] = useState('all');
   const [notifications, setNotifications] = useState<any[]>([]);
+  const [storeNotifications, setStoreNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [userEmail, setUserEmail] = useState('');
   const [userFullName, setUserFullName] = useState('');
+  const [currentUserId, setCurrentUserId] = useState('');
 
   useEffect(() => {
 
@@ -33,6 +35,7 @@ export default function NotificationScreen() {
           const user = JSON.parse(userData);
           setUserEmail(user.email || '');
           setUserFullName(user.fullName || '');
+          setCurrentUserId(user.id || '');
         }
       } catch (e) {}
     };
@@ -40,8 +43,67 @@ export default function NotificationScreen() {
   }, []);
 
   useEffect(() => {
+    const fetchStoreNotifications = async () => {
+      if (!currentUserId) return;
+      
+      try {
+        const { data: storeData, error } = await supabase
+          .from('store-owner')
+          .select('*')
+          .eq('user_id', currentUserId)
+          .maybeSingle();
+
+        if (!error && storeData) {
+          const storeNotif: any[] = [];
+          
+          if (storeData.status === 'pending') {
+            storeNotif.push({
+              id: 'store-pending',
+              type: 'store-approval',
+              status: 'pending',
+              store_name: storeData.store_name,
+              created_at: storeData.created_at || new Date().toISOString(),
+              message: `Your store "${storeData.store_name}" registration is pending approval by the admin.`,
+            });
+          } else if (storeData.status === 'accepted') {
+            storeNotif.push({
+              id: 'store-accepted',
+              type: 'store-approval',
+              status: 'accepted',
+              store_name: storeData.store_name,
+              created_at: storeData.updated_at || storeData.created_at || new Date().toISOString(),
+              message: `Your store "${storeData.store_name}" has been approved! You can now access seller functions.`,
+            });
+          } else if (storeData.status === 'declined') {
+            storeNotif.push({
+              id: 'store-declined',
+              type: 'store-approval',
+              status: 'declined',
+              store_name: storeData.store_name,
+              created_at: storeData.updated_at || storeData.created_at || new Date().toISOString(),
+              message: `Your store "${storeData.store_name}" registration has been declined. Please contact support for more information.`,
+            });
+          }
+          
+          setStoreNotifications(storeNotif);
+        } else {
+          setStoreNotifications([]);
+        }
+      } catch (error) {
+        console.error('Error fetching store notifications:', error);
+        setStoreNotifications([]);
+      }
+    };
+
+    fetchStoreNotifications();
+  }, [currentUserId]);
+
+  useEffect(() => {
     const fetchNotifications = async () => {
       setLoading(true);
+      // Clear notifications at the start of each fetch
+      setNotifications([]);
+      
       if (!userEmail && !userFullName) {
         setNotifications([]);
         setLoading(false);
@@ -49,22 +111,38 @@ export default function NotificationScreen() {
       }
       let query = supabase.from('chat').select('id, user_name, friend_name, status, created_at');
       if (activeTab === 'friend_request') {
+        // Only friend requests, no store notifications - explicitly clear any store notifications
         query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName},user_name.eq.${userEmail},user_name.eq.${userFullName}`).eq('status', 'pending');
+        const { data, error } = await query;
+        if (!error && data) {
+          // Only set friend requests, completely ignore store notifications for this tab
+          setNotifications(data);
+        } else {
+          setNotifications([]);
+        }
       } else if (activeTab === 'approval') {
+        // For approval tab, combine store notifications with friend request approvals
         query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName},user_name.eq.${userEmail},user_name.eq.${userFullName}`).eq('status', 'accepted');
+        const { data, error } = await query;
+        const friendNotifications = (!error && data) ? data : [];
+        
+        // Combine store notifications with friend notifications for approval tab
+        const combinedNotifications = [...storeNotifications, ...friendNotifications];
+        setNotifications(combinedNotifications);
       } else {
+        // For "all" tab, combine store notifications with all friend requests
         query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName},user_name.eq.${userEmail},user_name.eq.${userFullName}`);
-      }
-      const { data, error } = await query;
-      if (!error && data) {
-        setNotifications(data);
-      } else {
-        setNotifications([]);
+        const { data, error } = await query;
+        const friendNotifications = (!error && data) ? data : [];
+        
+        // Combine store notifications with all friend notifications for "all" tab
+        const combinedNotifications = [...storeNotifications, ...friendNotifications];
+        setNotifications(combinedNotifications);
       }
       setLoading(false);
     };
     fetchNotifications();
-  }, [activeTab, userEmail, userFullName]);
+  }, [activeTab, userEmail, userFullName, storeNotifications]);
 
   return (
     <View style={styles.container}>
@@ -91,13 +169,42 @@ export default function NotificationScreen() {
           </View>
         ) : (
           notifications.map((notif, idx) => (
-            <View key={notif.id || idx} style={styles.notificationRow}>
-              <View style={styles.avatarContainer}>
-                <Ionicons name="person-circle" size={48} color="#BDBDBD" />
+            notif.type === 'store-approval' ? (
+              <View key={notif.id || idx} style={styles.notificationRow}>
+                <View style={styles.avatarContainer}>
+                  <Ionicons 
+                    name={notif.status === 'pending' ? 'time-outline' : 
+                          notif.status === 'accepted' ? 'checkmark-circle' : 'close-circle'} 
+                    size={48} 
+                    color={notif.status === 'pending' ? '#FF9800' : 
+                           notif.status === 'accepted' ? '#4CAF50' : '#F44336'} 
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.notificationTitle}>
+                    <Text style={{ fontWeight: 'bold', color: '#222' }}>Store Registration</Text>
+                  </Text>
+                  <Text style={styles.notificationMessage}>{notif.message}</Text>
+                  <Text style={styles.notificationTime}>{new Date(notif.created_at).toLocaleString()}</Text>
+                  {notif.status === 'pending' && (
+                    <Text style={styles.pendingText}>Pending Admin Approval</Text>
+                  )}
+                  {notif.status === 'accepted' && (
+                    <Text style={styles.acceptedText}>Approved</Text>
+                  )}
+                  {notif.status === 'declined' && (
+                    <Text style={styles.deniedText}>Declined</Text>
+                  )}
+                </View>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.notificationTitle}>
-                  <Text style={{ fontWeight: 'bold', color: '#222' }}>{notif.user_name}</Text> sent you a friend request
+            ) : (
+              <View key={notif.id || idx} style={styles.notificationRow}>
+                <View style={styles.avatarContainer}>
+                  <Ionicons name="person-circle" size={48} color="#BDBDBD" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.notificationTitle}>
+                    <Text style={{ fontWeight: 'bold', color: '#222' }}>{notif.user_name}</Text> sent you a friend request
                 </Text>
                 <Text style={styles.notificationTime}>{notif.created_at ? new Date(notif.created_at).toLocaleString() : ''}</Text>
                 {notif.status === 'pending' &&
@@ -131,6 +238,7 @@ export default function NotificationScreen() {
                 )}
               </View>
             </View>
+            )
           ))
         )}
         <View style={{ height: 70 }} />
@@ -266,5 +374,17 @@ const styles = StyleSheet.create({
     marginTop: 10,
     fontWeight: 'bold',
     fontSize: 15,
+  },
+  notificationMessage: {
+    fontSize: 14,
+    color: '#666',
+    marginTop: 4,
+    lineHeight: 20,
+  },
+  pendingText: {
+    color: '#FF9800',
+    fontSize: 12,
+    fontWeight: 'bold',
+    marginTop: 4,
   },
 });

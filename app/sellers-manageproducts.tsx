@@ -6,6 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import SellerProtectedScreen from '../components/SellerProtectedScreen';
 import { supabase } from '../lib/supabase';
 
 interface UserData {
@@ -70,53 +71,54 @@ export default function SellersProfileScreen() {
   };
 
   return (
-    <View style={styles.container}>
-      <StatusBar backgroundColor="#4CAF50" barStyle="light-content" />
-      
-      <AppHeader 
-        title="Sellers Products" 
-        showBackButton={false}
-      />
-      
-      <View style={styles.header}>
-        <View style={styles.profileSection}>
-          <View style={styles.profileImageContainer}>
-            <View style={styles.profileImage}>
-              <Text style={styles.profileInitial}>
-                {userData?.fullName ? userData.fullName.charAt(0).toUpperCase() : 'J'}
-              </Text>
-            </View>
-            <View style={styles.onlineIndicator} />
-          </View>
-          
-          <View style={styles.profileInfo}>
-            <Text style={styles.profileName}>{userData?.fullName || 'Joren Mateo'}</Text>
-            <View style={styles.profileStatus}>
-              <View style={styles.statusDot} />
-              <Text style={styles.statusText}>Online</Text>
-            </View>
-          </View>
-        </View>
+    <SellerProtectedScreen>
+      <View style={styles.container}>
+        <StatusBar backgroundColor="#4CAF50" barStyle="light-content" />
         
-        <View style={styles.headerIcons}>
-          <TouchableOpacity style={styles.iconButton} onPress={() => router.push('/sellers-journal')}>
-            <FontAwesome5 name="book-open" size={20} color="#333" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.iconButton} onPress={() => router.push('/sellers-profile')}>
-            <FontAwesome5 name="cog" size={20} color="#333" />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.actionButtons}>
-          <TouchableOpacity style={styles.actionButton}>
-            <FontAwesome5 name="star" size={16} color="#4CAF50" />
-            <Text style={styles.actionButtonText}>My Review</Text>
-          </TouchableOpacity>
+        <AppHeader 
+          title="Sellers Products" 
+          showBackButton={false}
+        />
+        
+        <View style={styles.header}>
+          <View style={styles.profileSection}>
+            <View style={styles.profileImageContainer}>
+              <View style={styles.profileImage}>
+                <Text style={styles.profileInitial}>
+                  {userData?.fullName ? userData.fullName.charAt(0).toUpperCase() : 'J'}
+                </Text>
+              </View>
+              <View style={styles.onlineIndicator} />
+            </View>
+            
+            <View style={styles.profileInfo}>
+              <Text style={styles.profileName}>{userData?.fullName || 'Joren Mateo'}</Text>
+              <View style={styles.profileStatus}>
+                <View style={styles.statusDot} />
+                <Text style={styles.statusText}>Online</Text>
+              </View>
+            </View>
+          </View>
           
-          <TouchableOpacity
-            style={styles.actionButton}
+          <View style={styles.headerIcons}>
+            <TouchableOpacity style={styles.iconButton} onPress={() => router.push('/sellers-journal')}>
+              <FontAwesome5 name="book-open" size={20} color="#333" />
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.iconButton} onPress={() => router.push('/sellers-profile')}>
+              <FontAwesome5 name="cog" size={20} color="#333" />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+          <View style={styles.actionButtons}>
+            <TouchableOpacity style={styles.actionButton}>
+              <FontAwesome5 name="star" size={16} color="#4CAF50" />
+              <Text style={styles.actionButtonText}>My Review</Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity
+              style={styles.actionButton}
             onPress={() => router.push({ pathname: '/my-store', params: { tab: 'Manage Product' } })}
           >
             <FontAwesome5 name="box" size={16} color="#4CAF50" />
@@ -167,7 +169,8 @@ export default function SellersProfileScreen() {
       </ScrollView>
 
       <BottomNavigation activeTab="profile" />
-    </View>
+      </View>
+    </SellerProtectedScreen>
   );
 }
 

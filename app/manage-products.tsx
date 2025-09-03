@@ -48,41 +48,49 @@ export default function ManageProductsScreen() {
 
   const handleStartSelling = async () => {
     try {
-
       const currentUserString = await AsyncStorage.getItem('currentUser');
-      
       if (!currentUserString) {
         Alert.alert('Error', 'You must be logged in to start selling');
         return;
       }
-
       const currentUser = JSON.parse(currentUserString);
-
       const { data: storeData, error } = await supabase
         .from('store-owner')
         .select('*')
         .eq('user_id', currentUser.id)
         .maybeSingle();
-
       if (error) {
         console.error('Error checking store data:', error);
         Alert.alert('Error', 'Failed to check store information. Please try again.');
         return;
       }
-
-      if (storeData) {
-       
+      if (!storeData) {
+        // No store registration yet
+        router.push('/store-registration');
+        return;
+      }
+      // Store exists, check status
+      if (storeData.status === 'pending') {
+        Alert.alert('Store Pending Approval', 'Your store registration is pending approval. You cannot access seller functions until approved.');
+        return;
+      }
+      if (storeData.status === 'declined') {
+        Alert.alert('Store Registration Declined', 'Your store registration has been declined. Please contact support for more information.');
+        return;
+      }
+      if (storeData.status === 'accepted') {
+        // Store is approved
         const updatedUser = {
           ...currentUser,
-          hasStore: true
+          hasStore: true,
+          storeStatus: 'accepted',
         };
         await AsyncStorage.setItem('currentUser', JSON.stringify(updatedUser));
         navigation.navigate('my-store' as never);
-      } else {
-     
-        router.push('/store-registration');
+        return;
       }
-
+      // Fallback: route to registration
+      router.push('/store-registration');
     } catch (error) {
       console.error('Error in handleStartSelling:', error);
       Alert.alert('Error', 'An unexpected error occurred. Please try again.');

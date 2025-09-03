@@ -146,6 +146,7 @@ export default function LoginScreen() {
         .maybeSingle();
 
       const hasStore = !storeError && storeData;
+      const storeStatus = storeData?.status || null;
 
       await AsyncStorage.setItem('currentUser', JSON.stringify({
         id: userData.id,
@@ -153,7 +154,9 @@ export default function LoginScreen() {
         fullName: userData.full_name,
         phoneNumber: userData.phone_number,
         createdAt: userData.created_at,
-        hasStore: hasStore
+        hasStore: hasStore,
+        storeStatus: storeStatus,
+        storeId: storeData?.id || null
       }));
       
       router.replace('/home');
