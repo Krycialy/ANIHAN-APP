@@ -10,7 +10,7 @@ import { Alert, Animated, Image, Modal, StyleSheet, Text, TextInput, TouchableOp
 export default function RegisterScreen() {
   const municipalities = [
     'Balayan', 'Calaca City', 'Calatagan', 'Lemery', 'Lian', 'Nasugbu', 'Taal', 'Tuy',
-    'Bauan', 'Lobo', 'Mabini', 'San Luis', 'San Pascual', 'Tingloy', 'Tanuan City',
+    'Bauan', 'Lobo', 'Mabini', 'San Luis', 'San Pascual', 'Tingloy', 'Tanauan City',
     'Agoncillo', 'Alitagtag', 'Balete', 'Cuenca', 'Laurel', 'Malvar', 'Mataas na Kahoy',
     'San Nicolas', 'Sta. Teresita', 'Sto. Tomas City', 'Talisay', 'Ibaan', 'Padre Garcia',
     'Rosario', 'San Jose', 'San Juan', 'Tysan', 'Batangas City', 'Lipa City'
