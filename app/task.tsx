@@ -1,63 +1,29 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import { checkStoreStatus } from '../lib/storeUtils';
+import { supabase } from '../lib/supabase';
 
 interface Task {
   id: string;
   title: string;
-  description?: string;
-  startDate?: string;
-  endDate?: string;
-  completed: boolean;
-  priority: 'daily' | 'priority';
+  description: string;
+  start: string;
+  end: string;
+  category: 'daily' | 'priority';
+  created_at: string;
 }
 
 function TaskScreen() {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [showTaskDetail, setShowTaskDetail] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
-  const [tasks, setTasks] = useState<Task[]>([
-    {
-      id: '1',
-      title: 'Harvest Crops and cleaner',
-      description: 'Harvest the ready crops from field A and clean the harvesting equipment after use.',
-      startDate: 'Feb 21, 2025',
-      endDate: 'Feb 22, 2025',
-      completed: false,
-      priority: 'daily'
-    },
-    {
-      id: '2',
-      title: 'Irrigation Task',
-      description: 'Check and maintain the irrigation system in the vegetable garden. Ensure all sprinklers are working properly.',
-      startDate: 'Feb 21, 2025',
-      endDate: 'Feb 21, 2025',
-      completed: false,
-      priority: 'daily'
-    },
-    {
-      id: '3',
-      title: 'Second Weekly Check',
-      description: 'Perform weekly inspection of crop health and pest monitoring across all planted areas.',
-      startDate: 'Feb 22, 2025',
-      endDate: 'Feb 23, 2025',
-      completed: false,
-      priority: 'daily'
-    },
-    {
-      id: '4',
-      title: 'Feed Livestock',
-      description: 'Feed all livestock including chickens, pigs, and cattle. Check water supply and clean feeding areas.',
-      startDate: 'Feb 21, 2025',
-      endDate: 'Feb 21, 2025',
-      completed: false,
-      priority: 'priority'
-    }
-  ]);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [activeTab, setActiveTab] = useState<'daily' | 'priority'>('daily');
+  const [loading, setLoading] = useState(true);
 
   const navigation = useNavigation();
 
@@ -69,6 +35,56 @@ function TaskScreen() {
       });
     }
   }, [navigation]);
+
+  // Fetch tasks from database
+  useEffect(() => {
+    fetchTasks();
+  }, []);
+
+  const fetchTasks = async () => {
+    try {
+      setLoading(true);
+      
+      // Get store owner data
+      const storeStatus = await checkStoreStatus();
+      if (!storeStatus.hasStore || !storeStatus.storeData) {
+        console.log('No store found');
+        setLoading(false);
+        return;
+      }
+
+      // Fetch tasks for this store owner
+      const { data: tasksData, error } = await supabase
+        .from('add_task')
+        .select('*')
+        .eq('id', storeStatus.storeData.id)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching tasks:', error);
+        Alert.alert('Error', 'Failed to load tasks');
+        setLoading(false);
+        return;
+      }
+
+      console.log('Fetched tasks:', tasksData);
+      setTasks(tasksData || []);
+      setLoading(false);
+    } catch (error) {
+      console.error('Error fetching tasks:', error);
+      setLoading(false);
+    }
+  };
+
+  // Helper function to format date
+  const formatDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    });
+  };
 
   const currentDate = new Date();
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -98,12 +114,11 @@ function TaskScreen() {
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const today = currentDate.getDate();
 
-  const filteredTasks = tasks.filter(task => task.priority === activeTab);
+  const filteredTasks = tasks.filter(task => task.category === activeTab);
 
   const toggleTask = (taskId: string) => { 
-    setTasks(tasks.map(task => 
-      task.id === taskId ? { ...task, completed: !task.completed } : task
-    ));
+    // For now, we'll just log task interaction since completion isn't in the database schema
+    console.log('Task interaction for task:', taskId);
   };
 
   const openAddTaskModal = () => {
@@ -192,27 +207,36 @@ function TaskScreen() {
         </View>
 
         <View style={styles.taskList}>
-          {filteredTasks.map((task) => (
-            <TouchableOpacity 
-              key={task.id} 
-              style={styles.taskItem}
-              onPress={() => openTaskDetail(task)}
-              activeOpacity={0.7}
-            >
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <Text style={styles.loadingText}>Loading tasks...</Text>
+            </View>
+          ) : filteredTasks.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <FontAwesome5 name="clipboard-list" size={48} color="#ccc" />
+              <Text style={styles.emptyText}>No {activeTab} tasks found</Text>
+              <Text style={styles.emptySubText}>Create a new task to get started</Text>
+            </View>
+          ) : (
+            filteredTasks.map((task) => (
               <TouchableOpacity 
-                style={[styles.checkbox, task.completed && styles.checkedBox]}
-                onPress={() => toggleTask(task.id)}
+                key={task.id} 
+                style={styles.taskItem}
+                onPress={() => openTaskDetail(task)}
+                activeOpacity={0.7}
               >
-                {task.completed && <FontAwesome5 name="check" size={12} color="#fff" />}
+                <View style={styles.taskContent}>
+                  <Text style={styles.taskText}>
+                    {task.title}
+                  </Text>
+                  <Text style={styles.taskDescription} numberOfLines={1}>
+                    {task.description}
+                  </Text>
+                </View>
+                <FontAwesome5 name="chevron-right" size={12} color="#bbb" />
               </TouchableOpacity>
-              <View style={styles.taskContent}>
-                <Text style={[styles.taskText, task.completed && styles.completedTaskText]}>
-                  {task.title}
-                </Text>
-              </View>
-              <FontAwesome5 name="chevron-right" size={12} color="#bbb" />
-            </TouchableOpacity>
-          ))}
+            ))
+          )}
         </View>
 
         <View style={styles.bottomSpacing} />
@@ -242,26 +266,26 @@ function TaskScreen() {
                 </View>
               </View>
 
-              {(selectedTask.startDate || selectedTask.endDate) && (
+              {(selectedTask.start || selectedTask.end) && (
                 <View style={styles.detailSection}>
                   <Text style={styles.detailLabel}>Schedule</Text>
                   <View style={styles.scheduleContainer}>
-                    {selectedTask.startDate && (
+                    {selectedTask.start && (
                       <View style={styles.dateCard}>
                         <View style={styles.modalDateHeader}>
                           <FontAwesome5 name="calendar" size={14} color="#4CAF50" />
                           <Text style={styles.dateLabel}>Start</Text>
                         </View>
-                        <Text style={styles.dateValue}>{selectedTask.startDate}</Text>
+                        <Text style={styles.dateValue}>{formatDate(selectedTask.start)}</Text>
                       </View>
                     )}
-                    {selectedTask.endDate && (
+                    {selectedTask.end && (
                       <View style={styles.dateCard}>
                         <View style={styles.modalDateHeader}>
                           <FontAwesome5 name="calendar" size={14} color="#4CAF50" />
                           <Text style={styles.dateLabel}>End</Text>
                         </View>
-                        <Text style={styles.dateValue}>{selectedTask.endDate}</Text>
+                        <Text style={styles.dateValue}>{formatDate(selectedTask.end)}</Text>
                       </View>
                     )}
                   </View>
@@ -270,9 +294,9 @@ function TaskScreen() {
 
               <View style={styles.detailSection}>
                 <Text style={styles.detailLabel}>Category</Text>
-                <View style={[styles.categoryBadge, selectedTask.priority === 'priority' && styles.priorityCategoryBadge]}>
+                <View style={[styles.categoryBadge, selectedTask.category === 'priority' && styles.priorityCategoryBadge]}>
                   <Text style={styles.categoryBadgeText}>
-                    {selectedTask.priority === 'daily' ? 'Daily Task' : 'Priority Task'}
+                    {selectedTask.category === 'daily' ? 'Daily Task' : 'Priority Task'}
                   </Text>
                 </View>
               </View>
@@ -288,15 +312,15 @@ function TaskScreen() {
 
               <View style={styles.detailSection}>
                 <Text style={styles.detailLabel}>Status</Text>
-                <View style={[styles.statusBadge, selectedTask.completed && styles.completedBadge]}>
+                <View style={styles.statusBadge}>
                   <FontAwesome5 
-                    name={selectedTask.completed ? "check-circle" : "clock"} 
+                    name="clock" 
                     size={16} 
-                    color={selectedTask.completed ? "#4CAF50" : "#ff9800"} 
+                    color="#4CAF50" 
                     style={styles.statusIcon}
                   />
-                  <Text style={[styles.statusText, selectedTask.completed && styles.completedStatusText]}>
-                    {selectedTask.completed ? 'Completed' : 'Pending'}
+                  <Text style={styles.statusText}>
+                    Active
                   </Text>
                 </View>
               </View>
@@ -652,6 +676,35 @@ const styles = StyleSheet.create({
   },
   modalBottomSpacing: {
     height: 60,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 40,
+  },
+  loadingText: {
+    fontSize: 16,
+    color: '#666',
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 60,
+  },
+  emptyText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#666',
+    marginTop: 16,
+    textAlign: 'center',
+  },
+  emptySubText: {
+    fontSize: 14,
+    color: '#999',
+    marginTop: 8,
+    textAlign: 'center',
   },
 });
 

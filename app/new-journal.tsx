@@ -1,19 +1,26 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
+import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import { checkStoreStatus } from '../lib/storeUtils';
+import { supabase } from '../lib/supabase';
 
 function NewJournal() {
   const [formData, setFormData] = useState({
     farmerName: '',
     contactNumber: '',
     location: '',
+    dateToTry: '',
     typeOfCrop: '',
     targetValue: '',
     harvestTiming: ''
   });
+  const [selectedImages, setSelectedImages] = useState<string[]>([]);
+  const [storeOwnerId, setStoreOwnerId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
   const navigation = useNavigation();
 
@@ -26,6 +33,25 @@ function NewJournal() {
     }
   }, [navigation]);
 
+  // Get store owner ID on component mount
+  useEffect(() => {
+    const getStoreOwnerId = async () => {
+      try {
+        const storeStatus = await checkStoreStatus();
+        if (storeStatus.hasStore && storeStatus.storeData) {
+          setStoreOwnerId(storeStatus.storeData.id);
+        } else {
+          Alert.alert('Error', 'Store owner not found. Please complete store registration first.');
+        }
+      } catch (error) {
+        console.error('Error getting store owner data:', error);
+        Alert.alert('Error', 'Failed to load store owner data.');
+      }
+    };
+    
+    getStoreOwnerId();
+  }, []);
+
   const handleInputChange = (field: string, value: string) => {
     setFormData(prev => ({
       ...prev,
@@ -33,23 +59,129 @@ function NewJournal() {
     }));
   };
 
-  const handleSubmit = () => {
-   
-    if (!formData.farmerName || !formData.location || !formData.typeOfCrop) {
-      Alert.alert('Error', 'Please fill in all required fields');
+  const requestPermissions = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission needed', 'Please grant permission to access your photo library');
+      return false;
+    }
+    return true;
+  };
+
+  const pickImage = async () => {
+    const hasPermission = await requestPermissions();
+    if (!hasPermission) return;
+
+    Alert.alert(
+      'Select Image',
+      'Choose an option',
+      [
+        { text: 'Camera', onPress: openCamera },
+        { text: 'Photo Library', onPress: openImageLibrary },
+        { text: 'Cancel', style: 'cancel' }
+      ]
+    );
+  };
+
+  const openCamera = async () => {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission needed', 'Please grant permission to access your camera');
       return;
     }
 
-    Alert.alert(
-      'Success', 
-      'Journal entry saved successfully!', 
-      [
-        {
-          text: 'OK',
-          onPress: () => navigation.goBack()
-        }
-      ]
-    );
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      setSelectedImages(prev => [...prev, result.assets[0].uri]);
+    }
+  };
+
+  const openImageLibrary = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      setSelectedImages(prev => [...prev, result.assets[0].uri]);
+    }
+  };
+
+  const removeImage = (index: number) => {
+    setSelectedImages(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleSubmit = async () => {
+    // Validate required fields
+    if (!formData.farmerName || !formData.location || !formData.typeOfCrop) {
+      Alert.alert('Error', 'Please fill in all required fields (Farmer Name, Location, Type of Crop)');
+      return;
+    }
+
+    if (!storeOwnerId) {
+      Alert.alert('Error', 'Store owner not found. Please try again.');
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      // Prepare journal entry data for database insertion
+      const journalData = {
+        name: formData.farmerName.trim(),
+        number: formData.contactNumber.trim(),
+        location: formData.location.trim(),
+        date: formData.dateToTry.trim() || null,
+        crop: formData.typeOfCrop.trim(),
+        value: formData.targetValue.trim() || null,
+        harvest: formData.harvestTiming.trim() || null,
+        image: selectedImages.length > 0 ? JSON.stringify(selectedImages) : null,
+        id: storeOwnerId, // Foreign key to store-owner table
+        created_at: new Date().toISOString()
+      };
+
+      console.log('Creating journal entry:', journalData);
+
+      // Insert journal entry into database
+      const { data, error } = await supabase
+        .from('journal_entry')
+        .insert([journalData])
+        .select();
+
+      if (error) {
+        console.error('Error creating journal entry:', error);
+        Alert.alert('Error', 'Failed to create journal entry. Please try again.');
+        setLoading(false);
+        return;
+      }
+
+      console.log('Journal entry created successfully:', data);
+      setLoading(false);
+
+      Alert.alert(
+        'Success', 
+        'Journal entry saved successfully!', 
+        [
+          {
+            text: 'OK',
+            onPress: () => navigation.goBack()
+          }
+        ]
+      );
+
+    } catch (error) {
+      console.error('Error creating journal entry:', error);
+      setLoading(false);
+      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+    }
   };
 
   return (
@@ -107,7 +239,9 @@ function NewJournal() {
             <View style={styles.inputWithIcon}>
               <TextInput
                 style={[styles.input, styles.inputWithIconText]}
-                placeholder="Select date"
+                value={formData.dateToTry}
+                onChangeText={(value) => handleInputChange('dateToTry', value)}
+                placeholder="Enter or select date"
                 placeholderTextColor="#999"
               />
               <TouchableOpacity style={styles.inputIcon}>
@@ -155,9 +289,40 @@ function NewJournal() {
             </View>
           </View>
 
+          {/* Image Upload Section */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Photos</Text>
+            <TouchableOpacity style={styles.imageUploadButton} onPress={pickImage}>
+              <FontAwesome5 name="camera" size={20} color="#4CAF50" />
+              <Text style={styles.imageUploadText}>Add Photos</Text>
+            </TouchableOpacity>
+            
+            {selectedImages.length > 0 && (
+              <View style={styles.imageContainer}>
+                {selectedImages.map((imageUri, index) => (
+                  <View key={index} style={styles.imageWrapper}>
+                    <Image source={{ uri: imageUri }} style={styles.uploadedImage} />
+                    <TouchableOpacity 
+                      style={styles.removeImageButton}
+                      onPress={() => removeImage(index)}
+                    >
+                      <FontAwesome5 name="times" size={12} color="#fff" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+
           <View style={styles.formSubmitContainer}>
-            <TouchableOpacity style={styles.submitButton} onPress={handleSubmit}>
-              <Text style={styles.submitButtonText}>ENTER JOURNAL</Text>
+            <TouchableOpacity 
+              style={[styles.submitButton, loading && styles.submitButtonDisabled]} 
+              onPress={handleSubmit}
+              disabled={loading}
+            >
+              <Text style={styles.submitButtonText}>
+                {loading ? 'SAVING...' : 'ENTER JOURNAL'}
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -230,11 +395,61 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: 'center',
   },
+  submitButtonDisabled: {
+    backgroundColor: '#cccccc',
+  },
   submitButtonText: {
     color: '#fff',
     fontSize: 16,
     fontWeight: '600',
     letterSpacing: 0.5,
+  },
+  imageUploadButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f8f9fa',
+    borderWidth: 2,
+    borderColor: '#4CAF50',
+    borderStyle: 'dashed',
+    borderRadius: 8,
+    paddingVertical: 15,
+    paddingHorizontal: 20,
+    marginTop: 8,
+  },
+  imageUploadText: {
+    color: '#4CAF50',
+    fontSize: 14,
+    fontWeight: '600',
+    marginLeft: 8,
+  },
+  imageContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: 12,
+    gap: 10,
+  },
+  imageWrapper: {
+    position: 'relative',
+    width: 80,
+    height: 80,
+  },
+  uploadedImage: {
+    width: 80,
+    height: 80,
+    borderRadius: 8,
+    backgroundColor: '#f0f0f0',
+  },
+  removeImageButton: {
+    position: 'absolute',
+    top: -5,
+    right: -5,
+    backgroundColor: '#ff4444',
+    borderRadius: 10,
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
 

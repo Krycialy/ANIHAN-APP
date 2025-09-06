@@ -3,9 +3,11 @@ import { useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, ImageBackground, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import { checkStoreStatus } from '../lib/storeUtils';
+import { supabase } from '../lib/supabase';
 
 interface WeatherData {
   temperature: number;
@@ -21,9 +23,12 @@ interface Field {
   id: string;
   name: string;
   crop: string;
-  progress: string;
-  icon: string;
-  color: string;
+  location: string;
+  date: string | null;
+  value: string | null;
+  harvest: string | null;
+  image: string | null;
+  created_at: string;
 }
 
 export default function JournalScreen() {
@@ -45,33 +50,8 @@ export default function JournalScreen() {
     location: 'Getting location...'
   });
   const [isLoadingWeather, setIsLoadingWeather] = useState(true);
-
-  const [fields] = useState<Field[]>([
-    {
-      id: '1',
-      name: 'Tomatoes',
-      crop: 'Tomato Plants',
-      progress: '12 / 14',
-      icon: '🍅',
-      color: '#FF6B6B'
-    },
-    {
-      id: '2',
-      name: 'Lettuce',
-      crop: 'Lettuce Heads',
-      progress: '10 / 16',
-      icon: '🥬',
-      color: '#4CAF50'
-    },
-    {
-      id: '3',
-      name: 'Rice',
-      crop: 'Rice Field',
-      progress: '2.6 / 10',
-      icon: '🌾',
-      color: '#FFC107'
-    }
-  ]);
+  const [fields, setFields] = useState<Field[]>([]);
+  const [isLoadingFields, setIsLoadingFields] = useState(true);
 
   const navigation = useNavigation();
   useEffect(() => {
@@ -85,7 +65,71 @@ export default function JournalScreen() {
 
   useEffect(() => {
     fetchWeatherData();
+    fetchJournalEntries();
   }, []);
+
+  // Fetch journal entries from database
+  const fetchJournalEntries = async () => {
+    try {
+      setIsLoadingFields(true);
+      
+      // Get store owner data
+      const storeStatus = await checkStoreStatus();
+      if (!storeStatus.hasStore || !storeStatus.storeData) {
+        console.log('No store found');
+        setIsLoadingFields(false);
+        return;
+      }
+
+      // Fetch journal entries for this store owner
+      const { data: journalData, error } = await supabase
+        .from('journal_entry')
+        .select('*')
+        .eq('id', storeStatus.storeData.id)
+        .order('created_at', { ascending: false })
+        .limit(10); // Limit to 10 most recent entries
+
+      if (error) {
+        console.error('Error fetching journal entries:', error);
+        setIsLoadingFields(false);
+        return;
+      }
+
+      console.log('Fetched journal entries:', journalData);
+      setFields(journalData || []);
+      setIsLoadingFields(false);
+    } catch (error) {
+      console.error('Error fetching journal entries:', error);
+      setIsLoadingFields(false);
+    }
+  };
+
+  // Helper function to get first image from JSON array
+  const getFirstImage = (imageString: string | null): string | null => {
+    if (!imageString) return null;
+    try {
+      const images = JSON.parse(imageString);
+      return Array.isArray(images) && images.length > 0 ? images[0] : null;
+    } catch {
+      return null;
+    }
+  };
+
+  // Helper function to get crop emoji
+  const getCropEmoji = (crop: string): string => {
+    const cropLower = crop.toLowerCase();
+    if (cropLower.includes('tomato')) return '🍅';
+    if (cropLower.includes('lettuce') || cropLower.includes('cabbage')) return '🥬';
+    if (cropLower.includes('rice') || cropLower.includes('palay')) return '🌾';
+    if (cropLower.includes('corn')) return '🌽';
+    if (cropLower.includes('carrot')) return '🥕';
+    if (cropLower.includes('potato')) return '🥔';
+    if (cropLower.includes('onion')) return '🧅';
+    if (cropLower.includes('pepper')) return '🌶️';
+    if (cropLower.includes('cucumber')) return '🥒';
+    if (cropLower.includes('eggplant')) return '🍆';
+    return '🌱'; // Default plant emoji
+  };
 
   const getWeatherIcon = (weatherCode: string, isDay: boolean = true) => {
     const weatherIcons: { [key: string]: string } = {
@@ -441,17 +485,60 @@ export default function JournalScreen() {
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.fieldsScroll}>
             <View style={styles.fieldsContainer}>
-              {fields.map((field) => (
-                <TouchableOpacity key={field.id} style={styles.fieldCard}>
+              {isLoadingFields ? (
+                // Loading skeleton
+                <View style={styles.fieldCard}>
                   <View style={styles.fieldIconDisplay}>
-                    <Text style={[styles.fieldMainIcon, { color: field.color }]}>{field.icon}</Text>
+                    <Text style={styles.loadingText}>Loading...</Text>
                   </View>
                   <View style={styles.fieldInfo}>
-                    <Text style={styles.fieldName}>{field.name}</Text>
-                    <Text style={styles.fieldProgress}>{field.progress}</Text>
+                    <Text style={styles.fieldName}>Loading fields...</Text>
+                    <Text style={styles.fieldProgress}>Please wait</Text>
                   </View>
-                </TouchableOpacity>
-              ))}
+                </View>
+              ) : fields.length === 0 ? (
+                // Empty state
+                <View style={styles.emptyFieldCard}>
+                  <View style={styles.emptyFieldIconDisplay}>
+                    <FontAwesome5 name="seedling" size={24} color="#ccc" />
+                  </View>
+                  <View style={styles.fieldInfo}>
+                    <Text style={styles.emptyFieldText}>No fields yet</Text>
+                    <Text style={styles.emptyFieldSubText}>Create your first journal entry</Text>
+                  </View>
+                </View>
+              ) : (
+                fields.map((field) => {
+                  const firstImage = getFirstImage(field.image);
+                  return (
+                    <TouchableOpacity key={field.id} style={styles.fieldCard}>
+                      {firstImage ? (
+                        <ImageBackground 
+                          source={{ uri: firstImage }} 
+                          style={styles.fieldImageContainer}
+                          imageStyle={styles.fieldBackgroundImage}
+                        >
+                          <View style={styles.fieldImageOverlay} />
+                          <View style={styles.fieldIconContainer}>
+                            <Text style={styles.fieldIcon}>{getCropEmoji(field.crop)}</Text>
+                          </View>
+                        </ImageBackground>
+                      ) : (
+                        <View style={styles.fieldIconDisplay}>
+                          <Text style={styles.fieldMainIcon}>{getCropEmoji(field.crop)}</Text>
+                        </View>
+                      )}
+                      <View style={styles.fieldInfo}>
+                        <Text style={styles.fieldName}>{field.crop}</Text>
+                        <Text style={styles.fieldProgress}>{field.location}</Text>
+                        {field.value && (
+                          <Text style={styles.fieldValue}>₱{field.value}</Text>
+                        )}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
             </View>
           </ScrollView>
         </View>
@@ -795,6 +882,7 @@ const styles = StyleSheet.create({
   fieldMainIcon: {
     fontSize: 40,
     marginBottom: 4,
+    color: '#4CAF50',
   },
   fieldImageContainer: {
     position: 'relative',
@@ -852,5 +940,39 @@ const styles = StyleSheet.create({
   fieldProgress: {
     fontSize: 12,
     color: '#666',
+  },
+  emptyFieldCard: {
+    width: 120,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    borderStyle: 'dashed',
+    marginRight: 12,
+  },
+  emptyFieldIconDisplay: {
+    height: 80,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+  },
+  emptyFieldText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#999',
+    marginBottom: 2,
+  },
+  emptyFieldSubText: {
+    fontSize: 11,
+    color: '#ccc',
+  },
+  fieldValue: {
+    fontSize: 11,
+    color: '#4CAF50',
+    fontWeight: '600',
+    marginTop: 2,
   },
 });

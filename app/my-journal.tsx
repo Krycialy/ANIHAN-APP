@@ -1,46 +1,28 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, ImageBackground, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import { checkStoreStatus } from '../lib/storeUtils';
+import { supabase } from '../lib/supabase';
 
 interface JournalEntry {
   id: string;
-  title: string;
-  area: string;
-  icon: string;
-  color: string;
-  date: string;
+  name: string;
+  number: string;
+  location: string;
+  date: string | null;
+  crop: string;
+  value: string | null;
+  harvest: string | null;
+  image: string | null;
+  created_at: string;
 }
 
 function MyJournal() {
-  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([
-    {
-      id: '1',
-      title: 'Tomatoes',
-      area: '5,000 sq',
-      icon: '🍅',
-      color: '#FF5722',
-      date: '2024-01-15'
-    },
-    {
-      id: '2', 
-      title: 'Palay',
-      area: '8,000 sq',
-      icon: '🌾',
-      color: '#FFC107',
-      date: '2024-01-10'
-    },
-    {
-      id: '3',
-      title: 'Dragon Fruit',
-      area: '3,500 sq',
-      icon: '🐉',
-      color: '#E91E63',
-      date: '2024-01-05'
-    }
-  ]);
+  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const navigation = useNavigation();
 
@@ -53,9 +35,70 @@ function MyJournal() {
     }
   }, [navigation]);
 
+  // Fetch journal entries from database
+  useEffect(() => {
+    fetchJournalEntries();
+  }, []);
+
+  const fetchJournalEntries = async () => {
+    try {
+      setLoading(true);
+      
+      // Get store owner data
+      const storeStatus = await checkStoreStatus();
+      if (!storeStatus.hasStore || !storeStatus.storeData) {
+        console.log('No store found');
+        setLoading(false);
+        return;
+      }
+
+      // Fetch journal entries for this store owner
+      const { data: journalData, error } = await supabase
+        .from('journal_entry')
+        .select('*')
+        .eq('id', storeStatus.storeData.id)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching journal entries:', error);
+        Alert.alert('Error', 'Failed to load journal entries');
+        setLoading(false);
+        return;
+      }
+
+      console.log('Fetched journal entries:', journalData);
+      setJournalEntries(journalData || []);
+      setLoading(false);
+    } catch (error) {
+      console.error('Error fetching journal entries:', error);
+      setLoading(false);
+    }
+  };
+
+  // Helper function to format date
+  const formatDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    });
+  };
+
+  // Helper function to get first image from JSON array
+  const getFirstImage = (imageString: string | null): string | null => {
+    if (!imageString) return null;
+    try {
+      const images = JSON.parse(imageString);
+      return Array.isArray(images) && images.length > 0 ? images[0] : null;
+    } catch {
+      return null;
+    }
+  };
+
   const handleEntryPress = (entry: JournalEntry) => {
-  
-    console.log('Pressed entry:', entry.title);
+    console.log('Pressed entry:', entry.crop);
+    // TODO: Navigate to journal detail screen
   };
 
   return (
@@ -68,29 +111,75 @@ function MyJournal() {
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.entriesList}>
-          {journalEntries.map((entry) => (
-            <TouchableOpacity 
-              key={entry.id} 
-              style={styles.entryCard}
-              onPress={() => handleEntryPress(entry)}
-            >
-              <View style={[styles.entryIconContainer, { backgroundColor: entry.color }]}>
-                <Text style={styles.entryIcon}>{entry.icon}</Text>
-              </View>
-              
-              <View style={styles.entryContent}>
-                <View style={styles.entryHeader}>
-                  <View style={styles.entryInfo}>
-                    <Text style={styles.entryTitle}>{entry.title}</Text>
-                    <Text style={styles.entryArea}>{entry.area}</Text>
-                  </View>
-                  <TouchableOpacity style={styles.entryMenuButton}>
-                    <FontAwesome5 name="ellipsis-v" size={16} color="#666" />
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </TouchableOpacity>
-          ))}
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <Text style={styles.loadingText}>Loading journal entries...</Text>
+            </View>
+          ) : journalEntries.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <FontAwesome5 name="book-open" size={48} color="#ccc" />
+              <Text style={styles.emptyText}>No journal entries found</Text>
+              <Text style={styles.emptySubText}>Create your first journal entry to get started</Text>
+            </View>
+          ) : (
+            journalEntries.map((entry) => {
+              const firstImage = getFirstImage(entry.image);
+              return (
+                <TouchableOpacity 
+                  key={entry.id} 
+                  style={styles.entryCard}
+                  onPress={() => handleEntryPress(entry)}
+                >
+                  {firstImage ? (
+                    <ImageBackground 
+                      source={{ uri: firstImage }} 
+                      style={styles.entryBackground}
+                      imageStyle={styles.backgroundImage}
+                    >
+                      <View style={styles.overlayContainer}>
+                        <View style={styles.entryContent}>
+                          <View style={styles.entryHeader}>
+                            <View style={styles.entryInfo}>
+                              <Text style={styles.entryTitle}>{entry.crop}</Text>
+                              <Text style={styles.entrySubtitle}>{entry.name}</Text>
+                              <Text style={styles.entryLocation}>{entry.location}</Text>
+                              {entry.date && (
+                                <Text style={styles.entryDate}>Date: {entry.date}</Text>
+                              )}
+                            </View>
+                            <TouchableOpacity style={styles.entryMenuButton}>
+                              <FontAwesome5 name="ellipsis-v" size={16} color="#fff" />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      </View>
+                    </ImageBackground>
+                  ) : (
+                    <View style={styles.entryBackground}>
+                      <View style={styles.noImageContainer}>
+                        <FontAwesome5 name="seedling" size={24} color="#4CAF50" />
+                      </View>
+                      <View style={styles.entryContent}>
+                        <View style={styles.entryHeader}>
+                          <View style={styles.entryInfo}>
+                            <Text style={[styles.entryTitle, styles.entryTitleNoImage]}>{entry.crop}</Text>
+                            <Text style={[styles.entrySubtitle, styles.entrySubtitleNoImage]}>{entry.name}</Text>
+                            <Text style={[styles.entryLocation, styles.entryLocationNoImage]}>{entry.location}</Text>
+                            {entry.date && (
+                              <Text style={[styles.entryDate, styles.entryDateNoImage]}>Date: {entry.date}</Text>
+                            )}
+                          </View>
+                          <TouchableOpacity style={styles.entryMenuButton}>
+                            <FontAwesome5 name="ellipsis-v" size={16} color="#666" />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              );
+            })
+          )}
         </View>
 
         <View style={styles.bottomSpacing} />
@@ -149,8 +238,11 @@ const styles = StyleSheet.create({
   entryTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#333',
+    color: '#fff',
     marginBottom: 4,
+    textShadowColor: 'rgba(0, 0, 0, 0.75)',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 2,
   },
   entryArea: {
     fontSize: 14,
@@ -158,6 +250,81 @@ const styles = StyleSheet.create({
   },
   entryMenuButton: {
     padding: 8,
+  },
+  loadingContainer: {
+    paddingVertical: 40,
+    alignItems: 'center',
+  },
+  loadingText: {
+    fontSize: 16,
+    color: '#666',
+  },
+  emptyContainer: {
+    paddingVertical: 60,
+    alignItems: 'center',
+  },
+  emptyText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#999',
+    marginTop: 16,
+    textAlign: 'center',
+  },
+  emptySubText: {
+    fontSize: 14,
+    color: '#999',
+    marginTop: 8,
+    textAlign: 'center',
+  },
+  entryBackground: {
+    height: 150,
+    justifyContent: 'flex-end',
+  },
+  backgroundImage: {
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+  },
+  overlayContainer: {
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    padding: 16,
+  },
+  noImageContainer: {
+    position: 'absolute',
+    top: 16,
+    left: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    borderRadius: 20,
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  entrySubtitle: {
+    fontSize: 14,
+    color: '#fff',
+    marginBottom: 2,
+    fontWeight: '500',
+  },
+  entryLocation: {
+    fontSize: 12,
+    color: '#fff',
+    marginBottom: 2,
+  },
+  entryDate: {
+    fontSize: 11,
+    color: '#fff',
+  },
+  entryTitleNoImage: {
+    color: '#333',
+  },
+  entrySubtitleNoImage: {
+    color: '#666',
+  },
+  entryLocationNoImage: {
+    color: '#666',
+  },
+  entryDateNoImage: {
+    color: '#999',
   },
   bottomSpacing: {
     height: 100,
