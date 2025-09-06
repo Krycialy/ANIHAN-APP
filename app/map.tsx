@@ -3,10 +3,11 @@ import { useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Dimensions, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Dimensions, Linking, StyleSheet, Text, TouchableOpacity, View, ActivityIndicator } from 'react-native';
 import { WebView } from 'react-native-webview';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import { supabase } from '../lib/supabase';
 
 const municipalityCoordinates: { [key: string]: { latitude: number; longitude: number } } = {
   'santo-tomas': { latitude: 14.1078, longitude: 121.1411 },
@@ -45,317 +46,13 @@ const municipalityCoordinates: { [key: string]: { latitude: number; longitude: n
   'calaca': { latitude: 13.9167, longitude: 120.8167 },
 };
 
-const storesByMunicipality: { [key: string]: Array<{
-  id: string;
-  name: string;
-  type: string;
-  latitude: number;
-  longitude: number;
-  address: string;
-  products: string[];
-}> } = {
-  'santo-tomas': [
-    {
-      id: 'st1',
-      name: 'Santos Native Store',
-      type: 'Native Products',
-      latitude: 14.1088,
-      longitude: 121.1421,
-      address: 'Main Street, Santo Tomas City',
-      products: ['Kapeng Barako', 'Native Rice', 'Buko Pie', 'Longganisa']
-    },
-    {
-      id: 'st2',
-      name: 'Tomas Chicken House',
-      type: 'Poultry',
-      latitude: 14.1068,
-      longitude: 121.1401,
-      address: 'Market Area, Santo Tomas City',
-      products: ['Free Range Chicken', 'Fresh Eggs', 'Chicken Feeds']
-    },
-    {
-      id: 'st3',
-      name: 'Night Food Hub',
-      type: 'Food Stall',
-      latitude: 14.1078,
-      longitude: 121.1435,
-      address: 'Plaza Area, Santo Tomas City',
-      products: ['Street Food', 'BBQ', 'Local Delicacies']
-    }
-  ],
-  'batangas-city': [
-    {
-      id: 'bc1',
-      name: 'Batangas Native Market',
-      type: 'Native Products',
-      latitude: 13.7575,
-      longitude: 121.0593,
-      address: 'City Center, Batangas City',
-      products: ['Kapeng Barako', 'Lomi', 'Goto', 'Native Handicrafts']
-    },
-    {
-      id: 'bc2',
-      name: 'City Chicken Farm',
-      type: 'Poultry',
-      latitude: 13.7555,
-      longitude: 121.0573,
-      address: 'Industrial Area, Batangas City',
-      products: ['Broiler Chicken', 'Native Chicken', 'Eggs']
-    }
-  ],
-  'lipa-city': [
-    {
-      id: 'lc1',
-      name: 'Lipa Kapeng Barako Store',
-      type: 'Coffee Shop',
-      latitude: 13.9421,
-      longitude: 121.1660,
-      address: 'Heritage District, Lipa City',
-      products: ['Kapeng Barako', 'Coffee Beans', 'Local Pastries']
-    },
-    {
-      id: 'lc2',
-      name: 'Lipa Native Products',
-      type: 'Native Products',
-      latitude: 13.9401,
-      longitude: 121.1640,
-      address: 'Public Market, Lipa City',
-      products: ['Native Rice', 'Vegetables', 'Fruits', 'Handicrafts']
-    }
-  ],
-  'malvar': [
-    {
-      id: 'mv1',
-      name: 'Malvar Farm Store',
-      type: 'Farm Products',
-      latitude: 14.0457,
-      longitude: 121.1574,
-      address: 'Town Center, Malvar',
-      products: ['Fresh Vegetables', 'Rice', 'Farm Equipment']
-    }
-  ],
-  'tuy': [
-    {
-      id: 'ty1',
-      name: 'Tuy Coastal Market',
-      type: 'Seafood',
-      latitude: 14.0202,
-      longitude: 120.7277,
-      address: 'Coastal Road, Tuy',
-      products: ['Fresh Fish', 'Seafood', 'Salt']
-    }
-  ],
-  'nasugbu': [
-    {
-      id: 'ns1',
-      name: 'Nasugbu Beach Store',
-      type: 'Beach Products',
-      latitude: 14.0677,
-      longitude: 120.6343,
-      address: 'Beach Front, Nasugbu',
-      products: ['Beach Supplies', 'Souvenirs', 'Snacks']
-    }
-  ],
-  'balayan': [
-    {
-      id: 'bl1',
-      name: 'Balayan Fresh Market',
-      type: 'Native Products',
-      latitude: 13.9379,
-      longitude: 120.7277,
-      address: 'Town Plaza, Balayan',
-      products: ['Fresh Fish', 'Vegetables', 'Local Delicacies', 'Handicrafts']
-    },
-    {
-      id: 'bl2',
-      name: 'Coastal Seafood Hub',
-      type: 'Seafood',
-      latitude: 13.9359,
-      longitude: 120.7257,
-      address: 'Coastal Road, Balayan',
-      products: ['Fresh Fish', 'Shrimp', 'Crab', 'Squid']
-    }
-  ],
-  'calaca': [
-    {
-      id: 'cl1',
-      name: 'Calaca Industrial Market',
-      type: 'Industrial Supplies',
-      latitude: 13.9177,
-      longitude: 120.8177,
-      address: 'Industrial Zone, Calaca',
-      products: ['Tools', 'Hardware', 'Construction Materials']
-    },
-    {
-      id: 'cl2',
-      name: 'City Fresh Produce',
-      type: 'Farm Products',
-      latitude: 13.9157,
-      longitude: 120.8157,
-      address: 'City Center, Calaca',
-      products: ['Vegetables', 'Rice', 'Fruits', 'Farm Equipment']
-    }
-  ],
-  'calatagan': [
-    {
-      id: 'ct1',
-      name: 'Calatagan Beach Resort Store',
-      type: 'Beach Products',
-      latitude: 13.8343,
-      longitude: 120.6343,
-      address: 'Beach Resort Area, Calatagan',
-      products: ['Beach Gear', 'Swimwear', 'Snacks', 'Drinks']
-    },
-    {
-      id: 'ct2',
-      name: 'Lighthouse Native Store',
-      type: 'Native Products',
-      latitude: 13.8323,
-      longitude: 120.6323,
-      address: 'Lighthouse Road, Calatagan',
-      products: ['Local Crafts', 'Dried Fish', 'Coconut Products']
-    }
-  ],
-  'lemery': [
-    {
-      id: 'lm1',
-      name: 'Lemery Agri Center',
-      type: 'Farm Products',
-      latitude: 13.9177,
-      longitude: 120.8843,
-      address: 'Agricultural Center, Lemery',
-      products: ['Seeds', 'Fertilizers', 'Farm Tools', 'Organic Vegetables']
-    },
-    {
-      id: 'lm2',
-      name: 'Town Market Lemery',
-      type: 'Native Products',
-      latitude: 13.9157,
-      longitude: 120.8823,
-      address: 'Town Center, Lemery',
-      products: ['Local Produce', 'Native Rice', 'Handicrafts']
-    }
-  ],
-  'lian': [
-    {
-      id: 'ln1',
-      name: 'Lian Coastal Market',
-      type: 'Seafood',
-      latitude: 14.0343,
-      longitude: 120.651,
-      address: 'Coastal Area, Lian',
-      products: ['Fresh Fish', 'Seafood', 'Salt', 'Dried Fish']
-    }
-  ],
-  'taal': [
-    {
-      id: 'tl1',
-      name: 'Taal Heritage Store',
-      type: 'Heritage Products',
-      latitude: 14.001,
-      longitude: 120.9177,
-      address: 'Heritage District, Taal',
-      products: ['Antiques', 'Traditional Crafts', 'Barong Tagalog', 'Souvenirs']
-    },
-    {
-      id: 'tl2',
-      name: 'Lake Taal Fish Market',
-      type: 'Seafood',
-      latitude: 13.999,
-      longitude: 120.9157,
-      address: 'Lake Shore, Taal',
-      products: ['Tawilis', 'Fresh Water Fish', 'Lake Products']
-    }
-  ],
-  'bauan': [
-    {
-      id: 'bn1',
-      name: 'Bauan Port Market',
-      type: 'Seafood',
-      latitude: 13.7843,
-      longitude: 121.001,
-      address: 'Port Area, Bauan',
-      products: ['Fresh Fish', 'Seafood', 'Marine Products']
-    },
-    {
-      id: 'bn2',
-      name: 'Coastal Native Store',
-      type: 'Native Products',
-      latitude: 13.7823,
-      longitude: 120.999,
-      address: 'Coastal Road, Bauan',
-      products: ['Local Delicacies', 'Handicrafts', 'Dried Fish']
-    }
-  ],
-  'lobo': [
-    {
-      id: 'lb1',
-      name: 'Lobo Beach Store',
-      type: 'Beach Products',
-      latitude: 13.651,
-      longitude: 121.251,
-      address: 'Beach Front, Lobo',
-      products: ['Beach Supplies', 'Resort Items', 'Local Snacks']
-    }
-  ],
-  'mabini': [
-    {
-      id: 'mb1',
-      name: 'Mabini Dive Center Store',
-      type: 'Marine Sports',
-      latitude: 13.7177,
-      longitude: 120.901,
-      address: 'Diving Area, Mabini',
-      products: ['Diving Gear', 'Marine Equipment', 'Beach Supplies']
-    },
-    {
-      id: 'mb2',
-      name: 'Anilao Native Market',
-      type: 'Native Products',
-      latitude: 13.7157,
-      longitude: 120.899,
-      address: 'Anilao, Mabini',
-      products: ['Local Produce', 'Seafood', 'Handicrafts']
-    }
-  ],
-  'agoncillo': [
-    {
-      id: 'ag1',
-      name: 'Agoncillo Farm Store',
-      type: 'Farm Products',
-      latitude: 13.9843,
-      longitude: 120.9343,
-      address: 'Agricultural Area, Agoncillo',
-      products: ['Rice', 'Vegetables', 'Farm Tools', 'Seeds']
-    }
-  ],
-  'tanauan-city': [
-    {
-      id: 'tn1',
-      name: 'Tanauan City Market',
-      type: 'Native Products',
-      latitude: 14.0868,
-      longitude: 121.1499,
-      address: 'City Center, Tanauan',
-      products: ['Local Produce', 'Native Rice', 'Handicrafts', 'Street Food']
-    },
-    {
-      id: 'tn2',
-      name: 'Industrial Supply Hub',
-      type: 'Industrial Supplies',
-      latitude: 14.0848,
-      longitude: 121.1479,
-      address: 'Industrial Zone, Tanauan',
-      products: ['Manufacturing Supplies', 'Tools', 'Equipment']
-    }
-  ]
-};
-
 export default function MapScreen() {
   const { municipality } = useLocalSearchParams<{ municipality: string }>();
   const [mapUrl, setMapUrl] = useState<string>('');
   const [userLocation, setUserLocation] = useState<{latitude: number, longitude: number} | null>(null);
   const [locationStatus, setLocationStatus] = useState<string>('📍 Getting location...');
+  const [storeOwners, setStoreOwners] = useState<any[]>([]);
+  const [loadingStores, setLoadingStores] = useState<boolean>(true);
   const webViewRef = React.useRef<WebView>(null);
   const { width, height } = Dimensions.get('window');
 
@@ -382,8 +79,33 @@ export default function MapScreen() {
     return distance;
   };
 
+  const fetchStoreOwners = async () => {
+    try {
+      setLoadingStores(true);
+      
+      const { data: storeOwnersData, error } = await supabase
+        .from('store-owner')
+        .select('*')
+        .not('latitude', 'is', null)
+        .not('longitude', 'is', null);
+
+      if (error) {
+        console.error('Error fetching store owners:', error);
+        setStoreOwners([]);
+      } else {
+        setStoreOwners(storeOwnersData || []);
+      }
+    } catch (error) {
+      console.error('Error fetching store owners:', error);
+      setStoreOwners([]);
+    } finally {
+      setLoadingStores(false);
+    }
+  };
+
   useEffect(() => {
     getCurrentLocation();
+    fetchStoreOwners();
   }, []);
 
   useEffect(() => {
@@ -483,295 +205,130 @@ export default function MapScreen() {
   };
 
   useEffect(() => {
-    if (municipality && municipalityCoordinates[municipality]) {
-      const coords = municipalityCoordinates[municipality];
-      const municipalityName = getMunicipalityDisplayName(municipality);
-      const stores = storesByMunicipality[municipality] || [];
-      
-      const htmlContent = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
-          <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
-          <style>
-            body { 
-              margin: 0; 
-              padding: 0; 
-              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
-            }
-            #map { 
-              height: 100vh; 
-              width: 100vw; 
-            }
-            .leaflet-popup-content-wrapper {
-              border-radius: 8px;
-            }
-            .leaflet-popup-content {
-              margin: 12px 16px;
-              font-size: 14px;
-            }
-            .municipality-popup, .store-popup {
-              text-align: center;
-            }
-            .municipality-popup h3, .store-popup h3 {
-              margin: 0 0 8px 0;
-              color: #4CAF50;
-              font-size: 16px;
-            }
-            .store-popup h3 {
-              color: #FF5722;
-            }
-            .municipality-popup p, .store-popup p {
-              margin: 4px 0;
-              color: #666;
-              font-size: 12px;
-            }
-            .coordinates {
-              font-family: monospace;
-              background: #f5f5f5;
-              padding: 4px 8px;
-              border-radius: 4px;
-              display: inline-block;
-            }
-            .store-type {
-              background: #FF5722;
-              color: white;
-              padding: 2px 8px;
-              border-radius: 12px;
-              font-size: 10px;
-              display: inline-block;
-              margin: 4px 0;
-            }
-            .products {
-              margin-top: 8px;
-              text-align: left;
-            }
-            .products strong {
-              color: #333;
-            }
-            .products ul {
-              margin: 4px 0;
-              padding-left: 16px;
-            }
-            .products li {
-              margin: 2px 0;
-              font-size: 11px;
-            }
-          </style>
-        </head>
-        <body>
-          <div id="map"></div>
-          <script>
-            var map = L.map('map', {
-              zoomControl: true,
-              attributionControl: true
-            }).setView([${coords.latitude}, ${coords.longitude}], 14);
-            
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-              attribution: '© OpenStreetMap contributors',
-              maxZoom: 19
-            }).addTo(map);
-            
-            var municipalityIcon = L.divIcon({
-              className: 'custom-div-icon',
-              html: '<div style="background-color: #4CAF50; width: 24px; height: 24px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 12px;">🏛️</div>',
-              iconSize: [24, 24],
-              iconAnchor: [12, 12]
-            });
-
-            var userLocationMarker = null;
-            var userLocationCircle = null;
-            
-            var userIcon = L.divIcon({
-              className: 'user-location-icon',
-              html: '<div style="background-color: #2196F3; width: 16px; height: 16px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 0 2px #2196F3; animation: pulse 2s infinite;"></div><style>@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(33, 150, 243, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(33, 150, 243, 0); } 100% { box-shadow: 0 0 0 0 rgba(33, 150, 243, 0); } }</style>',
-              iconSize: [16, 16],
-              iconAnchor: [8, 8]
-            });
-            
-            window.updateUserLocation = function(lat, lng, accuracy) {
-              console.log('Updating user location:', lat, lng, accuracy);
-              
-              if (userLocationMarker) {
-                map.removeLayer(userLocationMarker);
-              }
-              if (userLocationCircle) {
-                map.removeLayer(userLocationCircle);
-              }
-              
-              userLocationMarker = L.marker([lat, lng], {icon: userIcon}).addTo(map);
-              userLocationMarker.bindPopup(\`
-                <div style="text-align: center;">
-                  <h4 style="margin: 0 0 8px 0; color: #2196F3;">📍 Your Location</h4>
-                  <p style="margin: 4px 0; font-size: 12px;">Accuracy: ±\${Math.round(accuracy)}m</p>
-                  <p style="margin: 4px 0; font-size: 11px; font-family: monospace;">\${lat.toFixed(6)}, \${lng.toFixed(6)}</p>
-                </div>
-              \`);
-              
-              userLocationCircle = L.circle([lat, lng], {
-                color: '#2196F3',
-                fillColor: '#2196F3',
-                fillOpacity: 0.1,
-                radius: Math.max(accuracy, 50)
-              }).addTo(map);
-            };
-            
-            var storeIcons = {
-              'Native Products': L.divIcon({
-                className: 'store-icon',
-                html: '<div style="background-color: #FF5722; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white; font-size: 10px;">🏪</div>',
-                iconSize: [20, 20],
-                iconAnchor: [10, 10]
-              }),
-              'Poultry': L.divIcon({
-                className: 'store-icon',
-                html: '<div style="background-color: #FFC107; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white; font-size: 10px;">🐔</div>',
-                iconSize: [20, 20],
-                iconAnchor: [10, 10]
-              }),
-              'Food Stall': L.divIcon({
-                className: 'store-icon',
-                html: '<div style="background-color: #9C27B0; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white; font-size: 10px;">🍽️</div>',
-                iconSize: [20, 20],
-                iconAnchor: [10, 10]
-              }),
-              'Coffee Shop': L.divIcon({
-                className: 'store-icon',
-                html: '<div style="background-color: #795548; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white; font-size: 10px;">☕</div>',
-                iconSize: [20, 20],
-                iconAnchor: [10, 10]
-              }),
-              'Farm Products': L.divIcon({
-                className: 'store-icon',
-                html: '<div style="background-color: #8BC34A; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white; font-size: 10px;">🌾</div>',
-                iconSize: [20, 20],
-                iconAnchor: [10, 10]
-              }),
-              'Seafood': L.divIcon({
-                className: 'store-icon',
-                html: '<div style="background-color: #2196F3; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white; font-size: 10px;">🐟</div>',
-                iconSize: [20, 20],
-                iconAnchor: [10, 10]
-              }),
-              'Beach Products': L.divIcon({
-                className: 'store-icon',
-                html: '<div style="background-color: #00BCD4; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white; font-size: 10px;">🏖️</div>',
-                iconSize: [20, 20],
-                iconAnchor: [10, 10]
-              })
-            };
-            
-            var municipalityMarker = L.marker([${coords.latitude}, ${coords.longitude}], {icon: municipalityIcon}).addTo(map);
-            
-            var municipalityPopupContent = \`
-              <div class="municipality-popup">
-                <h3>${municipalityName}</h3>
-                <p>Municipality/City Center</p>
-                <p>Coordinates: <span class="coordinates">${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}</span></p>
-                <p><strong>${stores.length} stores found</strong></p>
-              </div>
-            \`;
-            
-            municipalityMarker.bindPopup(municipalityPopupContent, {
-              maxWidth: 300,
-              className: 'custom-popup'
-            });
-            
-            ${stores.map(store => `
-            var store${store.id} = L.marker([${store.latitude}, ${store.longitude}], {
-              icon: storeIcons['${store.type}'] || storeIcons['Native Products']
-            }).addTo(map);
-            
-            var store${store.id}PopupContent = \`
-              <div class="store-popup">
-                <h3>${store.name}</h3>
-                <div class="store-type">${store.type}</div>
-                <p><strong>Address:</strong> ${store.address}</p>
-                <div class="products">
-                  <strong>Available Products:</strong>
-                  <ul>
-                    ${store.products.map(product => `<li>${product}</li>`).join('')}
-                  </ul>
-                </div>
-                <p><small>Coordinates: ${store.latitude.toFixed(4)}, ${store.longitude.toFixed(4)}</small></p>
-              </div>
-            \`;
-            
-            store${store.id}.bindPopup(store${store.id}PopupContent, {
-              maxWidth: 300,
-              className: 'custom-popup'
-            });
-            `).join('')}
-            
-            var municipalityCircle = L.circle([${coords.latitude}, ${coords.longitude}], {
-              color: '#4CAF50',
-              fillColor: '#4CAF50',
-              fillOpacity: 0.05,
-              radius: 2000
-            }).addTo(map);
-            
-            var group = new L.featureGroup([municipalityMarker${stores.length > 0 ? ', ' + stores.map(store => `store${store.id}`).join(', ') : ''}]);
-            map.fitBounds(group.getBounds().pad(0.1));
-            
-            setTimeout(() => {
-              municipalityMarker.openPopup();
-            }, 1000);
-          </script>
-        </body>
-        </html>
-      `;
-      
-      setMapUrl(`data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}`);
-    } else {
-      const htmlContent = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
-          <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
-          <style>
-            body { 
-              margin: 0; 
-              padding: 0; 
-              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
-            }
-            #map { 
-              height: 100vh; 
-              width: 100vw; 
-            }
-            .leaflet-popup-content-wrapper {
-              border-radius: 8px;
-            }
-          </style>
-        </head>
-        <body>
-          <div id="map"></div>
-          <script>
-            var map = L.map('map').setView([14.0, 121.0], 10);
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-              attribution: '© OpenStreetMap contributors',
-              maxZoom: 19
-            }).addTo(map);
-            
-            var welcomePopup = L.popup()
-              .setLatLng([14.0, 121.0])
-              .setContent('<div style="text-align: center;"><h3 style="color: #4CAF50; margin: 0 0 8px 0;">Batangas Province</h3><p style="margin: 0; color: #666;">Select a municipality to view its location</p></div>')
-              .openOn(map);
-              
-            window.updateUserLocation = function(lat, lng, accuracy) {
-              console.log('Updating user location:', lat, lng, accuracy);
-            };
-          </script>
-        </body>
-        </html>
-      `;
-      
-      setMapUrl(`data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}`);
+    console.log('Creating basic map...');
+    
+    const coords = municipality && municipalityCoordinates[municipality] 
+      ? municipalityCoordinates[municipality] 
+      : { latitude: 14.0, longitude: 121.0 };
+    
+    // Get stores data
+    const stores = storeOwners
+      .filter(owner => owner.latitude && owner.longitude)
+      .map(owner => ({
+        id: owner.id,
+        name: String(owner.store_name || 'Store').replace(/['"]/g, ''),
+        time: String(owner.operation_time || 'Not specified').replace(/['"]/g, ''),
+        crops: String(owner.crops_type || 'Not specified').replace(/['"]/g, ''),
+        lat: parseFloat(owner.latitude),
+        lng: parseFloat(owner.longitude),
+        muni: String(owner.municipality || 'Unknown').replace(/['"]/g, '')
+      }));
+    
+    console.log('Creating map with', stores.length, 'stores at', coords);
+    
+    // Create a simple working map
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css"/>
+  <style>
+    body { margin: 0; padding: 0; }
+    #map { height: 100vh; width: 100vw; }
+    .popup { text-align: center; font-family: Arial; }
+    .popup h3 { color: #4CAF50; margin: 5px 0; }
+    .popup p { margin: 3px 0; font-size: 12px; color: #666; }
+    .btn { 
+      background: #f44336; 
+      color: white; 
+      border: none; 
+      padding: 10px 20px; 
+      border-radius: 6px; 
+      cursor: pointer; 
+      font-size: 14px;
+      font-weight: bold;
+      margin-top: 8px;
+      display: inline-block;
+      text-decoration: none;
+      -webkit-appearance: none;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      outline: none;
     }
-  }, [municipality, userLocation]);
+    .btn:hover { background: #d32f2f; }
+    .btn:active { background: #b71c1c; transform: scale(0.98); }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+  <script>
+    console.log('Starting map initialization...');
+    
+    var map = L.map('map').setView([${coords.latitude}, ${coords.longitude}], 12);
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: 'OpenStreetMap'
+    }).addTo(map);
+    
+    console.log('Base map loaded');
+    
+    var icon = L.divIcon({
+      html: '<div style="background:#4CAF50;width:20px;height:20px;border-radius:50%;border:2px solid white;box-shadow:0 2px 4px rgba(0,0,0,0.3);"></div>',
+      iconSize: [20, 20],
+      iconAnchor: [10, 10]
+    });
+    
+    var stores = ${JSON.stringify(stores)};
+    console.log('Adding', stores.length, 'markers');
+    
+    stores.forEach(function(store, index) {
+      var marker = L.marker([store.lat, store.lng], {icon: icon}).addTo(map);
+      
+      var popupContent = document.createElement('div');
+      popupContent.className = 'popup';
+      popupContent.innerHTML = 
+        '<h3>' + store.name + '</h3>' +
+        '<p><b>Time:</b> ' + store.time + '</p>' +
+        '<p><b>Crops:</b> ' + store.crops + '</p>' +
+        '<p><b>Location:</b> ' + store.muni + '</p>';
+      
+      var reportBtn = document.createElement('button');
+      reportBtn.className = 'btn';
+      reportBtn.textContent = 'Report Store';
+      reportBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        console.log('Button clicked for store:', store.id, store.name);
+        
+        if (window.ReactNativeWebView) {
+          console.log('Sending message to React Native...');
+          window.ReactNativeWebView.postMessage(JSON.stringify({
+            type: 'REPORT_STORE',
+            storeId: store.id,
+            storeName: store.name
+          }));
+        } else {
+          console.log('ReactNativeWebView not available');
+        }
+      });
+      
+      popupContent.appendChild(reportBtn);
+      marker.bindPopup(popupContent, {
+        maxWidth: 300,
+        closeButton: true
+      });
+    });
+    
+    console.log('Map ready with clickable buttons');
+  </script>
+</body>
+</html>`;
+    
+    const dataUrl = 'data:text/html;charset=utf-8,' + encodeURIComponent(html);
+    setMapUrl(dataUrl);
+    console.log('Map URL set');
+  }, [municipality, storeOwners, loadingStores]);
 
   const getMunicipalityDisplayName = (municipalityKey: string) => {
     const displayNames: { [key: string]: string } = {
@@ -854,16 +411,18 @@ export default function MapScreen() {
           javaScriptEnabled={true}
           domStorageEnabled={true}
           geolocationEnabled={true}
-          onMessage={(event) => {
-           
-            const message = event.nativeEvent.data;
-            if (message.startsWith('if (window.updateUserLocation)')) {
-        
-              webViewRef.current?.injectJavaScript(message);
-            }
+          startInLoadingState={true}
+          renderLoading={() => (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color="#4CAF50" />
+              <Text style={styles.loadingText}>Loading Map...</Text>
+            </View>
+          )}
+          onLoadStart={() => {
+            console.log('WebView load started');
           }}
           onLoadEnd={() => {
-         
+            console.log('WebView load completed');
             if (userLocation) {
               setTimeout(() => {
                 const accuracy = 50;
@@ -876,10 +435,52 @@ export default function MapScreen() {
               }, 1000);
             }
           }}
+          onError={(syntheticEvent) => {
+            const { nativeEvent } = syntheticEvent;
+            console.error('WebView error:', nativeEvent);
+          }}
+          onHttpError={(syntheticEvent) => {
+            const { nativeEvent } = syntheticEvent;
+            console.error('WebView HTTP error:', nativeEvent);
+          }}
+          onMessage={(event) => {
+            const message = event.nativeEvent.data;
+            console.log('WebView message received:', message);
+            
+            try {
+              const data = JSON.parse(message);
+              console.log('Parsed message data:', data);
+              
+              if (data.type === 'REPORT_STORE') {
+                console.log('Navigating to report-store with:', data.storeId, data.storeName);
+                // Navigate to report page with store information
+                router.push({
+                  pathname: '/report-store',
+                  params: {
+                    storeId: data.storeId.toString(),
+                    storeName: data.storeName
+                  }
+                });
+                return;
+              }
+            } catch (error) {
+              // Handle non-JSON messages
+              console.log('Non-JSON message:', message);
+            }
+            
+            if (message.startsWith('if (window.updateUserLocation)')) {
+              webViewRef.current?.injectJavaScript(message);
+            }
+          }}
+          originWhitelist={['*']}
+          allowsInlineMediaPlayback={true}
+          mixedContentMode="compatibility"
         />
       ) : (
         <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>Loading map...</Text>
+          <Text style={styles.loadingText}>
+            {loadingStores ? 'Loading stores...' : 'Loading map...'}
+          </Text>
         </View>
       )}
 
