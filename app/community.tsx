@@ -1,79 +1,842 @@
-import { Ionicons } from '@expo/vector-icons';
+import { FontAwesome5, Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
-import React, { useLayoutEffect } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import AppHeader from '../components/AppHeader';
+import * as FileSystem from 'expo-file-system';
+import * as ImagePicker from 'expo-image-picker';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import {
+  Alert,
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native';
 import BottomNavigation from '../components/BottomNavigation';
+import { supabase } from '../lib/supabase';
 
+interface Community {
+  id: string;
+  name: string;
+  image_url: string;
+  created_by: string;
+  created_at: string;
+  member_count?: number;
+  is_member?: boolean;
+}
 
-const allCommunities = [
-  { name: 'KaAnihan', icon: 'leaf' },
-  { name: 'Golden Acres', icon: 'sunny' },
-  { name: 'EcoHarvest Hub', icon: 'earth' },
-  { name: 'AgriNova', icon: 'flower' },
-];
+interface CommunityPost {
+  id: string;
+  community_id: string;
+  user_id: string;
+  user_name: string;
+  content: string;
+  created_at: string;
+  likes_count?: number;
+  is_liked?: boolean;
+}
 
-const myCommunities = [
-  {
-    name: 'Gulayan sa Paraiso',
-    icon: 'nutrition',
-  },
-  {
-    name: 'BukidTech',
-    icon: 'construct',
-  },
-];
+interface BarterMessage {
+  id: string;
+  post_id: string;
+  sender_id: string;
+  sender_name: string;
+  message: string;
+  created_at: string;
+}
 
 export default function CommunityScreen() {
-    const navigation = useNavigation();
-      useLayoutEffect(() => {
-        navigation.setOptions?.({ headerShown: false });
-      }, [navigation]);
+  const navigation = useNavigation();
+  const [communities, setCommunities] = useState<Community[]>([]);
+  const [userCommunities, setUserCommunities] = useState<Community[]>([]);
+  const [selectedCommunity, setSelectedCommunity] = useState<Community | null>(null);
+  const [communityPosts, setCommunityPosts] = useState<CommunityPost[]>([]);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showBarterModal, setShowBarterModal] = useState(false);
+  const [showBarterMessagesModal, setShowBarterMessagesModal] = useState(false);
+  const [selectedPost, setSelectedPost] = useState<CommunityPost | null>(null);
+  const [barterMessages, setBarterMessages] = useState<BarterMessage[]>([]);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [userName, setUserName] = useState<string>('');
+  const [isSeller, setIsSeller] = useState(false);
+  
+  // Create community states
+  const [communityName, setCommunityName] = useState('');
+  const [communityImage, setCommunityImage] = useState<string | null>(null);
+  
+  // Post states
+  const [postContent, setPostContent] = useState('');
+  
+  // Barter states
+  const [barterMessage, setBarterMessage] = useState('');
+
+  useLayoutEffect(() => {
+    navigation.setOptions?.({ headerShown: false });
+  }, [navigation]);
+
+  useEffect(() => {
+    checkUserStatus();
+    fetchCommunities();
+  }, []);
+
+  // Fetch user's communities when userId is available
+  useEffect(() => {
+    if (userId) {
+      fetchUserCommunities();
+    }
+  }, [userId]);
+
+  const checkUserStatus = async () => {
+    try {
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      console.log('Current user string:', currentUserString);
+      if (currentUserString) {
+        const currentUser = JSON.parse(currentUserString);
+        console.log('Parsed current user:', currentUser);
+        setUserId(currentUser.id);
+        setUserName(currentUser.fullName || currentUser.email);
+        
+        // Check if user is a seller
+        const { data, error } = await supabase
+          .from('store-owner')
+          .select('id')
+          .eq('user_id', currentUser.id);
+        
+        if (!error && data && data.length > 0) {
+          setIsSeller(true);
+          console.log('User is a seller');
+        } else {
+          console.log('User is not a seller');
+        }
+      } else {
+        console.log('No current user found');
+      }
+    } catch (error) {
+      console.error('Error checking user status:', error);
+    }
+  };
+
+  // Function to get icon based on community name
+  const getCommunityIcon = (communityName: string): string => {
+    const name = communityName.toLowerCase();
+    if (name.includes('eco') || name.includes('green')) return 'leaf';
+    if (name.includes('harvest') || name.includes('farm')) return 'flower';
+    if (name.includes('golden') || name.includes('sun')) return 'sunny';
+    if (name.includes('aqua') || name.includes('water')) return 'water';
+    if (name.includes('organic')) return 'earth';
+    return 'people'; // default icon
+  };
+
+  const fetchCommunities = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('communities')
+        .select('*');
+      
+      if (!error && data) {
+        setCommunities(data);
+      }
+    } catch (error) {
+      console.error('Error fetching communities:', error);
+    }
+  };
+
+  const fetchUserCommunities = async () => {
+    if (!userId) return;
+    
+    try {
+      // Get communities where user is a member or creator
+      const { data: memberCommunities, error: memberError } = await supabase
+        .from('community_members')
+        .select(`
+          community_id,
+          communities (
+            id,
+            name,
+            image_url,
+            created_by,
+            created_at
+          )
+        `)
+        .eq('user_id', userId);
+
+      // Get communities created by user
+      const { data: createdCommunities, error: createdError } = await supabase
+        .from('communities')
+        .select('*')
+        .eq('created_by', userId);
+
+      if (!memberError && !createdError) {
+        const joinedCommunities = memberCommunities?.map(item => item.communities).filter(Boolean) || [];
+        const userCreatedCommunities = createdCommunities || [];
+        
+        // Combine and remove duplicates
+        const allUserCommunities = [...joinedCommunities, ...userCreatedCommunities];
+        const uniqueCommunities = allUserCommunities.filter((community, index, self) => 
+          community && index === self.findIndex(c => c && c.id === community.id)
+        );
+        
+        setUserCommunities(uniqueCommunities as Community[]);
+      }
+    } catch (error) {
+      console.error('Error fetching user communities:', error);
+    }
+  };
+
+  const pickImage = async () => {
+    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permissionResult.granted) {
+      Alert.alert('Permission required', 'Permission to access media library is required!');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [16, 9],
+      quality: 0.7,
+    });
+
+    if (!result.canceled && result.assets && result.assets.length > 0) {
+      setCommunityImage(result.assets[0].uri);
+    }
+  };
+
+  const convertToBase64 = async (uri: string): Promise<string> => {
+    try {
+      const base64 = await FileSystem.readAsStringAsync(uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      return `data:image/jpeg;base64,${base64}`;
+    } catch (error) {
+      console.error('Error converting image to base64:', error);
+      throw new Error('Failed to process image. Please try again.');
+    }
+  };
+
+  const createCommunity = async () => {
+    if (!communityName.trim() || !communityImage) {
+      Alert.alert('Error', 'Please provide community name and image');
+      return;
+    }
+
+    if (!userId) {
+      Alert.alert('Error', 'You must be logged in to create a community');
+      return;
+    }
+
+    try {
+      console.log('Converting image to base64...');
+      const base64Image = await convertToBase64(communityImage);
+      console.log('Base64 conversion successful, creating community...');
+      console.log('User ID:', userId);
+      console.log('Community name:', communityName.trim());
+      
+      const { data, error } = await supabase
+        .from('communities')
+        .insert([{
+          name: communityName.trim(),
+          image_url: base64Image,
+          created_by: userId,
+        }])
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Supabase error details:', error);
+        Alert.alert('Error', `Failed to create community: ${error.message}`);
+        return;
+      }
+
+      console.log('Community created successfully:', data);
+      Alert.alert('Success', 'Community created successfully!');
+      setCommunityName('');
+      setCommunityImage(null);
+      setShowCreateModal(false);
+      fetchCommunities();
+      fetchUserCommunities(); // Refresh user communities
+    } catch (error) {
+      console.error('Full error details:', error);
+      if (error instanceof Error && error.message.includes('Failed to process image')) {
+        Alert.alert('Image Error', error.message);
+      } else {
+        Alert.alert('Error', `An unexpected error occurred: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      }
+    }
+  };
+
+  const joinCommunity = async (communityId: string) => {
+    if (!userId) {
+      Alert.alert('Error', 'Please login to join community');
+      return;
+    }
+
+    try {
+      // Check if already a member
+      const { data: existingMember, error: checkError } = await supabase
+        .from('community_members')
+        .select('id')
+        .eq('community_id', communityId)
+        .eq('user_id', userId)
+        .single();
+
+      if (existingMember) {
+        Alert.alert('Info', 'You are already a member of this community');
+        return;
+      }
+
+      const { error } = await supabase
+        .from('community_members')
+        .insert([{
+          community_id: communityId,
+          user_id: userId,
+          user_name: userName,
+        }]);
+
+      if (error) {
+        if (error.code === '23505') { // Unique constraint violation
+          Alert.alert('Info', 'You are already a member of this community');
+        } else {
+          Alert.alert('Error', 'Failed to join community');
+          console.error('Error joining community:', error);
+        }
+        return;
+      }
+
+      Alert.alert('Success', 'Joined community successfully!');
+      fetchCommunities();
+      fetchUserCommunities(); // Refresh user communities
+    } catch (error) {
+      Alert.alert('Error', 'An unexpected error occurred');
+      console.error('Error:', error);
+    }
+  };
+
+  const fetchCommunityPosts = async (communityId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('community_posts')
+        .select('*')
+        .eq('community_id', communityId)
+        .order('created_at', { ascending: false });
+
+      if (!error && data) {
+        // Fetch likes data for each post
+        const postsWithLikes = await Promise.all(
+          data.map(async (post) => {
+            // Get total likes count
+            const { data: likesData, error: likesError } = await supabase
+              .from('post_likes')
+              .select('id')
+              .eq('post_id', post.id);
+
+            // Check if current user liked this post
+            const { data: userLikeData, error: userLikeError } = await supabase
+              .from('post_likes')
+              .select('id')
+              .eq('post_id', post.id)
+              .eq('user_id', userId)
+              .single();
+
+            return {
+              ...post,
+              likes_count: likesData ? likesData.length : 0,
+              is_liked: !!userLikeData && !userLikeError
+            };
+          })
+        );
+
+        setCommunityPosts(postsWithLikes);
+      }
+    } catch (error) {
+      console.error('Error fetching posts:', error);
+    }
+  };
+
+  const joinCommunityIfNotMember = async (communityId: string) => {
+    if (!userId) return;
+
+    try {
+      // Check if user is already a member
+      const { data: existingMember, error: checkError } = await supabase
+        .from('community_members')
+        .select('id')
+        .eq('community_id', communityId)
+        .eq('user_id', userId)
+        .single();
+
+      // If no existing member found (and it's not an unexpected error), join the community
+      if (!existingMember && checkError?.code === 'PGRST116') {
+        const { error: joinError } = await supabase
+          .from('community_members')
+          .insert([{
+            community_id: communityId,
+            user_id: userId,
+            user_name: userName,
+          }]);
+
+        if (joinError) {
+          console.error('Error auto-joining community:', joinError);
+        }
+      }
+    } catch (error) {
+      console.error('Error checking community membership:', error);
+    }
+  };
+
+  const createPost = async () => {
+    if (!postContent.trim() || !selectedCommunity) {
+      Alert.alert('Error', 'Please enter post content');
+      return;
+    }
+
+    try {
+      // Auto-join community if not already a member
+      await joinCommunityIfNotMember(selectedCommunity.id);
+
+      const { error } = await supabase
+        .from('community_posts')
+        .insert([{
+          community_id: selectedCommunity.id,
+          user_id: userId,
+          user_name: userName,
+          content: postContent.trim(),
+        }]);
+
+      if (error) {
+        Alert.alert('Error', 'Failed to create post');
+        console.error('Error creating post:', error);
+        return;
+      }
+
+      setPostContent('');
+      fetchCommunityPosts(selectedCommunity.id);
+    } catch (error) {
+      Alert.alert('Error', 'An unexpected error occurred');
+      console.error('Error:', error);
+    }
+  };
+
+  const toggleLike = async (postId: string) => {
+    if (!userId) return;
+
+    try {
+      // Check if already liked
+      const { data: existingLike, error: checkError } = await supabase
+        .from('post_likes')
+        .select('id')
+        .eq('post_id', postId)
+        .eq('user_id', userId)
+        .single();
+
+      if (existingLike) {
+        // Unlike
+        const { error } = await supabase
+          .from('post_likes')
+          .delete()
+          .eq('post_id', postId)
+          .eq('user_id', userId);
+        
+        if (!error) {
+          fetchCommunityPosts(selectedCommunity?.id || '');
+        }
+      } else {
+        // Like
+        const { error } = await supabase
+          .from('post_likes')
+          .insert([{
+            post_id: postId,
+            user_id: userId,
+          }]);
+        
+        if (!error) {
+          fetchCommunityPosts(selectedCommunity?.id || '');
+        }
+      }
+    } catch (error) {
+      console.error('Error toggling like:', error);
+    }
+  };
+
+  const sendBarterMessage = async () => {
+    if (!barterMessage.trim() || !selectedPost) {
+      Alert.alert('Error', 'Please enter a message');
+      return;
+    }
+
+    try {
+      // Auto-join community if not already a member
+      if (selectedCommunity) {
+        await joinCommunityIfNotMember(selectedCommunity.id);
+      }
+
+      const { error } = await supabase
+        .from('barter_messages')
+        .insert([{
+          post_id: selectedPost.id,
+          sender_id: userId,
+          sender_name: userName,
+          message: barterMessage.trim(),
+        }]);
+
+      if (error) {
+        Alert.alert('Error', 'Failed to send barter message');
+        console.error('Error sending barter message:', error);
+        return;
+      }
+
+      Alert.alert('Success', 'Barter message sent successfully!');
+      setBarterMessage('');
+      setShowBarterModal(false);
+      setSelectedPost(null);
+    } catch (error) {
+      Alert.alert('Error', 'An unexpected error occurred');
+      console.error('Error:', error);
+    }
+  };
+
+  const fetchBarterMessages = async (postId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('barter_messages')
+        .select('*')
+        .eq('post_id', postId)
+        .order('created_at', { ascending: true });
+
+      if (!error && data) {
+        setBarterMessages(data);
+      }
+    } catch (error) {
+      console.error('Error fetching barter messages:', error);
+    }
+  };
+
+  const openBarterModal = (post: CommunityPost) => {
+    setSelectedPost(post);
+    fetchBarterMessages(post.id);
+    setShowBarterModal(true);
+  };
+
+  const renderCommunityView = () => {
+    if (!selectedCommunity) return null;
+
+    return (
+      <View style={styles.container}>
+        <View style={styles.communityHeader}>
+          <TouchableOpacity 
+            style={styles.backButton}
+            onPress={() => {
+              // Reset all modal states when going back to community list
+              setShowBarterModal(false);
+              setShowCreateModal(false);
+              setShowBarterMessagesModal(false);
+              setSelectedPost(null);
+              setBarterMessage('');
+              setPostContent('');
+              setSelectedCommunity(null);
+              setCommunityPosts([]);
+            }}
+          >
+            <Ionicons name="arrow-back" size={24} color="#fff" />
+          </TouchableOpacity>
+          <Text style={styles.communityTitle}>{selectedCommunity.name}</Text>
+        </View>
+
+        <ScrollView style={styles.communityContent}>
+          {/* Post Creation */}
+          <View style={styles.postCreationCard}>
+            <TextInput
+              style={styles.postInput}
+              placeholder="What's on your mind?"
+              value={postContent}
+              onChangeText={setPostContent}
+              multiline
+            />
+            <TouchableOpacity style={styles.postButton} onPress={createPost}>
+              <Text style={styles.postButtonText}>Post</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Posts */}
+          {communityPosts.map((post) => (
+            <View key={post.id} style={styles.postCard}>
+              <View style={styles.postHeader}>
+                <View style={styles.postUserInfo}>
+                  <View style={styles.userAvatar}>
+                    <FontAwesome5 name="user" size={16} color="#4CAF50" />
+                  </View>
+                  <Text style={styles.postUserName}>{post.user_name}</Text>
+                </View>
+                <TouchableOpacity 
+                  style={styles.barterButton}
+                  onPress={() => openBarterModal(post)}
+                >
+                  <FontAwesome5 name="handshake" size={16} color="#FF9800" />
+                  <Text style={styles.barterButtonText}>Barter</Text>
+                </TouchableOpacity>
+              </View>
+              
+              <Text style={styles.postContent}>{post.content}</Text>
+              
+              <View style={styles.postActions}>
+                <TouchableOpacity 
+                  style={styles.likeButton}
+                  onPress={() => toggleLike(post.id)}
+                >
+                  <FontAwesome5 
+                    name="heart" 
+                    size={16} 
+                    color={post.is_liked ? "#E91E63" : "#666"} 
+                    solid={post.is_liked}
+                  />
+                  <Text style={styles.likeText}>
+                    {post.likes_count || 0} {(post.likes_count || 0) === 1 ? 'Like' : 'Likes'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+        
+        <BottomNavigation activeTab="community" />
+
+        {/* Barter Modal */}
+        <Modal
+          visible={showBarterModal}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => setShowBarterModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>Barter Discussion</Text>
+              
+              {/* Display previous messages */}
+              {barterMessages.length > 0 && (
+                <View style={styles.messagesContainer}>
+                  <Text style={styles.messagesHeader}>Previous Messages:</Text>
+                  <ScrollView style={styles.messagesList} nestedScrollEnabled={true}>
+                    {barterMessages.map((msg, index) => (
+                      <View key={index} style={styles.messageItem}>
+                        <Text style={styles.messageSender}>{msg.sender_name}:</Text>
+                        <Text style={styles.messageText}>{msg.message}</Text>
+                        <Text style={styles.messageDate}>
+                          {new Date(msg.created_at).toLocaleDateString()}
+                        </Text>
+                      </View>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
+              
+              <TextInput
+                style={[styles.modalInput, { height: 100, textAlignVertical: 'top' }]}
+                placeholder="Enter your barter message..."
+                value={barterMessage}
+                onChangeText={setBarterMessage}
+                multiline
+              />
+              
+              <View style={styles.modalActions}>
+                <TouchableOpacity 
+                  style={styles.cancelButton}
+                  onPress={() => {
+                    setShowBarterModal(false);
+                    setBarterMessage('');
+                    setSelectedPost(null);
+                  }}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                
+                <TouchableOpacity style={styles.createButton} onPress={sendBarterMessage}>
+                  <Text style={styles.createButtonText}>Send</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      </View>
+    );
+  };
+
+  if (selectedCommunity) {
+    return renderCommunityView();
+  }
   return (
     <View style={styles.container}>
-      <AppHeader title="Community" />
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Community</Text>
+        {isSeller && (
+          <TouchableOpacity 
+            style={styles.addButton}
+            onPress={() => setShowCreateModal(true)}
+          >
+            <Ionicons name="add" size={24} color="#fff" />
+          </TouchableOpacity>
+        )}
+      </View>
+      
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
         <Text style={styles.sectionTitle}>All Community</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.allCommunityScroll}>
-          {allCommunities.map((c, idx) => (
-            <View key={idx} style={styles.circleContainer}>
+          {communities.map((community) => (
+            <TouchableOpacity 
+              key={community.id} 
+              style={styles.circleContainer}
+              onPress={() => {
+                setSelectedCommunity(community);
+                fetchCommunityPosts(community.id);
+              }}
+            >
               <View style={styles.circleIconBg}>
-                <Ionicons name={c.icon as any} size={32} color="#4CAF50" />
+                <Ionicons name={getCommunityIcon(community.name) as any} size={32} color="#4CAF50" />
               </View>
-              <Text style={styles.circleLabel}>{c.name}</Text>
-            </View>
+              <Text style={styles.circleLabel}>{community.name}</Text>
+            </TouchableOpacity>
           ))}
-          <TouchableOpacity style={styles.seeAllBtn}>
-            <Text style={styles.seeAllText}>See all</Text>
-          </TouchableOpacity>
+          {communities.length === 0 && (
+            <Text style={styles.emptyText}>No communities available</Text>
+          )}
         </ScrollView>
+        
         <Text style={styles.sectionTitle}>My Communities</Text>
-        {myCommunities.map((c, idx) => (
-          <View key={idx} style={styles.communityCard}>
-            <View style={styles.communityIconBg}>
-              <Ionicons name={c.icon as any} size={48} color="#4CAF50" />
+        {userCommunities.length > 0 ? (
+          userCommunities.map((community) => (
+            <View key={community.id} style={styles.communityCard}>
+              <View style={styles.communityImageContainer}>
+                {community.image_url ? (
+                  <Image source={{ uri: community.image_url }} style={styles.communityImage} />
+                ) : (
+                  <View style={styles.communityIconBg}>
+                    <Ionicons name="people" size={48} color="#4CAF50" />
+                  </View>
+                )}
+              </View>
+              <View style={styles.communityInfo}>
+                <Text style={styles.communityName}>{community.name}</Text>
+                <TouchableOpacity 
+                  style={styles.joinBtn}
+                  onPress={() => {
+                    setSelectedCommunity(community);
+                    fetchCommunityPosts(community.id);
+                  }}
+                >
+                  <Text style={styles.joinBtnText}>View Community</Text>
+                  <Ionicons name="arrow-forward" size={16} color="#fff" style={{ marginLeft: 4 }} />
+                </TouchableOpacity>
+              </View>
             </View>
-            <View style={styles.communityInfo}>
-              <Text style={styles.communityName}>{c.name}</Text>
-              <TouchableOpacity style={styles.viewBtn}>
-                <Text style={styles.viewBtnText}>View Community</Text>
-                <Ionicons name="arrow-forward" size={16} color="#fff" style={{ marginLeft: 4 }} />
+          ))
+        ) : (
+          <View style={styles.emptyCommunityCard}>
+            <Text style={styles.emptyText}>
+              You haven't joined any communities yet. Join a community above or create your own!
+            </Text>
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Create Community Modal */}
+      <Modal
+        visible={showCreateModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowCreateModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Create Community</Text>
+            
+            <TouchableOpacity style={styles.imagePickerButton} onPress={pickImage}>
+              {communityImage ? (
+                <Image source={{ uri: communityImage }} style={styles.selectedImage} />
+              ) : (
+                <View style={styles.imagePlaceholder}>
+                  <Ionicons name="camera" size={32} color="#999" />
+                  <Text style={styles.imagePlaceholderText}>Upload Picture</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+            
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Community Name"
+              value={communityName}
+              onChangeText={setCommunityName}
+            />
+            
+            <View style={styles.modalActions}>
+              <TouchableOpacity 
+                style={styles.cancelButton}
+                onPress={() => {
+                  setShowCreateModal(false);
+                  setCommunityName('');
+                  setCommunityImage(null);
+                }}
+              >
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity style={styles.createButton} onPress={createCommunity}>
+                <Text style={styles.createButtonText}>Create</Text>
               </TouchableOpacity>
             </View>
           </View>
-        ))}
-      </ScrollView>
-      <View style={styles.bottomSpace} />
-  <BottomNavigation activeTab="community" />
+        </View>
+      </Modal>
+
+      <BottomNavigation activeTab="community" />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8f9fa' },
-  sectionTitle: { fontSize: 16, fontWeight: 'bold', marginTop: 20, marginLeft: 16, marginBottom: 8, color: '#222' },
-  allCommunityScroll: { paddingLeft: 16, flexDirection: 'row' },
-  circleContainer: { alignItems: 'center', marginRight: 16 },
+  container: { 
+    flex: 1, 
+    backgroundColor: '#f8f9fa' 
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#4CAF50',
+    paddingTop: 50,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+  },
+  headerTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#fff',
+  },
+  addButton: {
+    backgroundColor: '#388E3C',
+    borderRadius: 20,
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sectionTitle: { 
+    fontSize: 16, 
+    fontWeight: 'bold', 
+    marginTop: 20, 
+    marginLeft: 16, 
+    marginBottom: 8, 
+    color: '#222' 
+  },
+  allCommunityScroll: { 
+    paddingLeft: 16, 
+    flexDirection: 'row' 
+  },
+  circleContainer: { 
+    alignItems: 'center', 
+    marginRight: 16 
+  },
   circleIconBg: {
     width: 56,
     height: 56,
@@ -83,9 +846,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 4,
   },
-  circleLabel: { fontSize: 12, color: '#222', textAlign: 'center', maxWidth: 70 },
-  seeAllBtn: { justifyContent: 'center', alignItems: 'center', marginLeft: 8 },
-  seeAllText: { color: '#388E3C', fontWeight: 'bold', fontSize: 13 },
+  circleLabel: { 
+    fontSize: 12, 
+    color: '#222', 
+    textAlign: 'center', 
+    maxWidth: 70 
+  },
+  seeAllBtn: { 
+    justifyContent: 'center', 
+    alignItems: 'center', 
+    marginLeft: 8 
+  },
+  seeAllText: { 
+    color: '#388E3C', 
+    fontWeight: 'bold', 
+    fontSize: 13 
+  },
   communityCard: {
     backgroundColor: '#fff',
     borderRadius: 16,
@@ -94,6 +870,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     overflow: 'hidden',
     elevation: 2,
+  },
+  communityImageContainer: {
+    width: 100,
+    height: 100,
+  },
+  communityImage: {
+    width: 100,
+    height: 100,
+    borderTopLeftRadius: 16,
+    borderBottomLeftRadius: 16,
   },
   communityIconBg: {
     width: 100,
@@ -104,9 +890,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  communityInfo: { flex: 1, padding: 16, justifyContent: 'center' },
-  communityName: { fontSize: 17, fontWeight: 'bold', color: '#222', marginBottom: 10 },
-  viewBtn: {
+  communityInfo: { 
+    flex: 1, 
+    padding: 16, 
+    justifyContent: 'center' 
+  },
+  communityName: { 
+    fontSize: 17, 
+    fontWeight: 'bold', 
+    color: '#222', 
+    marginBottom: 10 
+  },
+  joinBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#4CAF50',
@@ -115,6 +910,268 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     alignSelf: 'flex-start',
   },
-  viewBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
-  bottomSpace: { height: 24 },
+  joinBtnText: { 
+    color: '#fff', 
+    fontWeight: 'bold', 
+    fontSize: 14 
+  },
+  // Community View Styles
+  communityHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#4CAF50',
+    paddingTop: 50,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+  },
+  backButton: {
+    marginRight: 16,
+  },
+  communityTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#fff',
+    flex: 1,
+  },
+  communityContent: {
+    flex: 1,
+    backgroundColor: '#f8f9fa',
+  },
+  postCreationCard: {
+    backgroundColor: '#fff',
+    margin: 16,
+    borderRadius: 12,
+    padding: 16,
+    elevation: 2,
+  },
+  postInput: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 12,
+    minHeight: 80,
+    textAlignVertical: 'top',
+  },
+  postButton: {
+    backgroundColor: '#4CAF50',
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  postButtonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 16,
+  },
+  postCard: {
+    backgroundColor: '#fff',
+    marginHorizontal: 16,
+    marginBottom: 12,
+    borderRadius: 12,
+    padding: 16,
+    elevation: 2,
+  },
+  postHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  postUserInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  userAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#E8F5E9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  postUserName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
+  },
+  barterButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FF9800',
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  barterButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+    marginLeft: 4,
+  },
+  postContent: {
+    fontSize: 16,
+    color: '#333',
+    lineHeight: 24,
+    marginBottom: 12,
+  },
+  postActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  likeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  likeText: {
+    marginLeft: 6,
+    fontSize: 14,
+    color: '#666',
+  },
+  // Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 24,
+    margin: 20,
+    maxWidth: 350,
+    width: '90%',
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  imagePickerButton: {
+    marginBottom: 16,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  selectedImage: {
+    width: '100%',
+    height: 150,
+    borderRadius: 12,
+  },
+  imagePlaceholder: {
+    width: '100%',
+    height: 150,
+    backgroundColor: '#f5f5f5',
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#ddd',
+    borderStyle: 'dashed',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  imagePlaceholderText: {
+    color: '#999',
+    fontSize: 16,
+    marginTop: 8,
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 20,
+    fontSize: 16,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  cancelButton: {
+    flex: 1,
+    backgroundColor: '#f5f5f5',
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  cancelButtonText: {
+    color: '#666',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  createButton: {
+    flex: 1,
+    backgroundColor: '#4CAF50',
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  createButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  messagesContainer: {
+    marginBottom: 20,
+    maxHeight: 200,
+  },
+  messagesHeader: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 10,
+  },
+  messagesList: {
+    backgroundColor: '#f8f8f8',
+    borderRadius: 8,
+    padding: 10,
+  },
+  messageItem: {
+    marginBottom: 12,
+    padding: 10,
+    backgroundColor: '#fff',
+    borderRadius: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#4CAF50',
+  },
+  messageSender: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#4CAF50',
+    marginBottom: 4,
+  },
+  messageText: {
+    fontSize: 14,
+    color: '#333',
+    marginBottom: 4,
+  },
+  messageDate: {
+    fontSize: 12,
+    color: '#999',
+  },
+  emptyText: {
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'center',
+    fontStyle: 'italic',
+    paddingHorizontal: 20,
+  },
+  emptyCommunityCard: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    borderStyle: 'dashed',
+  },
+  bottomSpace: { 
+    height: 24 
+  },
 });

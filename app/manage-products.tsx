@@ -2,7 +2,7 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -16,9 +16,23 @@ interface UserData {
   hasStore?: boolean;
 }
 
+interface UserOrder {
+  id: string;
+  created_at: string;
+  status: string;
+  total: number;
+  payment_method: string;
+}
+
 export default function ManageProductsScreen() {
   const [userData, setUserData] = useState<UserData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [orderCounts, setOrderCounts] = useState({
+    toPay: 0,
+    toReceive: 0,
+    toReview: 0,
+    returnRefund: 0
+  });
 
   const navigation = useNavigation();
   useEffect(() => {
@@ -29,6 +43,7 @@ export default function ManageProductsScreen() {
       });
     }
     loadUserData();
+    loadUserOrders();
   }, [navigation]);
 
   const loadUserData = async () => {
@@ -43,6 +58,44 @@ export default function ManageProductsScreen() {
       console.error('Error loading user data:', error);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const loadUserOrders = async () => {
+    try {
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      
+      if (!currentUserString) {
+        return;
+      }
+
+      const currentUser = JSON.parse(currentUserString);
+
+      // Get user's orders
+      const { data: orders, error } = await supabase
+        .from('orders')
+        .select('id, status, total, payment_method, created_at')
+        .eq('user_id', currentUser.id)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Error loading user orders:', error);
+        return;
+      }
+
+      if (orders) {
+        // Count orders by status
+        const counts = {
+          toPay: orders.filter(order => order.status === 'pending' && order.payment_method === 'cod').length,
+          toReceive: orders.filter(order => order.status === 'shipped').length,
+          toReview: orders.filter(order => order.status === 'delivered').length,
+          returnRefund: orders.filter(order => order.status === 'cancelled' || order.status === 'refunded').length
+        };
+
+        setOrderCounts(counts);
+      }
+    } catch (error) {
+      console.error('Error loading user orders:', error);
     }
   };
 
@@ -144,30 +197,53 @@ export default function ManageProductsScreen() {
             </TouchableOpacity>
           </View>
           <View style={styles.ordersContainer}>
-            <View style={styles.orderItem}>
+            <TouchableOpacity style={styles.orderItem} onPress={() => router.push('/orders-to-pay')}>
               <View style={styles.orderIconContainer}>
                 <FontAwesome5 name="credit-card" size={20} color="#fff" />
+                {orderCounts.toPay > 0 && (
+                  <View style={styles.orderBadge}>
+                    <Text style={styles.orderBadgeText}>{orderCounts.toPay}</Text>
+                  </View>
+                )}
               </View>
               <Text style={styles.orderText}>To Pay</Text>
-            </View>
-            <View style={styles.orderItem}>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.orderItem} onPress={() => router.push('/orders-to-receive')}>
               <View style={styles.orderIconContainer}>
                 <FontAwesome5 name="truck" size={20} color="#fff" />
+                {orderCounts.toReceive > 0 && (
+                  <View style={styles.orderBadge}>
+                    <Text style={styles.orderBadgeText}>{orderCounts.toReceive}</Text>
+                  </View>
+                )}
               </View>
               <Text style={styles.orderText}>To Receive</Text>
-            </View>
-            <View style={styles.orderItem}>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={styles.orderItem}
+              onPress={() => router.push('/orders-to-review')}
+            >
               <View style={styles.orderIconContainer}>
                 <FontAwesome5 name="star" size={20} color="#fff" />
+                {orderCounts.toReview > 0 && (
+                  <View style={styles.orderBadge}>
+                    <Text style={styles.orderBadgeText}>{orderCounts.toReview}</Text>
+                  </View>
+                )}
               </View>
               <Text style={styles.orderText}>To Review</Text>
-            </View>
-            <View style={styles.orderItem}>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.orderItem}>
               <View style={styles.orderIconContainer}>
                 <FontAwesome5 name="undo" size={20} color="#fff" />
+                {orderCounts.returnRefund > 0 && (
+                  <View style={styles.orderBadge}>
+                    <Text style={styles.orderBadgeText}>{orderCounts.returnRefund}</Text>
+                  </View>
+                )}
               </View>
               <Text style={styles.orderText}>Return/Refund</Text>
-            </View>
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -184,9 +260,13 @@ export default function ManageProductsScreen() {
             <FontAwesome5 name="star" size={16} color="#4CAF50" />
             <Text style={styles.actionText}>My Review</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.actionButton}>
+          <TouchableOpacity style={styles.actionButton} onPress={() => router.push('/daily-coins')}>
             <FontAwesome5 name="coins" size={16} color="#4CAF50" />
             <Text style={styles.actionText}>Daily Coins</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.actionButton} onPress={() => router.push('/vouchers')}>
+            <FontAwesome5 name="ticket-alt" size={16} color="#4CAF50" />
+            <Text style={styles.actionText}>Vouchers</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.actionButton} onPress={handleStartSelling}>
             <FontAwesome5 name="store" size={16} color="#4CAF50" />
@@ -462,6 +542,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 8,
+    position: 'relative',
+  },
+  orderBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    backgroundColor: '#FF5722',
+    borderRadius: 8,
+    minWidth: 16,
+    height: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#fff',
+  },
+  orderBadgeText: {
+    fontSize: 10,
+    fontWeight: 'bold',
+    color: '#fff',
   },
   orderText: {
     fontSize: 12,

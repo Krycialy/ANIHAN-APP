@@ -2,8 +2,8 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Alert, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Dimensions, FlatList, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import SellerProtectedScreen from '../components/SellerProtectedScreen';
@@ -26,11 +26,42 @@ interface StoreData {
   crops_type: string;
 }
 
+interface CustomerOrder {
+  id: string;
+  created_at: string;
+  fullName: string; // Delivery recipient name
+  address: string; // Delivery address
+  phone: string; // Delivery contact
+  status: string;
+  total: number;
+  payment_method: string;
+  image?: string; // E-money payment proof image (base64)
+  users?: { // Joined user data from users table
+    email: string;
+    full_name: string;
+    phone_number: string;
+  };
+  items: OrderItem[];
+}
+
+interface OrderItem {
+  id: string;
+  product_id: string;
+  quantity: number;
+  price: number;
+  product_name: string;
+}
+
 export default function SellersProfileScreen() {
   const navigation = useNavigation();
   const [userData, setUserData] = useState<UserData | null>(null);
   const [storeData, setStoreData] = useState<StoreData | null>(null);
+  const [customerOrders, setCustomerOrders] = useState<CustomerOrder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [imagePreviewVisible, setImagePreviewVisible] = useState(false);
+  const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
+  const [newReviewsCount, setNewReviewsCount] = useState(0);
 
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -40,6 +71,8 @@ export default function SellersProfileScreen() {
       });
     }
     loadUserData();
+    loadCustomerOrders();
+    loadNewReviewsCount();
   }, [navigation]);
 
   const loadUserData = async () => {
@@ -69,6 +102,474 @@ export default function SellersProfileScreen() {
       setIsLoading(false);
     }
   };
+
+  const loadCustomerOrders = async () => {
+    try {
+      setOrdersLoading(true);
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      
+      if (!currentUserString) {
+        return;
+      }
+
+      const currentUser = JSON.parse(currentUserString);
+
+      // Get all products belonging to this seller
+      const { data: sellerProducts, error: productsError } = await supabase
+        .from('my_products')
+        .select('id')
+        .eq('user_id', currentUser.id);
+
+      if (productsError || !sellerProducts || sellerProducts.length === 0) {
+        console.log('No products found for seller');
+        setCustomerOrders([]);
+        return;
+      }
+
+      const productIds = sellerProducts.map(p => p.id);
+
+      // Get all order items for these products
+      const { data: orderItems, error: orderItemsError } = await supabase
+        .from('order_items')
+        .select(`
+          *,
+          my_products!inner(name, user_id)
+        `)
+        .in('product_id', productIds);
+
+      if (orderItemsError || !orderItems) {
+        console.error('Error loading order items:', orderItemsError);
+        return;
+      }
+
+      // Get unique order IDs
+      const orderIds = [...new Set(orderItems.map(item => item.order_id))];
+
+      if (orderIds.length === 0) {
+        setCustomerOrders([]);
+        return;
+      }
+
+      // Get order details with user information
+      const { data: orders, error: ordersError } = await supabase
+        .from('orders')
+        .select(`
+          *,
+          users!orders_user_id_fkey (
+            email,
+            full_name,
+            phone_number
+          )
+        `)
+        .in('id', orderIds)
+        .neq('status', 'declined') // Exclude declined orders
+        .order('created_at', { ascending: false });
+
+      if (ordersError || !orders) {
+        console.error('Error loading orders:', ordersError);
+        return;
+      }
+
+      // Combine orders with their items
+      const ordersWithItems = orders.map(order => ({
+        ...order,
+        items: orderItems
+          .filter(item => item.order_id === order.id)
+          .map(item => ({
+            ...item,
+            product_name: item.my_products?.name || 'Unknown Product'
+          }))
+      }));
+
+      // Debug: Log order data to check image presence
+      ordersWithItems.forEach(order => {
+        if (order.payment_method === 'emoney') {
+          console.log(`Order ${order.id}:`, {
+            payment_method: order.payment_method,
+            has_image: !!order.image,
+            image_length: order.image?.length,
+            image_preview: order.image?.substring(0, 50)
+          });
+        }
+      });
+
+      setCustomerOrders(ordersWithItems);
+    } catch (error) {
+      console.error('Error loading customer orders:', error);
+    } finally {
+      setOrdersLoading(false);
+    }
+  };
+
+  const loadNewReviewsCount = async () => {
+    try {
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      
+      if (!currentUserString) {
+        return;
+      }
+
+      const currentUser = JSON.parse(currentUserString);
+
+      // Get all products belonging to this seller
+      const { data: sellerProducts, error: productsError } = await supabase
+        .from('my_products')
+        .select('id')
+        .eq('user_id', currentUser.id);
+
+      if (productsError || !sellerProducts || sellerProducts.length === 0) {
+        return;
+      }
+
+      const productIds = sellerProducts.map(p => p.id);
+
+      // Get all order items for these products to find orders
+      const { data: orderItems, error: orderItemsError } = await supabase
+        .from('order_items')
+        .select('order_id')
+        .in('product_id', productIds);
+
+      if (orderItemsError || !orderItems) {
+        return;
+      }
+
+      // Get unique order IDs
+      const orderIds = [...new Set(orderItems.map(item => item.order_id))];
+
+      if (orderIds.length === 0) {
+        return;
+      }
+
+      // Count new reviews (last 7 days)
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+
+      const { data: newReviews, error: reviewsError } = await supabase
+        .from('reviews')
+        .select('id')
+        .in('order_id', orderIds)
+        .gte('created_at', sevenDaysAgo.toISOString());
+
+      if (!reviewsError && newReviews) {
+        setNewReviewsCount(newReviews.length);
+      }
+    } catch (error) {
+      console.error('Error loading new reviews count:', error);
+    }
+  };
+
+  const handleShipOrder = async (orderId: string) => {
+    try {
+      Alert.alert(
+        'Ship Order',
+        'Are you sure you want to mark this order as shipped?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Ship',
+            onPress: async () => {
+              const { error } = await supabase
+                .from('orders')
+                .update({ status: 'shipped' })
+                .eq('id', orderId);
+
+              if (error) {
+                console.error('Error updating order status:', error);
+                Alert.alert('Error', 'Failed to update order status');
+                return;
+              }
+
+              Alert.alert('Success', 'Order marked as shipped');
+              loadCustomerOrders(); // Refresh the orders
+            }
+          }
+        ]
+      );
+    } catch (error) {
+      console.error('Error shipping order:', error);
+      Alert.alert('Error', 'An error occurred while updating order status');
+    }
+  };
+
+  const handleDeclineOrder = async (orderId: string) => {
+    try {
+      Alert.alert(
+        'Decline Order',
+        'Are you sure you want to decline this order? This action cannot be undone.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Decline',
+            style: 'destructive',
+            onPress: async () => {
+              const { error } = await supabase
+                .from('orders')
+                .update({ status: 'declined' })
+                .eq('id', orderId);
+
+              if (error) {
+                console.error('Error declining order:', error);
+                Alert.alert('Error', 'Failed to decline order');
+                return;
+              }
+
+              Alert.alert('Success', 'Order declined successfully');
+              loadCustomerOrders(); // Refresh the orders
+            }
+          }
+        ]
+      );
+    } catch (error) {
+      console.error('Error declining order:', error);
+      Alert.alert('Error', 'An error occurred while declining order');
+    }
+  };
+
+  const handleMarkAsDelivered = async (orderId: string) => {
+    try {
+      Alert.alert(
+        'Mark as Delivered',
+        'Are you sure this order has been delivered to the customer?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Mark Delivered',
+            onPress: async () => {
+              const { error } = await supabase
+                .from('orders')
+                .update({ status: 'delivered' })
+                .eq('id', orderId);
+
+              if (error) {
+                console.error('Error marking order as delivered:', error);
+                Alert.alert('Error', 'Failed to update order status');
+                return;
+              }
+
+              Alert.alert('Success', 'Order marked as delivered');
+              loadCustomerOrders(); // Refresh the orders
+            }
+          }
+        ]
+      );
+    } catch (error) {
+      console.error('Error marking order as delivered:', error);
+      Alert.alert('Error', 'An error occurred while updating order status');
+    }
+  };
+
+  const handleImagePreview = (imageBase64: string) => {
+    const imageUri = imageBase64.startsWith('data:') 
+      ? imageBase64 
+      : `data:image/jpeg;base64,${imageBase64}`;
+    setPreviewImageUri(imageUri);
+    setImagePreviewVisible(true);
+  };
+
+  const closeImagePreview = () => {
+    setImagePreviewVisible(false);
+    setPreviewImageUri(null);
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status?.toLowerCase()) {
+      case 'pending':
+        return '#FF9800';
+      case 'confirmed':
+        return '#2196F3';
+      case 'shipped':
+        return '#9C27B0';
+      case 'delivered':
+        return '#4CAF50';
+      case 'cancelled':
+        return '#F44336';
+      default:
+        return '#666';
+    }
+  };
+
+  const getStatusIcon = (status: string) => {
+    switch (status?.toLowerCase()) {
+      case 'pending':
+        return 'clock';
+      case 'confirmed':
+        return 'check-circle';
+      case 'shipped':
+        return 'shipping-fast';
+      case 'delivered':
+        return 'check-double';
+      case 'cancelled':
+        return 'times-circle';
+      default:
+        return 'question-circle';
+    }
+  };
+
+  const renderOrderItem = ({ item }: { item: CustomerOrder }) => (
+    <TouchableOpacity style={styles.orderItem}>
+      <View style={styles.orderHeader}>
+        <View style={styles.orderIdContainer}>
+          <Text style={styles.orderIdLabel}>Order #</Text>
+          <Text style={styles.orderId}>{item.id.slice(-8).toUpperCase()}</Text>
+        </View>
+        <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
+          <FontAwesome5 
+            name={getStatusIcon(item.status)} 
+            size={10} 
+            color="#fff" 
+            style={{ marginRight: 4 }} 
+          />
+          <Text style={styles.orderStatusText}>{item.status?.toUpperCase() || 'PENDING'}</Text>
+        </View>
+      </View>
+
+      <View style={styles.customerInfo}>
+        <View style={styles.customerDetail}>
+          <FontAwesome5 name="user" size={12} color="#666" style={{ marginRight: 6 }} />
+          <Text style={styles.customerName}>
+            {item.users?.full_name || item.fullName || 'Unknown Customer'}
+          </Text>
+        </View>
+        <View style={styles.customerDetail}>
+          <FontAwesome5 name="envelope" size={12} color="#666" style={{ marginRight: 6 }} />
+          <Text style={styles.customerPhone}>
+            {item.users?.email || 'No email'}
+          </Text>
+        </View>
+        <View style={styles.customerDetail}>
+          <FontAwesome5 name="phone" size={12} color="#666" style={{ marginRight: 6 }} />
+          <Text style={styles.customerPhone}>
+            {item.users?.phone_number || item.phone || 'No phone'}
+          </Text>
+        </View>
+        {item.address && (
+          <View style={styles.customerDetail}>
+            <FontAwesome5 name="map-marker-alt" size={12} color="#666" style={{ marginRight: 6 }} />
+            <Text style={styles.customerPhone} numberOfLines={2}>
+              {item.address}
+            </Text>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.orderItems}>
+        {item.items.map((orderItem, index) => (
+          <View key={index} style={styles.productItem}>
+            <View style={styles.productInfo}>
+              <Text style={styles.productName}>{orderItem.product_name}</Text>
+              <Text style={styles.productDetails}>
+                Qty: {orderItem.quantity} × ₱{orderItem.price.toFixed(2)}
+              </Text>
+            </View>
+            <Text style={styles.productTotal}>
+              ₱{(orderItem.quantity * orderItem.price).toFixed(2)}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={styles.orderFooter}>
+        <View style={styles.orderDate}>
+          <FontAwesome5 name="calendar" size={12} color="#666" style={{ marginRight: 4 }} />
+          <Text style={styles.dateText}>
+            {new Date(item.created_at).toLocaleDateString()}
+          </Text>
+        </View>
+        <View style={styles.orderTotal}>
+          <Text style={styles.totalLabel}>Total: </Text>
+          <Text style={styles.totalAmount}>₱{item.total.toFixed(2)}</Text>
+        </View>
+      </View>
+
+      <View style={styles.paymentMethod}>
+        <FontAwesome5 
+          name={item.payment_method === 'cod' ? 'money-bill-wave' : 
+                item.payment_method === 'pickup' ? 'store' : 'credit-card'} 
+          size={12} 
+          color="#666" 
+          style={{ marginRight: 4 }} 
+        />
+        <Text style={styles.paymentText}>
+          {item.payment_method === 'cod' ? 'Cash on Delivery' :
+           item.payment_method === 'pickup' ? 'Pick Up' :
+           item.payment_method === 'emoney' ? 'E-Money' : 'Unknown'}
+        </Text>
+      </View>
+
+      {/* E-Money Payment Proof Image */}
+      {item.payment_method === 'emoney' && (
+        <View style={styles.paymentProofContainer}>
+          <Text style={styles.paymentProofLabel}>Payment Proof:</Text>
+          {item.image ? (
+            <TouchableOpacity 
+              style={styles.paymentProofImageContainer}
+              onPress={() => handleImagePreview(item.image!)}
+            >
+              <Image 
+                source={{ 
+                  uri: item.image.startsWith('data:') 
+                    ? item.image 
+                    : `data:image/jpeg;base64,${item.image}` 
+                }} 
+                style={styles.paymentProofImage}
+                resizeMode="cover"
+                onError={(error) => {
+                  console.log('Image load error:', error);
+                  console.log('Image data length:', item.image?.length);
+                  console.log('Image starts with:', item.image?.substring(0, 50));
+                }}
+                onLoad={() => {
+                  console.log('Image loaded successfully for order:', item.id);
+                }}
+              />
+              <View style={styles.imageOverlay}>
+                <FontAwesome5 name="search-plus" size={16} color="#fff" />
+              </View>
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.noImageContainer}>
+              <FontAwesome5 name="image" size={32} color="#ccc" />
+              <Text style={styles.noImageText}>No payment proof uploaded</Text>
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* Action Buttons */}
+      {item.status === 'pending' && (
+        <View style={styles.actionButtonsContainer}>
+          <TouchableOpacity 
+            style={[styles.orderActionButton, styles.declineButton]}
+            onPress={() => handleDeclineOrder(item.id)}
+          >
+            <FontAwesome5 name="times" size={14} color="#fff" style={{ marginRight: 6 }} />
+            <Text style={styles.orderActionButtonText}>Decline</Text>
+          </TouchableOpacity>
+          
+          <TouchableOpacity 
+            style={[styles.orderActionButton, styles.shipButton]}
+            onPress={() => handleShipOrder(item.id)}
+          >
+            <FontAwesome5 name="shipping-fast" size={14} color="#fff" style={{ marginRight: 6 }} />
+            <Text style={styles.orderActionButtonText}>Ship</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Delivered Button for Shipped Orders */}
+      {item.status === 'shipped' && (
+        <View style={styles.actionButtonsContainer}>
+          <TouchableOpacity 
+            style={[styles.orderActionButton, styles.deliveredButton]}
+            onPress={() => handleMarkAsDelivered(item.id)}
+          >
+            <FontAwesome5 name="check-double" size={14} color="#fff" style={{ marginRight: 6 }} />
+            <Text style={styles.orderActionButtonText}>Mark as Delivered</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </TouchableOpacity>
+  );
 
   return (
     <SellerProtectedScreen>
@@ -112,9 +613,21 @@ export default function SellersProfileScreen() {
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.actionButtons}>
-            <TouchableOpacity style={styles.actionButton}>
+            <TouchableOpacity 
+              style={styles.actionButton}
+              onPress={() => router.push('/my-reviews')}
+            >
               <FontAwesome5 name="star" size={16} color="#4CAF50" />
-              <Text style={styles.actionButtonText}>My Review</Text>
+              <View style={styles.reviewButtonContent}>
+                <Text style={styles.actionButtonText}>My Reviews</Text>
+                {newReviewsCount > 0 && (
+                  <View style={styles.reviewNotificationBadge}>
+                    <Text style={styles.reviewNotificationText}>
+                      {newReviewsCount}
+                    </Text>
+                  </View>
+                )}
+              </View>
             </TouchableOpacity>
             
             <TouchableOpacity
@@ -141,8 +654,10 @@ export default function SellersProfileScreen() {
         <View style={styles.ordersSection}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Customer's Orders</Text>
-            <TouchableOpacity>
-              <Text style={styles.seeAllText}>See all ›</Text>
+            <TouchableOpacity onPress={loadCustomerOrders}>
+              <Text style={styles.seeAllText}>
+                {ordersLoading ? 'Loading...' : 'Refresh ↻'}
+              </Text>
             </TouchableOpacity>
           </View>
           
@@ -151,24 +666,90 @@ export default function SellersProfileScreen() {
               <View style={styles.orderIconContainer}>
                 <FontAwesome5 name="shopping-cart" size={16} color="#666" />
               </View>
-              <Text style={styles.orderStatNumber}>0</Text>
-              <Text style={styles.orderStatLabel}>Customer Order</Text>
+              <Text style={styles.orderStatNumber}>{customerOrders.length}</Text>
+              <Text style={styles.orderStatLabel}>Total Orders</Text>
             </View>
             
             <View style={styles.orderStat}>
               <View style={styles.orderIconContainer}>
-                <FontAwesome5 name="star" size={16} color="#666" />
+                <FontAwesome5 name="clock" size={16} color="#666" />
               </View>
-              <Text style={styles.orderStatNumber}>0</Text>
-              <Text style={styles.orderStatLabel}>To Ship in Hub</Text>
+              <Text style={styles.orderStatNumber}>
+                {customerOrders.filter(order => order.status === 'pending').length}
+              </Text>
+              <Text style={styles.orderStatLabel}>Pending Orders</Text>
             </View>
           </View>
+
+          {ordersLoading ? (
+            <View style={styles.loadingContainer}>
+              <Text style={styles.loadingText}>Loading orders...</Text>
+            </View>
+          ) : customerOrders.length === 0 ? (
+            <View style={styles.emptyOrdersContainer}>
+              <FontAwesome5 name="inbox" size={48} color="#ccc" />
+              <Text style={styles.emptyOrdersText}>No customer orders yet</Text>
+              <Text style={styles.emptyOrdersSubText}>
+                Orders for your products will appear here
+              </Text>
+            </View>
+          ) : (
+            <FlatList
+              data={customerOrders.slice(0, 5)} // Show only first 5 orders
+              keyExtractor={(item) => item.id}
+              renderItem={renderOrderItem}
+              scrollEnabled={false}
+              ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+            />
+          )}
+
+          {customerOrders.length > 5 && (
+            <TouchableOpacity style={styles.viewAllOrdersBtn}>
+              <Text style={styles.viewAllOrdersText}>
+                View All Orders ({customerOrders.length})
+              </Text>
+              <FontAwesome5 name="arrow-right" size={12} color="#4CAF50" />
+            </TouchableOpacity>
+          )}
         </View>
 
         <View style={{ height: 100 }} />
       </ScrollView>
 
       <BottomNavigation activeTab="profile" />
+
+      {/* Image Preview Modal */}
+      <Modal
+        visible={imagePreviewVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={closeImagePreview}
+      >
+        <View style={styles.modalOverlay}>
+          <TouchableOpacity 
+            style={styles.modalCloseArea} 
+            onPress={closeImagePreview}
+            activeOpacity={1}
+          >
+            <View style={styles.modalContent}>
+              <TouchableOpacity 
+                style={styles.closeButton}
+                onPress={closeImagePreview}
+              >
+                <FontAwesome5 name="times" size={24} color="#fff" />
+              </TouchableOpacity>
+              
+              {previewImageUri && (
+                <Image 
+                  source={{ uri: previewImageUri }} 
+                  style={styles.previewImage}
+                  resizeMode="contain"
+                />
+              )}
+            </View>
+          </TouchableOpacity>
+        </View>
+      </Modal>
       </View>
     </SellerProtectedScreen>
   );
@@ -381,5 +962,307 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: '#333',
+  },
+  // Order item styles
+  orderItem: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    marginHorizontal: 20,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+  },
+  orderHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  orderIdContainer: {
+    flex: 1,
+  },
+  orderIdLabel: {
+    fontSize: 11,
+    color: '#666',
+    marginBottom: 2,
+  },
+  orderId: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  orderStatusText: {
+    fontSize: 10,
+    fontWeight: 'bold',
+    color: '#fff',
+  },
+  customerInfo: {
+    marginBottom: 12,
+  },
+  customerDetail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  customerName: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#333',
+  },
+  customerPhone: {
+    fontSize: 12,
+    color: '#666',
+  },
+  orderItems: {
+    marginBottom: 12,
+  },
+  productItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  productInfo: {
+    flex: 1,
+  },
+  productName: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 2,
+  },
+  productDetails: {
+    fontSize: 11,
+    color: '#666',
+  },
+  productTotal: {
+    fontSize: 13,
+    fontWeight: 'bold',
+    color: '#4CAF50',
+  },
+  orderFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  orderDate: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  dateText: {
+    fontSize: 11,
+    color: '#666',
+  },
+  orderTotal: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  totalLabel: {
+    fontSize: 12,
+    color: '#666',
+  },
+  totalAmount: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  paymentMethod: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  paymentText: {
+    fontSize: 11,
+    color: '#666',
+  },
+  // Empty states and loading
+  loadingContainer: {
+    padding: 20,
+    alignItems: 'center',
+  },
+  loadingText: {
+    fontSize: 14,
+    color: '#666',
+  },
+  emptyOrdersContainer: {
+    padding: 40,
+    alignItems: 'center',
+  },
+  emptyOrdersText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#666',
+    marginTop: 12,
+    marginBottom: 4,
+  },
+  emptyOrdersSubText: {
+    fontSize: 12,
+    color: '#999',
+    textAlign: 'center',
+  },
+  viewAllOrdersBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    marginHorizontal: 20,
+    marginTop: 8,
+    backgroundColor: '#E8F5E8',
+    borderRadius: 8,
+  },
+  viewAllOrdersText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#4CAF50',
+    marginRight: 6,
+  },
+  // Payment proof styles
+  paymentProofContainer: {
+    marginTop: 12,
+    padding: 12,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+  },
+  paymentProofLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 8,
+  },
+  paymentProofImageContainer: {
+    alignSelf: 'flex-start',
+    position: 'relative',
+  },
+  paymentProofImage: {
+    width: 120,
+    height: 120,
+    borderRadius: 8,
+    backgroundColor: '#f0f0f0',
+  },
+  imageOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    opacity: 0.8,
+  },
+  // Action button styles
+  actionButtonsContainer: {
+    flexDirection: 'row',
+    marginTop: 12,
+    gap: 8,
+  },
+  orderActionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: 6,
+  },
+  declineButton: {
+    backgroundColor: '#F44336',
+  },
+  shipButton: {
+    backgroundColor: '#4CAF50',
+  },
+  deliveredButton: {
+    backgroundColor: '#2196F3',
+  },
+  orderActionButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  // Modal styles for image preview
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.9)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalCloseArea: {
+    flex: 1,
+    width: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    width: Dimensions.get('window').width * 0.9,
+    height: Dimensions.get('window').height * 0.8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    position: 'relative',
+  },
+  closeButton: {
+    position: 'absolute',
+    top: -50,
+    right: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1,
+  },
+  previewImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 12,
+  },
+  noImageContainer: {
+    padding: 20,
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    borderStyle: 'dashed',
+    borderWidth: 1,
+    borderColor: '#ddd',
+  },
+  noImageText: {
+    fontSize: 12,
+    color: '#999',
+    marginTop: 8,
+    textAlign: 'center',
+  },
+  // Review button styles
+  reviewButtonContent: {
+    position: 'relative',
+  },
+  reviewNotificationBadge: {
+    position: 'absolute',
+    top: -8,
+    right: -8,
+    backgroundColor: '#FF4444',
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+  reviewNotificationText: {
+    fontSize: 10,
+    fontWeight: 'bold',
+    color: '#fff',
   },
 });

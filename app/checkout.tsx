@@ -1,11 +1,13 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import * as FileSystem from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
+import { useDailyCoins } from '../hooks/useDailyCoins';
 import { supabase } from '../lib/supabase';
 
 interface CartItem {
@@ -19,6 +21,26 @@ interface CartItem {
   discount: number | null;
   image_url: string;
   user_email: string;
+}
+
+interface Voucher {
+  id: number;
+  created_at: string;
+  voucher_type: string | null;
+  voucher_name: string | null;
+  stocks: number | null;
+  date_end: string | null;
+  file: string | null;
+  minimum_spent: number | null;
+  code: string | null;
+}
+
+interface UserVoucher {
+  id: string;
+  voucher_id: number;
+  user_id: string;
+  used_at: string | null;
+  voucher: Voucher;
 }
 
 const CheckoutScreen = () => {
@@ -54,20 +76,67 @@ const CheckoutScreen = () => {
   const [emoneyUploading, setEmoneyUploading] = useState(false);
   const [buyNowProduct, setBuyNowProduct] = useState<any>(null);
   
+  // Voucher-related states
+  const [showVoucherModal, setShowVoucherModal] = useState(false);
+  const [myVouchers, setMyVouchers] = useState<UserVoucher[]>([]);
+  const [selectedVoucher, setSelectedVoucher] = useState<UserVoucher | null>(null);
+  const [voucherLoading, setVoucherLoading] = useState(false);
+  const [voucherDiscount, setVoucherDiscount] = useState(0);
+  const [userProfileData, setUserProfileData] = useState<any>(null);
+  
+  // Get user's coin balance
+  const { coinsData, loading: coinsLoading } = useDailyCoins();
+  
   const pickEmoneyImage = async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissionResult.granted) {
       Alert.alert('Permission required', 'Permission to access media library is required!');
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      quality: 0.7,
-    });
-    if (!result.canceled && result.assets && result.assets.length > 0) {
-      setEmoneyImage(result.assets[0].uri);
+    
+    setEmoneyUploading(true);
+    
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        quality: 0.7,
+        base64: true,
+      });
+      
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        
+        // Convert to base64 if not already provided
+        let base64String = asset.base64;
+        
+        if (!base64String && asset.uri) {
+          // Fallback: read file and convert to base64
+          const base64 = await FileSystem.readAsStringAsync(asset.uri, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+          base64String = base64;
+        }
+        
+        if (base64String) {
+          // Store the base64 string with proper data URI format
+          const imageDataUri = `data:image/jpeg;base64,${base64String}`;
+          setEmoneyImage(imageDataUri);
+          console.log('E-money image converted to base64, length:', base64String.length);
+        } else {
+          Alert.alert('Error', 'Failed to process image. Please try again.');
+        }
+      }
+    } catch (error) {
+      console.error('Error picking image:', error);
+      Alert.alert('Error', 'Failed to pick image. Please try again.');
+    } finally {
+      setEmoneyUploading(false);
     }
+  };
+
+  const clearEmoneyImage = () => {
+    setEmoneyImage(null);
   };
 
   // Fetch product details for Buy Now scenario
@@ -97,6 +166,138 @@ const CheckoutScreen = () => {
     
     fetchBuyNowProduct();
   }, [isBuyNow, productId]);
+
+  // Load user's vouchers
+  useEffect(() => {
+    loadUserVouchers();
+    loadUserProfileData();
+  }, []);
+
+  const loadUserProfileData = async () => {
+    try {
+      const currentUserStr = await AsyncStorage.getItem('currentUser');
+      if (!currentUserStr) return;
+      
+      const currentUser = JSON.parse(currentUserStr);
+      
+      // Fetch complete user data from database including address
+      const { data: userData, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', currentUser.id)
+        .single();
+        
+      if (error) {
+        console.error('Error loading user profile:', error);
+        return;
+      }
+      
+      if (userData) {
+        setUserProfileData(userData);
+      }
+    } catch (error) {
+      console.error('Error loading user profile data:', error);
+    }
+  };
+
+  const loadUserVouchers = async () => {
+    try {
+      const currentUserStr = await AsyncStorage.getItem('currentUser');
+      if (!currentUserStr) return;
+      
+      const currentUser = JSON.parse(currentUserStr);
+      setVoucherLoading(true);
+
+      // Get user's claimed vouchers
+      const { data: userVoucherData, error } = await supabase
+        .from('user_vouchers')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .is('used_at', null) // Only get unused vouchers
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Error loading user vouchers:', error);
+        return;
+      }
+
+      if (userVoucherData && userVoucherData.length > 0) {
+        const voucherIds = userVoucherData.map((uv: any) => uv.voucher_id);
+        
+        // Get voucher details and filter out expired ones
+        const today = new Date().toISOString().split('T')[0];
+        const { data: vouchersData, error: vouchersError } = await supabase
+          .from('vouchers')
+          .select('*')
+          .in('id', voucherIds)
+          .gte('date_end', today); // Only non-expired vouchers
+
+        if (vouchersError) {
+          console.error('Error loading voucher details:', vouchersError);
+          return;
+        }
+
+        // Combine data
+        const combinedData = userVoucherData.map((userVoucher: any) => ({
+          ...userVoucher,
+          voucher: vouchersData?.find((v: any) => v.id === userVoucher.voucher_id) || null
+        })).filter((item: any) => item.voucher !== null);
+
+        setMyVouchers(combinedData);
+      }
+    } catch (error) {
+      console.error('Error loading vouchers:', error);
+    } finally {
+      setVoucherLoading(false);
+    }
+  };
+
+  const calculateVoucherDiscount = (voucher: Voucher, orderAmount: number) => {
+    if (!voucher) return 0;
+    
+    // Check minimum spent requirement
+    if (voucher.minimum_spent && orderAmount < voucher.minimum_spent) {
+      return 0;
+    }
+
+    // Extract discount from voucher_type (assuming format like "20% OFF" or "₱50 OFF")
+    const voucherType = voucher.voucher_type || '';
+    
+    if (voucherType.includes('%')) {
+      // Percentage discount
+      const percentage = parseFloat(voucherType.replace(/[^0-9.]/g, ''));
+      return orderAmount * (percentage / 100);
+    } else if (voucherType.includes('₱')) {
+      // Fixed amount discount
+      const amount = parseFloat(voucherType.replace(/[^0-9.]/g, ''));
+      return Math.min(amount, orderAmount); // Don't exceed order amount
+    }
+    
+    return 0;
+  };
+
+  const selectVoucher = (userVoucher: UserVoucher) => {
+    const discount = calculateVoucherDiscount(userVoucher.voucher, subtotal);
+    
+    if (userVoucher.voucher.minimum_spent && subtotal < userVoucher.voucher.minimum_spent) {
+      Alert.alert(
+        'Minimum Order Not Met',
+        `This voucher requires a minimum order of ₱${userVoucher.voucher.minimum_spent.toFixed(2)}`
+      );
+      return;
+    }
+
+    setSelectedVoucher(userVoucher);
+    setVoucherDiscount(discount);
+    setVoucher(userVoucher.voucher.code || '');
+    setShowVoucherModal(false);
+  };
+
+  const clearVoucher = () => {
+    setSelectedVoucher(null);
+    setVoucherDiscount(0);
+    setVoucher('');
+  };
 
   useEffect(() => {
     const checkSameSeller = async () => {
@@ -137,8 +338,22 @@ const CheckoutScreen = () => {
 
   // Calculate subtotal based on scenario
   const subtotal = isBuyNow ? parseFloat(buyNowSubtotal) : total;
+  
+  // Calculate voucher discount
+  const voucherDiscountAmount = selectedVoucher ? voucherDiscount : 0;
+  
+  // Apply voucher discount first
+  const subtotalAfterVoucher = subtotal - voucherDiscountAmount;
+  
+  // Calculate coin deduction (1 coin = ₱1, max deduction is user's available coins)
+  const availableCoins = coinsData?.total_coins || 0;
+  const maxCoinDeduction = Math.min(availableCoins, subtotalAfterVoucher); // Can't deduct more than subtotal after voucher
+  const coinDeduction = useCoins ? maxCoinDeduction : 0;
+  
+  // Apply coin deduction to subtotal after voucher
+  const finalSubtotal = subtotalAfterVoucher - coinDeduction;
   const shipping = 55.0;
-  const bagTotal = subtotal + shipping;
+  const bagTotal = finalSubtotal + shipping;
 
   const handlePlaceOrder = async () => {
     try {
@@ -164,20 +379,35 @@ const CheckoutScreen = () => {
         return;
       }
 
+      // Validate e-money payment has image
+      if (paymentMethod === 'emoney' && !emoneyImage) {
+        Alert.alert("Payment Proof Required", "Please upload your e-money payment proof before placing the order.");
+        return;
+      }
+
+      // Use current user's information as the primary order details
+      // But fallback to route params if available (for delivery address override)
       const orderData = {
         user_id: currentUser.id,
-        subtotal,
+        subtotal: finalSubtotal, // Use final subtotal after coin deduction
         shipping,
         total: bagTotal,
         payment_method: paymentMethod,
         message,
         voucher,
         use_coins: useCoins,
+        // coins_used: coinDeduction, // Temporarily commented out until DB column is added
         status: "pending",
-        fullName,
-        address,
-        phone,
+        fullName: fullName || currentUser.fullName || userProfileData?.full_name || 'Unknown User', // Delivery recipient name
+        address: address || userProfileData?.address || currentUser.address || 'No address provided', // Delivery address - use database address as fallback
+        phone: phone || currentUser.phoneNumber || userProfileData?.phone_number || 'No phone provided', // Delivery contact
+        image: paymentMethod === 'emoney' ? emoneyImage : null, // Save base64 image for e-money payments
       };
+
+      console.log('Creating order with data:', {
+        ...orderData,
+        image: orderData.image ? `[BASE64 IMAGE - ${orderData.image.length} chars]` : null
+      });
 
       const { data: orderInsertData, error: insertError } = await supabase
         .from("orders")
@@ -224,6 +454,26 @@ const CheckoutScreen = () => {
         return;
       }
 
+      // Deduct coins if used
+      if (useCoins && coinDeduction > 0) {
+        try {
+          const { error: coinError } = await supabase.rpc('deduct_coins', {
+            p_user_id: currentUser.id,
+            p_amount: coinDeduction,
+            p_description: `Order payment for Order #${orderInsertData.id}`
+          });
+
+          if (coinError) {
+            console.error('Coin deduction error:', coinError);
+            // Don't fail the order, just log the error
+            Alert.alert("Warning", "Order placed successfully but failed to deduct coins. Please contact support.");
+          }
+        } catch (coinErr) {
+          console.error('Coin deduction error:', coinErr);
+          // Don't fail the order, just log the error
+        }
+      }
+
       // Only delete cart items if this is a cart checkout (not Buy Now)
       if (!isBuyNow) {
         const { error: deleteCartError } = await supabase
@@ -241,8 +491,10 @@ const CheckoutScreen = () => {
         params: {
           orderId: orderInsertData.id,
           subtotal: subtotal.toString(),
+          finalSubtotal: finalSubtotal.toString(),
           shipping: shipping.toString(),
           total: bagTotal.toString(),
+          coinsUsed: coinDeduction.toString(),
         },
       });
     } catch (err) {
@@ -280,13 +532,13 @@ const CheckoutScreen = () => {
           <View style={{ flex: 1 }}>
             <Text style={{ fontWeight: 'bold', fontSize: 15, color: '#222', marginBottom: 3, letterSpacing: 0.2 }}>Delivery Address</Text>
             <Text style={{ color: '#444', fontSize: 14, lineHeight: 20 }} numberOfLines={3} ellipsizeMode="tail">
-              {address || 'No address provided.'}
+              {address || userProfileData?.address || 'No address provided.'}
             </Text>
             <Text style={{ color: '#666', fontSize: 13, marginTop: 6 }}>
-              {fullName ? `Recipient: ${fullName}` : 'Recipient: -'}
+              {fullName ? `Recipient: ${fullName}` : userProfileData?.full_name ? `Recipient: ${userProfileData.full_name}` : 'Recipient: -'}
             </Text>
             <Text style={{ color: '#666', fontSize: 13, marginTop: 2 }}>
-              {phone ? `Phone: ${phone}` : 'Phone: -'}
+              {phone ? `Phone: ${phone}` : userProfileData?.phone_number ? `Phone: ${userProfileData.phone_number}` : 'Phone: -'}
             </Text>
           </View>
         </View>
@@ -367,13 +619,30 @@ const CheckoutScreen = () => {
               <View style={styles.emoneyProofBox}>
                 <Text style={styles.emoneyProofTitle}>Upload E-Money Payment Proof</Text>
                 <Text style={styles.emoneyProofDesc}>Please upload a screenshot or photo of your E-Money payment/transaction receipt.</Text>
-                {emoneyImage ? (
-                  <TouchableOpacity onPress={pickEmoneyImage} style={{ alignItems: 'center' }}>
-                    <Image source={{ uri: emoneyImage }} style={{ width: 180, height: 180, borderRadius: 12, marginBottom: 10 }} />
-                    <Text style={{ color: '#4CAF50', fontWeight: 'bold', marginBottom: 8 }}>Change Photo</Text>
-                  </TouchableOpacity>
+                
+                {emoneyUploading ? (
+                  <View style={styles.uploadingContainer}>
+                    <ActivityIndicator size="large" color="#9C27B0" />
+                    <Text style={styles.uploadingText}>Processing image...</Text>
+                  </View>
+                ) : emoneyImage ? (
+                  <View style={{ alignItems: 'center' }}>
+                    <TouchableOpacity onPress={pickEmoneyImage} style={{ alignItems: 'center' }}>
+                      <Image source={{ uri: emoneyImage }} style={{ width: 180, height: 180, borderRadius: 12, marginBottom: 10 }} />
+                      <Text style={{ color: '#4CAF50', fontWeight: 'bold', marginBottom: 8 }}>Change Photo</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.imageStatusText}>✓ Payment proof uploaded</Text>
+                    <TouchableOpacity onPress={clearEmoneyImage} style={styles.removeImageBtn}>
+                      <FontAwesome5 name="trash" size={12} color="#E53935" style={{ marginRight: 4 }} />
+                      <Text style={styles.removeImageText}>Remove Image</Text>
+                    </TouchableOpacity>
+                  </View>
                 ) : (
-                  <TouchableOpacity onPress={pickEmoneyImage} style={styles.emoneyProofBtn}>
+                  <TouchableOpacity 
+                    onPress={pickEmoneyImage} 
+                    style={styles.emoneyProofBtn}
+                    disabled={emoneyUploading}
+                  >
                     <FontAwesome5 name="upload" size={18} color="#fff" style={{ marginRight: 8 }} />
                     <Text style={styles.emoneyProofBtnText}>Upload Photo</Text>
                   </TouchableOpacity>
@@ -385,21 +654,79 @@ const CheckoutScreen = () => {
 
         <View style={styles.voucherRow}>
           <FontAwesome5 name="ticket-alt" size={18} color="#E53935" style={styles.iconMarginSmall} />
-          <Text style={styles.voucherLabel}>Voucher & Code</Text>
-          <TextInput
-            style={styles.voucherInput}
-            placeholder="Enter code voucher"
-            value={voucher}
-            onChangeText={setVoucher}
-          />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.voucherLabel}>Voucher & Code</Text>
+            {selectedVoucher ? (
+              <View style={styles.selectedVoucherContainer}>
+                <Text style={styles.selectedVoucherText}>
+                  {selectedVoucher.voucher.voucher_name} - {selectedVoucher.voucher.voucher_type}
+                </Text>
+                <Text style={styles.selectedVoucherDiscount}>
+                  Discount: -₱{voucherDiscountAmount.toFixed(2)}
+                </Text>
+                <TouchableOpacity onPress={clearVoucher} style={styles.clearVoucherBtn}>
+                  <Text style={styles.clearVoucherText}>Remove</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.voucherInputContainer}>
+                <TextInput
+                  style={styles.voucherInput}
+                  placeholder="Enter code or select from claimed"
+                  value={voucher}
+                  onChangeText={setVoucher}
+                />
+                <TouchableOpacity 
+                  style={styles.myVouchersBtn}
+                  onPress={() => setShowVoucherModal(true)}
+                  disabled={voucherLoading}
+                >
+                  <FontAwesome5 name="list" size={14} color="#4CAF50" />
+                  <Text style={styles.myVouchersBtnText}>
+                    My Vouchers ({myVouchers.length})
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
         </View>
 
         <View style={styles.coinsRow}>
           <FontAwesome5 name="coins" size={18} color="#FFD600" style={styles.iconMarginSmall} />
-          <Text style={styles.coinsLabel}>Coins</Text>
-          <TouchableOpacity onPress={() => setUseCoins((v) => !v)}>
-            <View style={[styles.toggleSwitch, useCoins && styles.toggleSwitchActive]}>
-              <View style={[styles.toggleCircle, useCoins && styles.toggleCircleActive]} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.coinsLabel}>Use Coins</Text>
+            <Text style={styles.coinsBalance}>
+              {coinsLoading ? 'Loading...' : `Available: ${availableCoins.toFixed(2)} coins`}
+            </Text>
+            {useCoins && coinDeduction > 0 && (
+              <Text style={styles.coinsUsage}>
+                Using: {coinDeduction.toFixed(2)} coins (-₱{coinDeduction.toFixed(2)})
+              </Text>
+            )}
+            {useCoins && availableCoins <= 0 && (
+              <Text style={styles.coinsError}>No coins available</Text>
+            )}
+          </View>
+          <TouchableOpacity 
+            onPress={() => {
+              if (availableCoins <= 0) {
+                Alert.alert('No Coins', 'You don\'t have any coins to use. Complete daily check-ins to earn coins!');
+                return;
+              }
+              setUseCoins((v) => !v);
+            }}
+            disabled={coinsLoading}
+          >
+            <View style={[
+              styles.toggleSwitch, 
+              useCoins && styles.toggleSwitchActive,
+              availableCoins <= 0 && styles.toggleSwitchDisabled
+            ]}>
+              <View style={[
+                styles.toggleCircle, 
+                useCoins && styles.toggleCircleActive,
+                availableCoins <= 0 && styles.toggleCircleDisabled
+              ]} />
             </View>
           </TouchableOpacity>
         </View>
@@ -417,6 +744,18 @@ const CheckoutScreen = () => {
             <Text style={styles.summaryLabel}>Subtotal</Text>
             <Text style={styles.summaryValue}>₱{subtotal.toFixed(2)}</Text>
           </View>
+          {selectedVoucher && voucherDiscountAmount > 0 && (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Voucher Discount</Text>
+              <Text style={[styles.summaryValue, { color: '#E53935' }]}>-₱{voucherDiscountAmount.toFixed(2)}</Text>
+            </View>
+          )}
+          {useCoins && coinDeduction > 0 && (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Coins Discount</Text>
+              <Text style={[styles.summaryValue, { color: '#FFD600' }]}>-₱{coinDeduction.toFixed(2)}</Text>
+            </View>
+          )}
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Shipping</Text>
             <Text style={styles.summaryValue}>₱{shipping.toFixed(2)}</Text>
@@ -424,12 +763,93 @@ const CheckoutScreen = () => {
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Bag Total</Text>
             <Text style={styles.summaryValue}>
-              ( {items.length} items ) ₱{bagTotal.toFixed(2)}
+              ( {isBuyNow ? 1 : items.length} items ) ₱{bagTotal.toFixed(2)}
             </Text>
           </View>
         </View>
 
       </ScrollView>
+
+      {/* Voucher Selection Modal */}
+      <Modal
+        visible={showVoucherModal}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setShowVoucherModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContainer}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>My Vouchers</Text>
+              <TouchableOpacity 
+                onPress={() => setShowVoucherModal(false)}
+                style={styles.modalCloseBtn}
+              >
+                <FontAwesome5 name="times" size={20} color="#666" />
+              </TouchableOpacity>
+            </View>
+            
+            <ScrollView style={styles.modalContent}>
+              {voucherLoading ? (
+                <ActivityIndicator size="large" color="#4CAF50" style={{ marginVertical: 20 }} />
+              ) : myVouchers.length === 0 ? (
+                <View style={styles.emptyVoucherContainer}>
+                  <FontAwesome5 name="ticket-alt" size={48} color="#ccc" />
+                  <Text style={styles.emptyVoucherText}>No vouchers available</Text>
+                  <Text style={styles.emptyVoucherSubText}>
+                    Visit the vouchers page to claim some!
+                  </Text>
+                </View>
+              ) : (
+                myVouchers.map((userVoucher) => {
+                  const discount = calculateVoucherDiscount(userVoucher.voucher, subtotal);
+                  const canUse = !userVoucher.voucher.minimum_spent || subtotal >= userVoucher.voucher.minimum_spent;
+                  
+                  return (
+                    <TouchableOpacity
+                      key={userVoucher.id}
+                      style={[
+                        styles.voucherModalItem,
+                        !canUse && styles.voucherModalItemDisabled
+                      ]}
+                      onPress={() => canUse && selectVoucher(userVoucher)}
+                      disabled={!canUse}
+                    >
+                      <View style={styles.voucherModalLeft}>
+                        <Text style={styles.voucherModalDiscount}>
+                          {userVoucher.voucher.voucher_type}
+                        </Text>
+                      </View>
+                      <View style={styles.voucherModalRight}>
+                        <Text style={styles.voucherModalName}>
+                          {userVoucher.voucher.voucher_name || 'Voucher'}
+                        </Text>
+                        <Text style={styles.voucherModalCode}>
+                          Code: {userVoucher.voucher.code}
+                        </Text>
+                        {userVoucher.voucher.minimum_spent && (
+                          <Text style={styles.voucherModalMinOrder}>
+                            Min. order: ₱{userVoucher.voucher.minimum_spent.toFixed(2)}
+                          </Text>
+                        )}
+                        {canUse ? (
+                          <Text style={styles.voucherModalSavings}>
+                            You'll save: ₱{discount.toFixed(2)}
+                          </Text>
+                        ) : (
+                          <Text style={styles.voucherModalCannotUse}>
+                            Minimum order not met
+                          </Text>
+                        )}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       <View style={styles.footer}>
         <Text style={styles.totalText}>
@@ -771,6 +1191,218 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     marginTop: 2,
+  },
+  coinsBalance: {
+    color: '#666',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  coinsUsage: {
+    color: '#FFD600',
+    fontSize: 12,
+    marginTop: 2,
+    fontWeight: '600',
+  },
+  coinsError: {
+    color: '#E53935',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  toggleSwitchDisabled: {
+    backgroundColor: '#f0f0f0',
+  },
+  toggleCircleDisabled: {
+    backgroundColor: '#ccc',
+  },
+  // Voucher-related styles
+  voucherInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  myVouchersBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E8F5E8',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    marginLeft: 8,
+  },
+  myVouchersBtnText: {
+    color: '#4CAF50',
+    fontSize: 12,
+    fontWeight: '600',
+    marginLeft: 4,
+  },
+  selectedVoucherContainer: {
+    backgroundColor: '#E8F5E8',
+    borderRadius: 8,
+    padding: 8,
+    marginTop: 4,
+  },
+  selectedVoucherText: {
+    color: '#2E7D32',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  selectedVoucherDiscount: {
+    color: '#E53935',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  clearVoucherBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+  },
+  clearVoucherText: {
+    color: '#666',
+    fontSize: 12,
+    textDecorationLine: 'underline',
+  },
+  // Modal styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContainer: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    maxHeight: '80%',
+    minHeight: '50%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#222',
+  },
+  modalCloseBtn: {
+    padding: 4,
+  },
+  modalContent: {
+    flex: 1,
+    padding: 16,
+  },
+  emptyVoucherContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+  },
+  emptyVoucherText: {
+    fontSize: 16,
+    color: '#666',
+    marginTop: 12,
+    fontWeight: '600',
+  },
+  emptyVoucherSubText: {
+    fontSize: 14,
+    color: '#999',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  voucherModalItem: {
+    flexDirection: 'row',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    marginBottom: 12,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    borderWidth: 1,
+    borderColor: '#E8F5E8',
+  },
+  voucherModalItemDisabled: {
+    opacity: 0.5,
+    backgroundColor: '#f8f8f8',
+  },
+  voucherModalLeft: {
+    backgroundColor: '#4CAF50',
+    padding: 16,
+    borderTopLeftRadius: 12,
+    borderBottomLeftRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minWidth: 80,
+  },
+  voucherModalDiscount: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  voucherModalRight: {
+    flex: 1,
+    padding: 12,
+    justifyContent: 'center',
+  },
+  voucherModalName: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    color: '#222',
+    marginBottom: 4,
+  },
+  voucherModalCode: {
+    fontSize: 12,
+    color: '#666',
+    marginBottom: 4,
+  },
+  voucherModalMinOrder: {
+    fontSize: 12,
+    color: '#FF9800',
+    marginBottom: 4,
+  },
+  voucherModalSavings: {
+    fontSize: 12,
+    color: '#4CAF50',
+    fontWeight: '600',
+  },
+  voucherModalCannotUse: {
+    fontSize: 12,
+    color: '#E53935',
+    fontStyle: 'italic',
+  },
+  // E-money upload styles
+  uploadingContainer: {
+    alignItems: 'center',
+    paddingVertical: 20,
+  },
+  uploadingText: {
+    fontSize: 14,
+    color: '#9C27B0',
+    marginTop: 8,
+    fontWeight: '500',
+  },
+  imageStatusText: {
+    fontSize: 12,
+    color: '#4CAF50',
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  removeImageBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    backgroundColor: '#FFE5E5',
+    borderRadius: 6,
+  },
+  removeImageText: {
+    fontSize: 12,
+    color: '#E53935',
+    fontWeight: '500',
   },
 });
 

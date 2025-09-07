@@ -1,0 +1,726 @@
+import { FontAwesome5 } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useNavigation } from '@react-navigation/native';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import {
+    Alert,
+    FlatList,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
+} from 'react-native';
+import AppHeader from '../components/AppHeader';
+import BottomNavigation from '../components/BottomNavigation';
+import { supabase } from '../lib/supabase';
+
+interface UserData {
+  id: string;
+  email: string;
+  fullName: string;
+  phoneNumber: string;
+}
+
+interface OrderToReview {
+  id: string;
+  created_at: string;
+  status: string;
+  total: number;
+  payment_method: string;
+  fullName: string;
+  address: string;
+  phone: string;
+  items: OrderItem[];
+}
+
+interface OrderItem {
+  id: string;
+  product_id: string;
+  quantity: number;
+  price: number;
+  product_name: string;
+  my_products?: {
+    name: string;
+    user_id: string;
+  };
+}
+
+interface ReviewData {
+  orderId: string;
+  rating: number;
+  comment: string;
+}
+
+export default function OrdersToReviewScreen() {
+  const navigation = useNavigation();
+  const [userData, setUserData] = useState<UserData | null>(null);
+  const [ordersToReview, setOrdersToReview] = useState<OrderToReview[]>([]);
+  const [existingReviews, setExistingReviews] = useState<Set<string>>(new Set());
+  const [isLoading, setIsLoading] = useState(true);
+  const [selectedOrder, setSelectedOrder] = useState<OrderToReview | null>(null);
+  const [reviewData, setReviewData] = useState<ReviewData>({
+    orderId: '',
+    rating: 0,
+    comment: ''
+  });
+  const [showReviewForm, setShowReviewForm] = useState(false);
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  useEffect(() => {
+    if (navigation && navigation.setOptions) {
+      navigation.setOptions({ 
+        headerShown: false,
+        gestureEnabled: true,
+      });
+    }
+    loadUserData();
+    loadOrdersToReview();
+  }, [navigation]);
+
+  const loadUserData = async () => {
+    try {
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      
+      if (currentUserString) {
+        const currentUser = JSON.parse(currentUserString);
+        setUserData(currentUser);
+      }
+    } catch (error) {
+      console.error('Error loading user data:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const loadOrdersToReview = async () => {
+    try {
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      
+      if (!currentUserString) {
+        return;
+      }
+
+      const currentUser = JSON.parse(currentUserString);
+
+      // Get delivered orders that haven't been reviewed
+      const { data: orders, error: ordersError } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .eq('status', 'delivered')
+        .order('created_at', { ascending: false });
+
+      if (ordersError || !orders) {
+        console.error('Error loading orders to review:', ordersError);
+        return;
+      }
+
+      // Get order items for these orders
+      const orderIds = orders.map(order => order.id);
+      
+      if (orderIds.length === 0) {
+        setOrdersToReview([]);
+        return;
+      }
+
+      const { data: orderItems, error: itemsError } = await supabase
+        .from('order_items')
+        .select(`
+          *,
+          my_products (
+            name,
+            user_id
+          )
+        `)
+        .in('order_id', orderIds);
+
+      if (itemsError || !orderItems) {
+        console.error('Error loading order items:', itemsError);
+        return;
+      }
+
+      // Combine orders with their items
+      const ordersWithItems = orders.map(order => ({
+        ...order,
+        items: orderItems.filter(item => item.order_id === order.id)
+      }));
+
+      // Check for existing reviews
+      const { data: existingReviewsData, error: reviewsError } = await supabase
+        .from('reviews')
+        .select('order_id')
+        .eq('user_id', currentUser.id)
+        .in('order_id', orderIds);
+
+      if (!reviewsError && existingReviewsData) {
+        const reviewedOrderIds = new Set(existingReviewsData.map(review => review.order_id));
+        setExistingReviews(reviewedOrderIds);
+      } else {
+        setExistingReviews(new Set());
+      }
+
+      setOrdersToReview(ordersWithItems);
+    } catch (error) {
+      console.error('Error loading orders to review:', error);
+    }
+  };
+
+  const handleReviewOrder = (order: OrderToReview) => {
+    setSelectedOrder(order);
+    setReviewData({
+      orderId: order.id,
+      rating: 0,
+      comment: ''
+    });
+    setShowReviewForm(true);
+  };
+
+  const handleStarPress = (rating: number) => {
+    setReviewData(prev => ({
+      ...prev,
+      rating
+    }));
+  };
+
+  const submitReview = async () => {
+    if (reviewData.rating === 0) {
+      Alert.alert('Error', 'Please select a rating');
+      return;
+    }
+
+    if (!reviewData.comment.trim()) {
+      Alert.alert('Error', 'Please write a review comment');
+      return;
+    }
+
+    try {
+      setSubmittingReview(true);
+
+      // Submit review to database (you'll need to create a reviews table)
+      const { error } = await supabase
+        .from('reviews')
+        .insert({
+          order_id: reviewData.orderId,
+          user_id: userData?.id,
+          rating: reviewData.rating,
+          comment: reviewData.comment.trim(),
+          created_at: new Date().toISOString()
+        });
+
+      if (error) {
+        console.error('Error submitting review:', error);
+        Alert.alert('Error', 'Failed to submit review');
+        return;
+      }
+
+      // Add the order to existing reviews set
+      setExistingReviews(prev => new Set([...prev, reviewData.orderId]));
+
+      Alert.alert('Success', 'Review submitted successfully!', [
+        {
+          text: 'OK',
+          onPress: () => {
+            setShowReviewForm(false);
+            setSelectedOrder(null);
+            loadOrdersToReview(); // Refresh the list
+          }
+        }
+      ]);
+
+    } catch (error) {
+      console.error('Error submitting review:', error);
+      Alert.alert('Error', 'An error occurred while submitting review');
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
+
+  const renderStars = () => {
+    const stars = [];
+    for (let i = 1; i <= 5; i++) {
+      stars.push(
+        <TouchableOpacity
+          key={i}
+          onPress={() => handleStarPress(i)}
+          style={styles.starButton}
+        >
+          <FontAwesome5
+            name="star"
+            size={32}
+            color={i <= reviewData.rating ? '#FFD700' : '#DDD'}
+            solid={i <= reviewData.rating}
+          />
+        </TouchableOpacity>
+      );
+    }
+    return stars;
+  };
+
+  const renderOrderItem = ({ item }: { item: OrderToReview }) => (
+    <View style={styles.orderCard}>
+      <View style={styles.orderHeader}>
+        <View style={styles.orderIdContainer}>
+          <Text style={styles.orderIdLabel}>Order #</Text>
+          <Text style={styles.orderId}>{item.id.slice(-8).toUpperCase()}</Text>
+        </View>
+        <View style={styles.statusBadge}>
+          <FontAwesome5 name="check-double" size={10} color="#fff" style={{ marginRight: 4 }} />
+          <Text style={styles.statusText}>DELIVERED</Text>
+        </View>
+      </View>
+
+      <View style={styles.orderDetails}>
+        <View style={styles.detailRow}>
+          <FontAwesome5 name="calendar" size={12} color="#666" style={{ marginRight: 8 }} />
+          <Text style={styles.detailText}>
+            Delivered on {new Date(item.created_at).toLocaleDateString()}
+          </Text>
+        </View>
+        
+        <View style={styles.detailRow}>
+          <FontAwesome5 name="map-marker-alt" size={12} color="#666" style={{ marginRight: 8 }} />
+          <Text style={styles.detailText} numberOfLines={2}>
+            {item.address}
+          </Text>
+        </View>
+
+        <View style={styles.detailRow}>
+          <FontAwesome5 name="credit-card" size={12} color="#666" style={{ marginRight: 8 }} />
+          <Text style={styles.detailText}>
+            Total: ₱{item.total.toFixed(2)}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.itemsSection}>
+        <Text style={styles.itemsTitle}>Items Ordered:</Text>
+        {item.items.map((orderItem, index) => (
+          <View key={index} style={styles.itemRow}>
+            <View style={styles.itemInfo}>
+              <Text style={styles.itemName}>{orderItem.my_products?.name || 'Unknown Product'}</Text>
+              <Text style={styles.itemDetails}>
+                Qty: {orderItem.quantity} × ₱{orderItem.price.toFixed(2)}
+              </Text>
+            </View>
+            <Text style={styles.itemTotal}>
+              ₱{(orderItem.quantity * orderItem.price).toFixed(2)}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      {existingReviews.has(item.id) ? (
+        <TouchableOpacity 
+          style={[styles.reviewButton, styles.reviewedButton]}
+          disabled={true}
+        >
+          <FontAwesome5 name="check-circle" size={16} color="#fff" style={{ marginRight: 8 }} />
+          <Text style={styles.reviewButtonText}>Already Reviewed</Text>
+        </TouchableOpacity>
+      ) : (
+        <TouchableOpacity 
+          style={styles.reviewButton}
+          onPress={() => handleReviewOrder(item)}
+        >
+          <FontAwesome5 name="star" size={16} color="#fff" style={{ marginRight: 8 }} />
+          <Text style={styles.reviewButtonText}>Write Review</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+
+  if (showReviewForm && selectedOrder) {
+    return (
+      <View style={styles.container}>
+        <StatusBar backgroundColor="#4CAF50" barStyle="light-content" />
+        
+        <AppHeader 
+          title="Write Review" 
+          showBackButton={true}
+          onBackPress={() => setShowReviewForm(false)}
+        />
+
+        <ScrollView style={styles.reviewFormContainer}>
+          <View style={styles.orderSummary}>
+            <Text style={styles.reviewTitle}>Review Your Order</Text>
+            <Text style={styles.orderIdText}>
+              Order #{selectedOrder.id.slice(-8).toUpperCase()}
+            </Text>
+            
+            <View style={styles.itemsList}>
+              {selectedOrder.items.map((item, index) => (
+                <View key={index} style={styles.reviewItemRow}>
+                  <Text style={styles.reviewItemName}>
+                    {item.my_products?.name || 'Unknown Product'}
+                  </Text>
+                  <Text style={styles.reviewItemQty}>Qty: {item.quantity}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+
+          <View style={styles.ratingSection}>
+            <Text style={styles.ratingTitle}>How was your experience?</Text>
+            <View style={styles.starsContainer}>
+              {renderStars()}
+            </View>
+            <Text style={styles.ratingText}>
+              {reviewData.rating === 0 ? 'Tap to rate' : 
+               reviewData.rating === 1 ? 'Poor' :
+               reviewData.rating === 2 ? 'Fair' :
+               reviewData.rating === 3 ? 'Good' :
+               reviewData.rating === 4 ? 'Very Good' : 'Excellent'}
+            </Text>
+          </View>
+
+          <View style={styles.commentSection}>
+            <Text style={styles.commentTitle}>Write your review</Text>
+            <TextInput
+              style={styles.commentInput}
+              placeholder="Share your experience with this order..."
+              multiline
+              numberOfLines={4}
+              value={reviewData.comment}
+              onChangeText={(text) => setReviewData(prev => ({ ...prev, comment: text }))}
+              textAlignVertical="top"
+            />
+          </View>
+
+          <View style={styles.submitSection}>
+            <TouchableOpacity 
+              style={[styles.submitButton, submittingReview && styles.disabledButton]}
+              onPress={submitReview}
+              disabled={submittingReview}
+            >
+              <Text style={styles.submitButtonText}>
+                {submittingReview ? 'Submitting...' : 'Submit Review'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <StatusBar backgroundColor="#4CAF50" barStyle="light-content" />
+      
+      <AppHeader 
+        title="Orders to Review" 
+        showBackButton={true}
+        onBackPress={() => router.back()}
+      />
+
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Delivered Orders</Text>
+        <Text style={styles.headerSubtitle}>
+          Share your experience with these completed orders
+        </Text>
+      </View>
+
+      {isLoading ? (
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>Loading orders...</Text>
+        </View>
+      ) : ordersToReview.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <FontAwesome5 name="star" size={64} color="#ccc" />
+          <Text style={styles.emptyTitle}>No Orders to Review</Text>
+          <Text style={styles.emptySubtitle}>
+            Completed orders that need reviews will appear here
+          </Text>
+        </View>
+      ) : (
+        <FlatList
+          data={ordersToReview}
+          keyExtractor={(item) => item.id}
+          renderItem={renderOrderItem}
+          contentContainerStyle={styles.listContainer}
+          ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+        />
+      )}
+
+      <BottomNavigation activeTab="profile" />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#f8f9fa',
+  },
+  header: {
+    backgroundColor: '#fff',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 4,
+  },
+  headerSubtitle: {
+    fontSize: 14,
+    color: '#666',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    fontSize: 16,
+    color: '#666',
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 40,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#666',
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  emptySubtitle: {
+    fontSize: 14,
+    color: '#999',
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  listContainer: {
+    padding: 16,
+  },
+  orderCard: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+  },
+  orderHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  orderIdContainer: {
+    flex: 1,
+  },
+  orderIdLabel: {
+    fontSize: 11,
+    color: '#666',
+    marginBottom: 2,
+  },
+  orderId: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    backgroundColor: '#4CAF50',
+  },
+  statusText: {
+    fontSize: 10,
+    fontWeight: 'bold',
+    color: '#fff',
+  },
+  orderDetails: {
+    marginBottom: 12,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  detailText: {
+    fontSize: 12,
+    color: '#666',
+    flex: 1,
+  },
+  itemsSection: {
+    marginBottom: 16,
+  },
+  itemsTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 8,
+  },
+  itemRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  itemInfo: {
+    flex: 1,
+  },
+  itemName: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 2,
+  },
+  itemDetails: {
+    fontSize: 11,
+    color: '#666',
+  },
+  storeName: {
+    fontSize: 10,
+    color: '#4CAF50',
+    fontStyle: 'italic',
+  },
+  itemTotal: {
+    fontSize: 13,
+    fontWeight: 'bold',
+    color: '#4CAF50',
+  },
+  reviewButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#4CAF50',
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  reviewedButton: {
+    backgroundColor: '#9E9E9E',
+    opacity: 0.6,
+  },
+  reviewButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  // Review form styles
+  reviewFormContainer: {
+    flex: 1,
+    backgroundColor: '#f8f9fa',
+  },
+  orderSummary: {
+    backgroundColor: '#fff',
+    margin: 16,
+    padding: 16,
+    borderRadius: 12,
+  },
+  reviewTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 8,
+  },
+  orderIdText: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 12,
+  },
+  itemsList: {
+    paddingTop: 8,
+  },
+  reviewItemRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  reviewItemName: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#333',
+    flex: 1,
+  },
+  reviewItemQty: {
+    fontSize: 12,
+    color: '#666',
+  },
+  ratingSection: {
+    backgroundColor: '#fff',
+    margin: 16,
+    marginTop: 0,
+    padding: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  ratingTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 16,
+  },
+  starsContainer: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  starButton: {
+    padding: 4,
+  },
+  ratingText: {
+    fontSize: 14,
+    color: '#666',
+    fontWeight: '500',
+  },
+  commentSection: {
+    backgroundColor: '#fff',
+    margin: 16,
+    marginTop: 0,
+    padding: 16,
+    borderRadius: 12,
+  },
+  commentTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 12,
+  },
+  commentInput: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 14,
+    color: '#333',
+    minHeight: 100,
+    backgroundColor: '#f8f9fa',
+  },
+  submitSection: {
+    padding: 16,
+  },
+  submitButton: {
+    backgroundColor: '#4CAF50',
+    paddingVertical: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  disabledButton: {
+    backgroundColor: '#ccc',
+  },
+  submitButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#fff',
+  },
+});
