@@ -3,7 +3,7 @@ import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -127,6 +127,9 @@ export default function ProfileScreen() {
           // Fallback: allow access
           router.push('/manage-products');
         }
+        break;
+      case 'buy-again':
+        router.push('/buy-again');
         break;
       case 'report-problem':
         setCurrentView('report-problem');
@@ -282,6 +285,12 @@ export default function ProfileScreen() {
               icon="box" 
               title="Manage Products" 
               onPress={() => handleMenuPress('manage-products')} 
+            />
+            <View style={styles.separator} />
+            <MenuItem 
+              icon="redo" 
+              title="Buy Again" 
+              onPress={() => handleMenuPress('buy-again')} 
             />
           </View>
         </View>

@@ -651,6 +651,18 @@ export default function SellersProfileScreen() {
           </TouchableOpacity>
         </View>
 
+        <View style={styles.infoCards}>
+          <TouchableOpacity style={styles.infoCard} onPress={() => router.push('/manage-return-requests')}>
+            <FontAwesome5 name="undo" size={16} color="#fff" />
+            <Text style={styles.infoCardText}>Return Requests</Text>
+          </TouchableOpacity>
+          
+          <TouchableOpacity style={styles.infoCard}>
+            <FontAwesome5 name="cog" size={16} color="#fff" />
+            <Text style={styles.infoCardText}>Settings</Text>
+          </TouchableOpacity>
+        </View>
+
         <View style={styles.ordersSection}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Customer's Orders</Text>

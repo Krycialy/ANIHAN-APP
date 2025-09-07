@@ -83,13 +83,19 @@ export default function ManageProductsScreen() {
         return;
       }
 
+      // Get return requests count
+      const { data: returnRequests, error: returnError } = await supabase
+        .from('return_requests')
+        .select('id, status')
+        .eq('user_id', currentUser.id);
+
       if (orders) {
         // Count orders by status
         const counts = {
           toPay: orders.filter(order => order.status === 'pending' && order.payment_method === 'cod').length,
           toReceive: orders.filter(order => order.status === 'shipped').length,
           toReview: orders.filter(order => order.status === 'delivered').length,
-          returnRefund: orders.filter(order => order.status === 'cancelled' || order.status === 'refunded').length
+          returnRefund: returnRequests ? returnRequests.length : 0
         };
 
         setOrderCounts(counts);
@@ -233,7 +239,7 @@ export default function ManageProductsScreen() {
               </View>
               <Text style={styles.orderText}>To Review</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.orderItem}>
+            <TouchableOpacity style={styles.orderItem} onPress={() => router.push('/return-refund')}>
               <View style={styles.orderIconContainer}>
                 <FontAwesome5 name="undo" size={20} color="#fff" />
                 {orderCounts.returnRefund > 0 && (
@@ -252,7 +258,7 @@ export default function ManageProductsScreen() {
             <FontAwesome5 name="heart" size={16} color="#4CAF50" />
             <Text style={styles.actionText}>My Favorite</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.actionButton}>
+          <TouchableOpacity style={styles.actionButton} onPress={() => router.push('/buy-again')}>
             <FontAwesome5 name="redo" size={16} color="#4CAF50" />
             <Text style={styles.actionText}>Buy Again</Text>
           </TouchableOpacity>

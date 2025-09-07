@@ -1,6 +1,7 @@
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
+import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useLayoutEffect, useState } from 'react';
@@ -116,6 +117,44 @@ export default function CommunityScreen() {
       }
     } catch (error) {
       console.error('Error checking user status:', error);
+    }
+  };
+
+  // Function to hash messages for security
+  const hashMessage = async (message: string): Promise<string> => {
+    try {
+      const hash = await Crypto.digestStringAsync(
+        Crypto.CryptoDigestAlgorithm.SHA256,
+        message,
+        { encoding: Crypto.CryptoEncoding.HEX }
+      );
+      return hash;
+    } catch (error) {
+      console.error('Error hashing message:', error);
+      return message; // Fallback to original message if hashing fails
+    }
+  };
+
+  // Function to decrypt/unhash messages (for display purposes)
+  // Note: SHA256 is one-way, so we'll need to store both hashed and encrypted versions
+  // For now, we'll use a simple encoding method that can be reversed
+  const encodeMessage = (message: string): string => {
+    try {
+      // Simple base64 encoding for demonstration (can be decoded)
+      return btoa(unescape(encodeURIComponent(message)));
+    } catch (error) {
+      console.error('Error encoding message:', error);
+      return message;
+    }
+  };
+
+  const decodeMessage = (encodedMessage: string): string => {
+    try {
+      // Decode base64 back to original message
+      return decodeURIComponent(escape(atob(encodedMessage)));
+    } catch (error) {
+      console.error('Error decoding message:', error);
+      return encodedMessage; // Return as-is if decoding fails
     }
   };
 
@@ -317,16 +356,52 @@ export default function CommunityScreen() {
 
   const fetchCommunityPosts = async (communityId: string) => {
     try {
-      const { data, error } = await supabase
+      console.log('Fetching posts for community:', communityId);
+      
+      // First, get all community posts
+      const { data: posts, error: postsError } = await supabase
         .from('community_posts')
         .select('*')
         .eq('community_id', communityId)
         .order('created_at', { ascending: false });
 
-      if (!error && data) {
+      console.log('Posts result:', { posts, postsError });
+
+      if (postsError) {
+        console.error('Error fetching posts:', postsError);
+        return;
+      }
+
+      if (posts && posts.length > 0) {
+        // Get unique user IDs
+        const userIds = [...new Set(posts.map(post => post.user_id).filter(Boolean))];
+        
+        let postsWithUpdatedNames = posts;
+        
+        if (userIds.length > 0) {
+          // Fetch user names for all post authors
+          const { data: users, error: usersError } = await supabase
+            .from('users')
+            .select('id, full_name')
+            .in('id', userIds);
+
+          console.log('Users data for posts:', { users, usersError });
+
+          if (!usersError && users) {
+            // Update posts with current user names
+            postsWithUpdatedNames = posts.map(post => {
+              const user = users.find(u => u.id === post.user_id);
+              return {
+                ...post,
+                user_name: user?.full_name || post.user_name || 'Unknown User'
+              };
+            });
+          }
+        }
+
         // Fetch likes data for each post
         const postsWithLikes = await Promise.all(
-          data.map(async (post) => {
+          postsWithUpdatedNames.map(async (post) => {
             // Get total likes count
             const { data: likesData, error: likesError } = await supabase
               .from('post_likes')
@@ -350,6 +425,8 @@ export default function CommunityScreen() {
         );
 
         setCommunityPosts(postsWithLikes);
+      } else {
+        setCommunityPosts([]);
       }
     } catch (error) {
       console.error('Error fetching posts:', error);
@@ -473,13 +550,18 @@ export default function CommunityScreen() {
         await joinCommunityIfNotMember(selectedCommunity.id);
       }
 
+      // Encode the message before storing in database
+      const encodedMessage = encodeMessage(barterMessage.trim());
+      console.log('Original message:', barterMessage.trim());
+      console.log('Encoded message:', encodedMessage);
+
       const { error } = await supabase
         .from('barter_messages')
         .insert([{
           post_id: selectedPost.id,
           sender_id: userId,
           sender_name: userName,
-          message: barterMessage.trim(),
+          message: encodedMessage, // Store encoded message
         }]);
 
       if (error) {
@@ -488,10 +570,14 @@ export default function CommunityScreen() {
         return;
       }
 
+      // Refresh the messages list to show the new message
+      fetchBarterMessages(selectedPost.id);
+      
       Alert.alert('Success', 'Barter message sent successfully!');
       setBarterMessage('');
-      setShowBarterModal(false);
-      setSelectedPost(null);
+      // Keep the modal open so user can see the new message
+      // setShowBarterModal(false);
+      // setSelectedPost(null);
     } catch (error) {
       Alert.alert('Error', 'An unexpected error occurred');
       console.error('Error:', error);
@@ -500,14 +586,64 @@ export default function CommunityScreen() {
 
   const fetchBarterMessages = async (postId: string) => {
     try {
-      const { data, error } = await supabase
+      console.log('Fetching barter messages for post:', postId);
+      
+      // First, get all barter messages
+      const { data: messages, error: messagesError } = await supabase
         .from('barter_messages')
         .select('*')
         .eq('post_id', postId)
         .order('created_at', { ascending: true });
 
-      if (!error && data) {
-        setBarterMessages(data);
+      console.log('Barter messages result:', { messages, messagesError });
+
+      if (messagesError) {
+        console.error('Error fetching barter messages:', messagesError);
+        return;
+      }
+
+      if (messages && messages.length > 0) {
+        // Get unique sender IDs
+        const senderIds = [...new Set(messages.map(msg => msg.sender_id).filter(Boolean))];
+        
+        if (senderIds.length > 0) {
+          // Fetch user names for all senders
+          const { data: users, error: usersError } = await supabase
+            .from('users')
+            .select('id, full_name')
+            .in('id', senderIds);
+
+          console.log('Users data for messages:', { users, usersError });
+
+          if (!usersError && users) {
+            // Update messages with current user names and decode messages
+            const updatedMessages = messages.map(msg => {
+              const user = users.find(u => u.id === msg.sender_id);
+              return {
+                ...msg,
+                sender_name: user?.full_name || msg.sender_name || 'Unknown User',
+                message: decodeMessage(msg.message) // Decode the message for display
+              };
+            });
+            setBarterMessages(updatedMessages);
+          } else {
+            // Fallback to original messages if user fetch fails (but still decode)
+            const decodedMessages = messages.map(msg => ({
+              ...msg,
+              message: decodeMessage(msg.message) // Decode the message for display
+            }));
+            setBarterMessages(decodedMessages);
+          }
+        } else {
+          // Decode messages even without user name updates
+          const decodedMessages = messages.map(msg => ({
+            ...msg,
+            message: decodeMessage(msg.message) // Decode the message for display
+          }));
+          setBarterMessages(decodedMessages);
+        }
+      } else {
+        setBarterMessages([]);
       }
     } catch (error) {
       console.error('Error fetching barter messages:', error);

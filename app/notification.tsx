@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -111,24 +111,18 @@ export default function NotificationScreen() {
       }
       let query = supabase.from('chat').select('id, user_name, friend_name, status, created_at');
       if (activeTab === 'friend_request') {
-        // Only friend requests, no store notifications - explicitly clear any store notifications
-        query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName},user_name.eq.${userEmail},user_name.eq.${userFullName}`).eq('status', 'pending');
+        // Show ALL friend requests (pending, accepted, denied) in friend request tab
+        query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName},user_name.eq.${userEmail},user_name.eq.${userFullName}`);
         const { data, error } = await query;
         if (!error && data) {
-          // Only set friend requests, completely ignore store notifications for this tab
+          // Only set friend requests, no store notifications for this tab
           setNotifications(data);
         } else {
           setNotifications([]);
         }
       } else if (activeTab === 'approval') {
-        // For approval tab, combine store notifications with friend request approvals
-        query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName},user_name.eq.${userEmail},user_name.eq.${userFullName}`).eq('status', 'accepted');
-        const { data, error } = await query;
-        const friendNotifications = (!error && data) ? data : [];
-        
-        // Combine store notifications with friend notifications for approval tab
-        const combinedNotifications = [...storeNotifications, ...friendNotifications];
-        setNotifications(combinedNotifications);
+        // For approval tab, show only store notifications (no friend requests)
+        setNotifications(storeNotifications);
       } else {
         // For "all" tab, combine store notifications with all friend requests
         query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName},user_name.eq.${userEmail},user_name.eq.${userFullName}`);
