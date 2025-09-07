@@ -1,6 +1,6 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, ImageBackground, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -56,7 +56,7 @@ function MyJournal() {
       const { data: journalData, error } = await supabase
         .from('journal_entry')
         .select('*')
-        .eq('id', storeStatus.storeData.id)
+        .eq('store_owner_id', storeStatus.storeData.id)
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -97,8 +97,64 @@ function MyJournal() {
   };
 
   const handleEntryPress = (entry: JournalEntry) => {
-    console.log('Pressed entry:', entry.crop);
-    // TODO: Navigate to journal detail screen
+    (navigation as any).navigate('journal-detail', { entryId: entry.id });
+  };
+
+  const handleMenuPress = (entry: JournalEntry, event: any) => {
+    // Stop event propagation to prevent triggering handleEntryPress
+    event.stopPropagation();
+    
+    Alert.alert(
+      'Journal Entry Options',
+      `What would you like to do with "${entry.crop}"?`,
+      [
+        { text: 'View Details', onPress: () => (navigation as any).navigate('journal-detail', { entryId: entry.id }) },
+        { text: 'Edit', onPress: () => (navigation as any).navigate('edit-journal', { entryId: entry.id }) },
+        { 
+          text: 'Delete', 
+          style: 'destructive',
+          onPress: () => confirmDelete(entry)
+        },
+        { text: 'Cancel', style: 'cancel' }
+      ]
+    );
+  };
+
+  const confirmDelete = (entry: JournalEntry) => {
+    Alert.alert(
+      'Delete Journal Entry',
+      `Are you sure you want to delete "${entry.crop}" journal entry? This action cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { 
+          text: 'Delete', 
+          style: 'destructive',
+          onPress: () => deleteEntry(entry.id)
+        }
+      ]
+    );
+  };
+
+  const deleteEntry = async (entryId: string) => {
+    try {
+      const { error } = await supabase
+        .from('journal_entry')
+        .delete()
+        .eq('id', entryId);
+
+      if (error) {
+        console.error('Error deleting journal entry:', error);
+        Alert.alert('Error', 'Failed to delete journal entry.');
+        return;
+      }
+
+      // Refresh the journal entries list
+      fetchJournalEntries();
+      Alert.alert('Success', 'Journal entry deleted successfully.');
+    } catch (error) {
+      console.error('Error:', error);
+      Alert.alert('Error', 'An unexpected error occurred.');
+    }
   };
 
   return (
@@ -147,7 +203,10 @@ function MyJournal() {
                                 <Text style={styles.entryDate}>Date: {entry.date}</Text>
                               )}
                             </View>
-                            <TouchableOpacity style={styles.entryMenuButton}>
+                            <TouchableOpacity 
+                              style={styles.entryMenuButton}
+                              onPress={(event) => handleMenuPress(entry, event)}
+                            >
                               <FontAwesome5 name="ellipsis-v" size={16} color="#fff" />
                             </TouchableOpacity>
                           </View>
@@ -169,7 +228,10 @@ function MyJournal() {
                               <Text style={[styles.entryDate, styles.entryDateNoImage]}>Date: {entry.date}</Text>
                             )}
                           </View>
-                          <TouchableOpacity style={styles.entryMenuButton}>
+                          <TouchableOpacity 
+                            style={styles.entryMenuButton}
+                            onPress={(event) => handleMenuPress(entry, event)}
+                          >
                             <FontAwesome5 name="ellipsis-v" size={16} color="#666" />
                           </TouchableOpacity>
                         </View>

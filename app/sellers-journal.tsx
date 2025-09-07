@@ -2,7 +2,7 @@ import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, ImageBackground, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -85,7 +85,7 @@ export default function JournalScreen() {
       const { data: journalData, error } = await supabase
         .from('journal_entry')
         .select('*')
-        .eq('id', storeStatus.storeData.id)
+        .eq('store_owner_id', storeStatus.storeData.id)
         .order('created_at', { ascending: false })
         .limit(10); // Limit to 10 most recent entries
 

@@ -1,8 +1,9 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
+import * as FileSystem from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { supabase } from '../lib/supabase';
@@ -71,6 +72,27 @@ export default function MyStoreScreen() {
   const [productCategory, setProductCategory] = useState('');
   const [products, setProducts] = useState<DBProduct[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
+  
+  // Helper function to convert image to base64
+  const convertImageToBase64 = async (imageUri: string): Promise<string> => {
+    try {
+      console.log('Converting product image to base64, original URI:', imageUri);
+      
+      // Read the image file as base64
+      const base64 = await FileSystem.readAsStringAsync(imageUri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      
+      // Return as data URI with proper MIME type
+      const dataUri = `data:image/jpeg;base64,${base64}`;
+      console.log('Product image converted to base64, size:', dataUri.length);
+      return dataUri;
+    } catch (error) {
+      console.error('Error converting product image to base64:', error);
+      throw error;
+    }
+  };
+
   const loadProducts = async () => {
     setProductsLoading(true);
     try {
@@ -184,7 +206,15 @@ export default function MyStoreScreen() {
     });
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
-      setSelectedImage(result.assets[0].uri);
+      try {
+        console.log('Original image URI:', result.assets[0].uri);
+        const base64Uri = await convertImageToBase64(result.assets[0].uri);
+        console.log('Setting base64 product image:', base64Uri.substring(0, 50) + '...');
+        setSelectedImage(base64Uri);
+      } catch (error) {
+        console.error('Product image conversion error:', error);
+        Alert.alert('Error', 'Failed to convert image. Please try again.');
+      }
     }
   };
 
@@ -230,6 +260,8 @@ export default function MyStoreScreen() {
         Alert.alert('Error', 'Could not find your store.');
         return;
       }
+
+      console.log('Saving product with base64 image:', selectedImage ? selectedImage.substring(0, 50) + '...' : 'No image');
 
       const { error } = await supabase
         .from('my_products')
@@ -401,6 +433,7 @@ export default function MyStoreScreen() {
                     <Picker.Item label="Seeds" value="Seeds" />
                     <Picker.Item label="Fertilizer" value="Fertilizer" />
                     <Picker.Item label="Farming" value="Farming" />
+                    <Picker.Item label="Fruits" value="Fruits" />
                   </Picker>
                 </View>
                 <Text style={styles.inputLabel}>Description</Text>

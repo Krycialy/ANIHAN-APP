@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { supabase } from '../lib/supabase';
@@ -30,11 +30,20 @@ const CheckoutScreen = () => {
   const router = useRouter();
   const route = useRoute<any>();
   const params = route.params || {};
+  
+  // Handle both cart checkout and direct "Buy Now" checkout
+  const isBuyNow = params.buyNow === true;
   const items: CartItem[] = Array.isArray(params.items) ? params.items : [];
   const total: number = typeof params.total === 'number' ? params.total : 0;
   const address: string = params.address || '';
   const fullName: string = params.fullName || '';
   const phone: string = params.phone || '';
+  
+  // Buy Now specific parameters
+  const productId: string = params.productId || '';
+  const buyNowQuantity: number = params.quantity || 1;
+  const buyNowSubtotal: string = params.subtotal || '0';
+  
   const [message, setMessage] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'pickup' | 'emoney'>('cod');
   const [voucher, setVoucher] = useState('');
@@ -43,6 +52,7 @@ const CheckoutScreen = () => {
   const [checkingSeller, setCheckingSeller] = useState(true);
   const [emoneyImage, setEmoneyImage] = useState<string | null>(null);
   const [emoneyUploading, setEmoneyUploading] = useState(false);
+  const [buyNowProduct, setBuyNowProduct] = useState<any>(null);
   
   const pickEmoneyImage = async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -60,8 +70,44 @@ const CheckoutScreen = () => {
     }
   };
 
+  // Fetch product details for Buy Now scenario
+  useEffect(() => {
+    const fetchBuyNowProduct = async () => {
+      if (isBuyNow && productId) {
+        try {
+          const { data, error } = await supabase
+            .from('my_products')
+            .select('*')
+            .eq('id', productId)
+            .single();
+          
+          if (error) {
+            console.error('Error fetching product:', error);
+            Alert.alert('Error', 'Failed to load product details');
+            return;
+          }
+          
+          setBuyNowProduct(data);
+        } catch (error) {
+          console.error('Error:', error);
+          Alert.alert('Error', 'An unexpected error occurred');
+        }
+      }
+    };
+    
+    fetchBuyNowProduct();
+  }, [isBuyNow, productId]);
+
   useEffect(() => {
     const checkSameSeller = async () => {
+      // For Buy Now scenario, always allow e-money since it's a single seller
+      if (isBuyNow && buyNowProduct) {
+        setAllSameSeller(true);
+        setCheckingSeller(false);
+        return;
+      }
+      
+      // For cart scenario
       if (!items || items.length === 0) {
         setAllSameSeller(false);
         setCheckingSeller(false);
@@ -87,16 +133,23 @@ const CheckoutScreen = () => {
     };
     setCheckingSeller(true);
     checkSameSeller();
-  }, [items]);
+  }, [items, isBuyNow, buyNowProduct]);
 
-  const subtotal = total;
+  // Calculate subtotal based on scenario
+  const subtotal = isBuyNow ? parseFloat(buyNowSubtotal) : total;
   const shipping = 55.0;
   const bagTotal = subtotal + shipping;
 
   const handlePlaceOrder = async () => {
     try {
-      if (!items || items.length === 0) {
+      // Check if we have items for cart checkout or product for buy now
+      if (!isBuyNow && (!items || items.length === 0)) {
         Alert.alert("No items", "Your cart is empty.");
+        return;
+      }
+      
+      if (isBuyNow && (!buyNowProduct || !productId)) {
+        Alert.alert("Error", "Product information is missing.");
         return;
       }
 
@@ -138,12 +191,20 @@ const CheckoutScreen = () => {
         return;
       }
 
-      const orderItems = items.map(i => ({
-        order_id: orderInsertData.id,
-        product_id: i.product_id, 
-        quantity: i.quantity,
-        price: i.price,
-      }));
+      // Create order items based on scenario
+      const orderItems = isBuyNow 
+        ? [{
+            order_id: orderInsertData.id,
+            product_id: productId,
+            quantity: buyNowQuantity,
+            price: buyNowProduct?.price ? parseFloat(buyNowProduct.price) : 0,
+          }]
+        : items.map(i => ({
+            order_id: orderInsertData.id,
+            product_id: i.product_id, 
+            quantity: i.quantity,
+            price: i.price,
+          }));
 
       const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       for (const item of orderItems) {
@@ -163,13 +224,15 @@ const CheckoutScreen = () => {
         return;
       }
 
-      const { error: deleteCartError } = await supabase
-        .from('add_to_cart')
-        .delete()
-        .eq('user_email', currentUser.email);
-      if (deleteCartError) {
-        console.error(deleteCartError);
-       
+      // Only delete cart items if this is a cart checkout (not Buy Now)
+      if (!isBuyNow) {
+        const { error: deleteCartError } = await supabase
+          .from('add_to_cart')
+          .delete()
+          .eq('user_email', currentUser.email);
+        if (deleteCartError) {
+          console.error(deleteCartError);
+        }
       }
 
       router.push({ pathname: '/checkout-confirmation', params: { orderId: orderInsertData.id } });
@@ -230,15 +293,39 @@ const CheckoutScreen = () => {
 
         <View style={styles.itemsSection}>
           <Text style={styles.itemsTitle}>Items to Checkout</Text>
-          {items.length === 0 ? (
-            <Text style={styles.noItemsText}>No items selected.</Text>
+          {isBuyNow ? (
+            // Show Buy Now product
+            buyNowProduct ? (
+              <View style={styles.cartItem}>
+                {buyNowProduct.image_url ? (
+                  <Image source={{ uri: buyNowProduct.image_url }} style={styles.itemImage} />
+                ) : (
+                  <View style={styles.itemPlaceholder}>
+                    <FontAwesome5 name="box" size={24} color="#bbb" />
+                  </View>
+                )}
+                <View style={styles.itemInfo}>
+                  <Text style={styles.itemName}>{buyNowProduct.name}</Text>
+                  <Text style={styles.itemPrice}>₱{buyNowProduct.price}</Text>
+                  <Text style={styles.itemQuantity}>Quantity: {buyNowQuantity}</Text>
+                  <Text style={styles.itemSubtotal}>Subtotal: ₱{buyNowSubtotal}</Text>
+                </View>
+              </View>
+            ) : (
+              <Text style={styles.noItemsText}>Loading product...</Text>
+            )
           ) : (
-            <FlatList
-              data={items}
-              keyExtractor={(item) => item.id}
-              renderItem={renderItem}
-              scrollEnabled={false}
-            />
+            // Show cart items
+            items.length === 0 ? (
+              <Text style={styles.noItemsText}>No items selected.</Text>
+            ) : (
+              <FlatList
+                data={items}
+                keyExtractor={(item) => item.id}
+                renderItem={renderItem}
+                scrollEnabled={false}
+              />
+            )
           )}
         </View>
 
@@ -669,6 +756,21 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: 'bold',
     fontSize: 15,
+  },
+  itemInfo: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  itemQuantity: {
+    color: '#666',
+    fontSize: 14,
+    marginTop: 2,
+  },
+  itemSubtotal: {
+    color: '#4CAF50',
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: 2,
   },
 });
 

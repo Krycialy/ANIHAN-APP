@@ -1,7 +1,7 @@
 import { FontAwesome5 } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
-import React, { useEffect, useState } from 'react';
-import { Alert, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { checkStoreStatus } from '../lib/storeUtils';
@@ -24,6 +24,7 @@ function TaskScreen() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [activeTab, setActiveTab] = useState<'daily' | 'priority'>('daily');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const navigation = useNavigation();
 
@@ -41,6 +42,19 @@ function TaskScreen() {
     fetchTasks();
   }, []);
 
+  // Refresh tasks when screen comes into focus (e.g., after creating a new task)
+  useFocusEffect(
+    useCallback(() => {
+      fetchTasks();
+    }, [])
+  );
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchTasks();
+    setRefreshing(false);
+  }, []);
+
   const fetchTasks = async () => {
     try {
       setLoading(true);
@@ -53,11 +67,14 @@ function TaskScreen() {
         return;
       }
 
-      // Fetch tasks for this store owner
+      const userId = storeStatus.storeData.user_id;
+      console.log('Fetching tasks for user_id:', userId);
+
+      // Fetch tasks for this user (updated to work with new schema)
       const { data: tasksData, error } = await supabase
         .from('add_task')
         .select('*')
-        .eq('id', storeStatus.storeData.id)
+        .eq('user_id', userId)
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -143,7 +160,13 @@ function TaskScreen() {
         onBackPress={() => navigation.goBack()}
       />
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView 
+        style={styles.content} 
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+      >
      
         <View style={styles.dateHeader}>
           <Text style={styles.dateText}>{currentMonth}, {currentYear}</Text>
@@ -193,7 +216,7 @@ function TaskScreen() {
             onPress={() => setActiveTab('daily')}
           >
             <Text style={[styles.tabText, activeTab === 'daily' && styles.activeTabText]}>
-              Daily Task
+              Daily Task ({tasks.filter(t => t.category === 'daily').length})
             </Text>
           </TouchableOpacity>
           <TouchableOpacity 
@@ -201,7 +224,7 @@ function TaskScreen() {
             onPress={() => setActiveTab('priority')}
           >
             <Text style={[styles.tabText, activeTab === 'priority' && styles.activeTabText]}>
-              Priority Task
+              Priority Task ({tasks.filter(t => t.category === 'priority').length})
             </Text>
           </TouchableOpacity>
         </View>
@@ -226,12 +249,35 @@ function TaskScreen() {
                 activeOpacity={0.7}
               >
                 <View style={styles.taskContent}>
-                  <Text style={styles.taskText}>
-                    {task.title}
-                  </Text>
-                  <Text style={styles.taskDescription} numberOfLines={1}>
-                    {task.description}
-                  </Text>
+                  <View style={styles.taskHeader}>
+                    <Text style={styles.taskText}>
+                      {task.title}
+                    </Text>
+                    <View style={[styles.categoryIndicator, task.category === 'priority' && styles.priorityIndicator]}>
+                      <Text style={styles.categoryIndicatorText}>
+                        {task.category === 'daily' ? 'D' : 'P'}
+                      </Text>
+                    </View>
+                  </View>
+                  {task.description && (
+                    <Text style={styles.taskDescription} numberOfLines={1}>
+                      {task.description}
+                    </Text>
+                  )}
+                  {(task.start || task.end) && (
+                    <View style={styles.taskDates}>
+                      {task.start && (
+                        <Text style={styles.taskDate}>
+                          <FontAwesome5 name="calendar" size={12} color="#4CAF50" /> {formatDate(task.start)}
+                        </Text>
+                      )}
+                      {task.end && task.start !== task.end && (
+                        <Text style={styles.taskDate}>
+                          to {formatDate(task.end)}
+                        </Text>
+                      )}
+                    </View>
+                  )}
                 </View>
                 <FontAwesome5 name="chevron-right" size={12} color="#bbb" />
               </TouchableOpacity>
@@ -705,6 +751,39 @@ const styles = StyleSheet.create({
     color: '#999',
     marginTop: 8,
     textAlign: 'center',
+  },
+  taskHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  categoryIndicator: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#4CAF50',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  priorityIndicator: {
+    backgroundColor: '#ff9800',
+  },
+  categoryIndicatorText: {
+    fontSize: 10,
+    fontWeight: 'bold',
+    color: '#fff',
+  },
+  taskDates: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    gap: 8,
+  },
+  taskDate: {
+    fontSize: 12,
+    color: '#4CAF50',
+    fontWeight: '500',
   },
 });
 

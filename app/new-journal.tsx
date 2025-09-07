@@ -1,7 +1,9 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
+import * as Crypto from 'expo-crypto';
+import * as FileSystem from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -68,6 +70,26 @@ function NewJournal() {
     return true;
   };
 
+  // Helper function to convert image to base64
+  const convertImageToBase64 = async (imageUri: string): Promise<string> => {
+    try {
+      console.log('Converting image to base64, original URI:', imageUri);
+      
+      // Read the image file as base64
+      const base64 = await FileSystem.readAsStringAsync(imageUri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      
+      // Return as data URI with proper MIME type
+      const dataUri = `data:image/jpeg;base64,${base64}`;
+      console.log('Image converted to base64, size:', dataUri.length, 'First 100 chars:', dataUri.substring(0, 100));
+      return dataUri;
+    } catch (error) {
+      console.error('Error converting image to base64:', error);
+      throw error;
+    }
+  };
+
   const pickImage = async () => {
     const hasPermission = await requestPermissions();
     if (!hasPermission) return;
@@ -98,7 +120,15 @@ function NewJournal() {
     });
 
     if (!result.canceled && result.assets[0]) {
-      setSelectedImages(prev => [...prev, result.assets[0].uri]);
+      console.log('Camera result URI:', result.assets[0].uri);
+      try {
+        const base64Uri = await convertImageToBase64(result.assets[0].uri);
+        console.log('Setting base64 image from camera:', base64Uri.substring(0, 50) + '...');
+        setSelectedImages(prev => [...prev, base64Uri]);
+      } catch (error) {
+        console.error('Camera image conversion error:', error);
+        Alert.alert('Error', 'Failed to convert image. Please try again.');
+      }
     }
   };
 
@@ -111,11 +141,20 @@ function NewJournal() {
     });
 
     if (!result.canceled && result.assets[0]) {
-      setSelectedImages(prev => [...prev, result.assets[0].uri]);
+      console.log('Library result URI:', result.assets[0].uri);
+      try {
+        const base64Uri = await convertImageToBase64(result.assets[0].uri);
+        console.log('Setting base64 image from library:', base64Uri.substring(0, 50) + '...');
+        setSelectedImages(prev => [...prev, base64Uri]);
+      } catch (error) {
+        console.error('Library image conversion error:', error);
+        Alert.alert('Error', 'Failed to convert image. Please try again.');
+      }
     }
   };
 
   const removeImage = (index: number) => {
+    // Simply remove from the selected images array since we're using base64
     setSelectedImages(prev => prev.filter((_, i) => i !== index));
   };
 
@@ -134,8 +173,12 @@ function NewJournal() {
     try {
       setLoading(true);
 
+      // Generate unique UUID for journal entry
+      const journalId = Crypto.randomUUID();
+
       // Prepare journal entry data for database insertion
       const journalData = {
+        id: journalId, // Unique primary key
         name: formData.farmerName.trim(),
         number: formData.contactNumber.trim(),
         location: formData.location.trim(),
@@ -144,11 +187,12 @@ function NewJournal() {
         value: formData.targetValue.trim() || null,
         harvest: formData.harvestTiming.trim() || null,
         image: selectedImages.length > 0 ? JSON.stringify(selectedImages) : null,
-        id: storeOwnerId, // Foreign key to store-owner table
+        store_owner_id: storeOwnerId, // Foreign key to store-owner table
         created_at: new Date().toISOString()
       };
 
-      console.log('Creating journal entry:', journalData);
+      console.log('Creating journal entry with images:', selectedImages.map(img => img.substring(0, 50) + '...'));
+      console.log('Journal data image field:', journalData.image?.substring(0, 100) + '...');
 
       // Insert journal entry into database
       const { data, error } = await supabase

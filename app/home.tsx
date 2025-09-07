@@ -2,8 +2,8 @@ import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -27,6 +27,21 @@ interface Product {
   image: string;
   isFavorite: boolean;
   category?: string;
+  price?: string;
+  quantity?: string;
+  description?: string;
+  discount?: string;
+}
+
+interface ProductDetail {
+  id: string;
+  name: string;
+  price: string;
+  quantity: string;
+  category: string;
+  description: string;
+  discount: string;
+  image_url: string;
 }
 
 export default function HomeScreen() {
@@ -108,7 +123,8 @@ export default function HomeScreen() {
   ]);
 
   const categories: { id: string; name: string; icon: string; iconColor: string }[] = [
-    { id: '1', name: 'Vegetables', icon: 'carrot', iconColor: '#FF9800' },
+    { id: '0', name: 'All', icon: 'th-large', iconColor: '#4CAF50' },
+    { id: '1', name: 'Vegetable', icon: 'carrot', iconColor: '#FF9800' },
     { id: '2', name: 'Sapling', icon: 'seedling', iconColor: '#4CAF50' },
     { id: '3', name: 'Seeds', icon: 'lemon', iconColor: '#FFD600' },
     { id: '4', name: 'Fertilizer', icon: 'flask', iconColor: '#8BC34A' },
@@ -116,10 +132,42 @@ export default function HomeScreen() {
     { id: '6', name: 'Fruits', icon: 'apple-alt', iconColor: '#E91E63' },
   ];
 
+  const getProductsByCategory = (category: string) => {
+    if (category === 'All') {
+      return products;
+    }
+    return products.filter(product => product.category === category);
+  };
+
+  const fetchProductDetail = async (productId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('my_products')
+        .select('*')
+        .eq('id', productId)
+        .single();
+      
+      if (error) {
+        Alert.alert('Error', 'Failed to load product details');
+        return;
+      }
+      
+      setSelectedProduct(data);
+      setShowProductDetail(true);
+    } catch (error) {
+      Alert.alert('Error', 'Failed to load product details');
+    }
+  };
+
   const [products, setProducts] = useState<Product[]>([]);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [searchText, setSearchText] = useState('');
   const [userId, setUserId] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [showProductDetail, setShowProductDetail] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<ProductDetail | null>(null);
+  const [showQuantityModal, setShowQuantityModal] = useState(false);
+  const [selectedQuantity, setSelectedQuantity] = useState(1);
 
   useEffect(() => {
     const fetchUserId = async () => {
@@ -171,6 +219,7 @@ export default function HomeScreen() {
               isFavorite: favoriteIds.includes(item.id),
               category: item.category,
             }));
+          
           setProducts(filtered);
           setAllProducts(filtered);
         }
@@ -368,21 +417,43 @@ export default function HomeScreen() {
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Products</Text>
           </View>
+          
+          {/* Category Tabs */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryTabs}>
+            {categories.map((category) => (
+              <TouchableOpacity
+                key={category.id}
+                style={[
+                  styles.categoryTab,
+                  selectedCategory === category.name && styles.activeCategoryTab
+                ]}
+                onPress={() => setSelectedCategory(category.name)}
+              >
+                <Text style={[
+                  styles.categoryTabText,
+                  selectedCategory === category.name && styles.activeCategoryTabText
+                ]}>
+                  {category.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          {/* Products by Category */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.productsScroll}>
             <View style={styles.productsContainer}>
-              {products.length === 0 ? (
+              {getProductsByCategory(selectedCategory).length === 0 ? (
                 <View style={styles.noProductsContainer}>
-                  <Text style={styles.noProductsText}>No products found.</Text>
+                  <Text style={styles.noProductsText}>
+                    {selectedCategory === 'All' ? 'No products found.' : `No ${selectedCategory.toLowerCase()} products found.`}
+                  </Text>
                 </View>
               ) : (
-                products.map((product) => (
+                getProductsByCategory(selectedCategory).map((product) => (
                   <TouchableOpacity
                     key={product.id}
                     style={styles.productCard}
-                    onPress={() => {
-                      
-                      router.push(`/category?category=${encodeURIComponent(product.category || '')}&openModal=true&productId=${product.id}`);
-                    }}
+                    onPress={() => fetchProductDetail(product.id)}
                   >
                     <View style={styles.productImageContainer}>
                       <View style={styles.productImage}>
@@ -422,12 +493,261 @@ export default function HomeScreen() {
                 ))
               )}
             </View>
-
           </ScrollView>
         </View>
 
         <View style={{ height: 100 }} />
       </ScrollView>
+
+      {/* Product Detail Modal */}
+      <Modal
+        visible={showProductDetail}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setShowProductDetail(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContainer}>
+            {selectedProduct && (
+              <ScrollView showsVerticalScrollIndicator={false}>
+                {/* Modal Header */}
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Product Details</Text>
+                  <TouchableOpacity 
+                    style={styles.closeButton}
+                    onPress={() => setShowProductDetail(false)}
+                  >
+                    <FontAwesome5 name="times" size={20} color="#666" />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Product Image */}
+                <View style={styles.productDetailImageContainer}>
+                  {selectedProduct.image_url ? (
+                    <Image 
+                      source={{ uri: selectedProduct.image_url }} 
+                      style={styles.productDetailImage}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View style={styles.placeholderImage}>
+                      <FontAwesome5 name="image" size={50} color="#ccc" />
+                      <Text style={styles.placeholderText}>No Image</Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* Product Info */}
+                <View style={styles.productDetailInfo}>
+                  <Text style={styles.productDetailName}>{selectedProduct.name}</Text>
+                  <View style={styles.productDetailRow}>
+                    <Text style={styles.productDetailLabel}>Price:</Text>
+                    <Text style={styles.productDetailPrice}>₱{selectedProduct.price}</Text>
+                  </View>
+                  <View style={styles.productDetailRow}>
+                    <Text style={styles.productDetailLabel}>Category:</Text>
+                    <Text style={styles.productDetailValue}>{selectedProduct.category}</Text>
+                  </View>
+                  <View style={styles.productDetailRow}>
+                    <Text style={styles.productDetailLabel}>Quantity:</Text>
+                    <Text style={styles.productDetailValue}>{selectedProduct.quantity}</Text>
+                  </View>
+                  {selectedProduct.discount && (
+                    <View style={styles.productDetailRow}>
+                      <Text style={styles.productDetailLabel}>Discount:</Text>
+                      <Text style={styles.productDetailDiscount}>{selectedProduct.discount}%</Text>
+                    </View>
+                  )}
+                  {selectedProduct.description && (
+                    <View style={styles.descriptionContainer}>
+                      <Text style={styles.productDetailLabel}>Description:</Text>
+                      <Text style={styles.productDescription}>{selectedProduct.description}</Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* Action Buttons */}
+                <View style={styles.modalActions}>
+                  <TouchableOpacity 
+                    style={styles.addToCartButton}
+                    onPress={async () => {
+                      if (!userId) {
+                        Alert.alert('Error', 'Please login to add items to cart');
+                        return;
+                      }
+                      
+                      try {
+                        // Get current user email
+                        const currentUserString = await AsyncStorage.getItem('currentUser');
+                        if (!currentUserString) {
+                          Alert.alert('Error', 'User session not found');
+                          return;
+                        }
+                        const currentUser = JSON.parse(currentUserString);
+                        
+                        // Add to cart in database
+                        const { error } = await supabase
+                          .from('add_to_cart')
+                          .insert([{
+                            product_id: selectedProduct.id,
+                            name: selectedProduct.name,
+                            price: parseFloat(selectedProduct.price),
+                            quantity: 1,
+                            category: selectedProduct.category,
+                            description: selectedProduct.description || '',
+                            discount: selectedProduct.discount ? parseFloat(selectedProduct.discount) : null,
+                            image_url: selectedProduct.image_url,
+                            user_email: currentUser.email,
+                          }]);
+
+                        if (error) {
+                          console.error('Error adding to cart:', error);
+                          Alert.alert('Error', 'Failed to add item to cart');
+                          return;
+                        }
+
+                        Alert.alert(
+                          'Added to Cart', 
+                          `${selectedProduct.name} has been added to your cart!`,
+                          [
+                            { text: 'Continue Shopping', style: 'cancel' },
+                            { 
+                              text: 'Go to Cart', 
+                              onPress: () => {
+                                setShowProductDetail(false);
+                                (navigation as any).navigate('cart');
+                              }
+                            }
+                          ]
+                        );
+                        setShowProductDetail(false);
+                      } catch (error) {
+                        console.error('Error:', error);
+                        Alert.alert('Error', 'An unexpected error occurred');
+                      }
+                    }}
+                  >
+                    <FontAwesome5 name="shopping-cart" size={16} color="#fff" />
+                    <Text style={styles.addToCartText}>Add to Cart</Text>
+                  </TouchableOpacity>
+                  
+                  <TouchableOpacity 
+                    style={styles.favoriteButton}
+                    onPress={async () => {
+                      if (!userId) {
+                        Alert.alert('Error', 'Please login to add to favorites');
+                        return;
+                      }
+                      
+                      try {
+                        await supabase
+                          .from('my_favorite')
+                          .insert([{
+                            user_id: userId,
+                            product_id: selectedProduct.id,
+                          }]);
+                        Alert.alert('Added to Favorites', `${selectedProduct.name} has been added to your favorites!`);
+                      } catch (error) {
+                        Alert.alert('Error', 'Failed to add to favorites');
+                      }
+                    }}
+                  >
+                    <FontAwesome5 name="heart" size={16} color="#4CAF50" />
+                    <Text style={styles.favoriteButtonText}>Add to Favorites</Text>
+                  </TouchableOpacity>
+                </View>
+                
+                <TouchableOpacity 
+                  style={styles.buyNowButton}
+                  onPress={() => {
+                    setShowQuantityModal(true);
+                  }}
+                >
+                  <FontAwesome5 name="credit-card" size={16} color="#fff" />
+                  <Text style={styles.buyNowText}>Buy Now</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Quantity Selection Modal */}
+      <Modal
+        visible={showQuantityModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowQuantityModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.quantityModalContent}>
+            <Text style={styles.quantityModalTitle}>Select Quantity</Text>
+            
+            {selectedProduct && (
+              <View style={styles.productSummary}>
+                <Text style={styles.productSummaryName}>{selectedProduct.name}</Text>
+                <Text style={styles.productSummaryPrice}>₱{selectedProduct.price}</Text>
+              </View>
+            )}
+            
+            <View style={styles.quantitySelector}>
+              <TouchableOpacity 
+                style={styles.quantityButton}
+                onPress={() => setSelectedQuantity(Math.max(1, selectedQuantity - 1))}
+              >
+                <Text style={styles.quantityButtonText}>-</Text>
+              </TouchableOpacity>
+              
+              <Text style={styles.quantityText}>{selectedQuantity}</Text>
+              
+              <TouchableOpacity 
+                style={styles.quantityButton}
+                onPress={() => setSelectedQuantity(selectedQuantity + 1)}
+              >
+                <Text style={styles.quantityButtonText}>+</Text>
+              </TouchableOpacity>
+            </View>
+            
+            {selectedProduct && (
+              <View style={styles.subtotalContainer}>
+                <Text style={styles.subtotalLabel}>Subtotal:</Text>
+                <Text style={styles.subtotalAmount}>
+                  ₱{(parseFloat(selectedProduct.price) * selectedQuantity).toFixed(2)}
+                </Text>
+              </View>
+            )}
+            
+            <View style={styles.quantityModalActions}>
+              <TouchableOpacity 
+                style={styles.cancelButton}
+                onPress={() => {
+                  setShowQuantityModal(false);
+                  setSelectedQuantity(1);
+                }}
+              >
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity 
+                style={styles.proceedButton}
+                onPress={() => {
+                  setShowQuantityModal(false);
+                  setShowProductDetail(false);
+                  setSelectedQuantity(1);
+                  (navigation as any).navigate('checkout', { 
+                    productId: selectedProduct?.id,
+                    quantity: selectedQuantity,
+                    buyNow: true,
+                    subtotal: selectedProduct ? (parseFloat(selectedProduct.price) * selectedQuantity).toFixed(2) : '0'
+                  });
+                }}
+              >
+                <Text style={styles.proceedButtonText}>Proceed to Checkout</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <BottomNavigation activeTab="home" />
     </View>
@@ -712,5 +1032,292 @@ const styles = StyleSheet.create({
     color: '#888',
     fontSize: 16,
     fontWeight: '500',
+  },
+  categoryTabs: {
+    paddingLeft: 16,
+    marginBottom: 16,
+  },
+  categoryTab: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    marginRight: 12,
+    backgroundColor: '#f5f5f5',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  activeCategoryTab: {
+    backgroundColor: '#4CAF50',
+    borderColor: '#4CAF50',
+  },
+  categoryTabText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#666',
+  },
+  activeCategoryTabText: {
+    color: '#fff',
+    fontWeight: '600',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 20,
+    margin: 20,
+    maxHeight: '80%',
+    width: '90%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  closeButton: {
+    padding: 8,
+  },
+  productDetailImageContainer: {
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  productDetailImage: {
+    width: 200,
+    height: 200,
+    borderRadius: 12,
+    backgroundColor: '#f5f5f5',
+  },
+  placeholderImage: {
+    width: 200,
+    height: 200,
+    borderRadius: 12,
+    backgroundColor: '#f5f5f5',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  placeholderText: {
+    marginTop: 8,
+    color: '#ccc',
+    fontSize: 14,
+  },
+  productDetailInfo: {
+    marginBottom: 20,
+  },
+  productDetailName: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  productDetailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f5f5f5',
+  },
+  productDetailLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#666',
+  },
+  productDetailPrice: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#4CAF50',
+  },
+  productDetailValue: {
+    fontSize: 16,
+    color: '#333',
+  },
+  productDetailDiscount: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#f44336',
+  },
+  descriptionContainer: {
+    marginTop: 16,
+  },
+  productDescription: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+    marginTop: 8,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 20,
+    marginBottom: 16,
+  },
+  buyNowButton: {
+    flex: 1,
+    backgroundColor: '#FF9800',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 8,
+    gap: 8,
+  },
+  buyNowText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  addToCartButton: {
+    flex: 1,
+    backgroundColor: '#4CAF50',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 8,
+    gap: 8,
+  },
+  addToCartText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  favoriteButton: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderWidth: 2,
+    borderColor: '#4CAF50',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 8,
+    gap: 8,
+  },
+  favoriteButtonText: {
+    color: '#4CAF50',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  quantityModalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 24,
+    margin: 20,
+    maxWidth: 350,
+    width: '90%',
+  },
+  quantityModalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  productSummary: {
+    alignItems: 'center',
+    marginBottom: 20,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  productSummaryName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 4,
+  },
+  productSummaryPrice: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#4CAF50',
+  },
+  quantitySelector: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+    gap: 20,
+  },
+  quantityButton: {
+    width: 40,
+    height: 40,
+    backgroundColor: '#4CAF50',
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  quantityButtonText: {
+    color: '#fff',
+    fontSize: 20,
+    fontWeight: 'bold',
+  },
+  quantityText: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#333',
+    minWidth: 40,
+    textAlign: 'center',
+  },
+  subtotalContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    marginBottom: 20,
+  },
+  subtotalLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+  },
+  subtotalAmount: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#4CAF50',
+  },
+  quantityModalActions: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  cancelButton: {
+    flex: 1,
+    backgroundColor: '#f5f5f5',
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  cancelButtonText: {
+    color: '#666',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  proceedButton: {
+    flex: 2,
+    backgroundColor: '#FF6B35',
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  proceedButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
   },
 });

@@ -2,7 +2,8 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useNavigation } from '@react-navigation/native';
-import React, { useEffect, useState } from 'react';
+import * as Crypto from 'expo-crypto';
+import { useEffect, useState } from 'react';
 import { Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { checkStoreStatus } from '../lib/storeUtils';
@@ -17,6 +18,7 @@ function AddTaskJournalScreen() {
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
   const [storeOwnerId, setStoreOwnerId] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
 
   const navigation = useNavigation();
 
@@ -31,6 +33,10 @@ function AddTaskJournalScreen() {
         if (storeStatus.hasStore && storeStatus.storeData) {
           console.log('Store data from storeUtils:', storeStatus.storeData);
           setStoreOwnerId(storeStatus.storeData.id);
+          
+          // Use the user_id from the store data since that's the current user
+          setUserId(storeStatus.storeData.user_id);
+          console.log('Setting userId from store data:', storeStatus.storeData.user_id);
           return;
         }
 
@@ -67,6 +73,7 @@ function AddTaskJournalScreen() {
           if (storeOwner) {
             console.log('Store owner found:', storeOwner);
             setStoreOwnerId(storeOwner.id);
+            setUserId(user.id); // Set the user ID for tasks
           } else {
             console.log('No store owner data returned');
             Alert.alert('Error', 'Store owner data not found.');
@@ -135,26 +142,35 @@ function AddTaskJournalScreen() {
       return;
     }
 
+    if (!userId) {
+      Alert.alert('Error', 'User not found. Please log in again.');
+      return;
+    }
+
     if (!storeOwnerId) {
       Alert.alert('Error', 'Store owner not found. Please complete store registration.');
       return;
     }
 
     try {
+      // Generate a unique UUID for each task to allow multiple tasks
+      const taskId = Crypto.randomUUID();
+      
       // Prepare task data for database insertion
       const taskData = {
+        id: taskId, // Unique UUID for each task
         title: newTaskTitle.trim(),
         description: newTaskDescription.trim(),
-        start: newTaskStartDate.toISOString(),
-        end: newTaskEndDate.toISOString(),
-        category: newTaskCategory,
-        id: storeOwnerId, // Foreign key to store-owner table
-        created_at: new Date().toISOString()
+        start: newTaskStartDate.toISOString().split('T')[0], // Format as date only
+        end: newTaskEndDate.toISOString().split('T')[0], // Format as date only
+        category: newTaskCategory, // 'daily' or 'priority'
+        user_id: userId, // Link task to the user
+        store_owner_id: storeOwnerId, // Link task to the store owner
       };
 
       console.log('Creating task:', taskData);
 
-      // Insert task into add_task table
+      // Insert the new task (each task gets a unique ID)
       const { data, error } = await supabase
         .from('add_task')
         .insert([taskData])
@@ -162,7 +178,16 @@ function AddTaskJournalScreen() {
 
       if (error) {
         console.error('Error creating task:', error);
-        Alert.alert('Error', 'Failed to create task. Please try again.');
+        
+        // If it's a foreign key constraint error, provide helpful message
+        if (error.code === '23503') {
+          Alert.alert(
+            'Database Configuration Issue', 
+            'The database schema needs to be updated to support multiple tasks. Please run the SQL commands in fix_add_task_schema.sql file.'
+          );
+        } else {
+          Alert.alert('Error', 'Failed to create task. Please try again.');
+        }
         return;
       }
 
