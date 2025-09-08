@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, FlatList, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -36,6 +36,21 @@ export default function OrdersToPayScreen() {
   const navigation = useNavigation();
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [selectedOrderId, setSelectedOrderId] = useState<string>('');
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [customReason, setCustomReason] = useState('');
+
+  const cancellationReasons = [
+    'Changed my mind',
+    'Found a better deal elsewhere',
+    'Order was placed by mistake',
+    'Delivery time too long',
+    'Product no longer needed',
+    'Financial constraints',
+    'Other (please specify)'
+  ];
 
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -109,6 +124,76 @@ export default function OrdersToPayScreen() {
     }
   };
 
+  const cancelOrder = async (orderId: string) => {
+    // Find the order to check its creation time
+    const order = orders.find(o => o.id === orderId);
+    if (!order) {
+      Alert.alert('Error', 'Order not found.');
+      return;
+    }
+
+    // Check if order is within 24 hours of creation
+    const orderTime = new Date(order.created_at).getTime();
+    const currentTime = new Date().getTime();
+    const hoursDifference = (currentTime - orderTime) / (1000 * 60 * 60);
+
+    if (hoursDifference > 24) {
+      Alert.alert(
+        'Cannot Cancel Order',
+        'Orders cannot be cancelled after 24 hours of placement. Please contact customer support for assistance.',
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
+    // Show cancellation reason modal
+    setSelectedOrderId(orderId);
+    setSelectedOrder(order);
+    setCancelReason('');
+    setCustomReason('');
+    setShowCancelModal(true);
+  };
+
+  const handleCancelConfirm = async () => {
+    if (!cancelReason) {
+      Alert.alert('Error', 'Please select a reason for cancellation.');
+      return;
+    }
+
+    if (cancelReason === 'Other (please specify)' && !customReason.trim()) {
+      Alert.alert('Error', 'Please specify your reason for cancellation.');
+      return;
+    }
+
+    try {
+      const finalReason = cancelReason === 'Other (please specify)' 
+        ? customReason.trim() 
+        : cancelReason;
+
+      const { error } = await supabase
+        .from('orders')
+        .update({ 
+          status: 'pending_cancellation',
+          cancellation_reason: finalReason,
+          cancellation_requested_at: new Date().toISOString()
+        })
+        .eq('id', selectedOrderId);
+
+      if (error) {
+        console.error('Error cancelling order:', error);
+        Alert.alert('Error', 'Failed to cancel order. Please try again.');
+        return;
+      }
+
+      setShowCancelModal(false);
+      Alert.alert('Cancellation Request Sent', 'Your cancellation request has been sent to the seller for review.');
+      loadToPayOrders(); // Refresh the orders list
+    } catch (error) {
+      console.error('Error cancelling order:', error);
+      Alert.alert('Error', 'An unexpected error occurred.');
+    }
+  };
+
   const getStatusColor = (status: string) => {
     switch (status?.toLowerCase()) {
       case 'pending':
@@ -121,6 +206,8 @@ export default function OrdersToPayScreen() {
         return '#4CAF50';
       case 'cancelled':
         return '#F44336';
+      case 'pending_cancellation':
+        return '#FF5722';
       default:
         return '#666';
     }
@@ -188,6 +275,16 @@ export default function OrdersToPayScreen() {
         <FontAwesome5 name="money-bill-wave" size={12} color="#666" style={{ marginRight: 4 }} />
         <Text style={styles.paymentMethodText}>Cash on Delivery</Text>
       </View>
+
+      <View style={styles.actionButtonContainer}>
+        <TouchableOpacity 
+          style={styles.cancelButton}
+          onPress={() => cancelOrder(item.id)}
+        >
+          <FontAwesome5 name="times" size={14} color="#fff" style={{ marginRight: 6 }} />
+          <Text style={styles.cancelButtonText}>Cancel Order</Text>
+        </TouchableOpacity>
+      </View>
     </TouchableOpacity>
   );
 
@@ -227,6 +324,91 @@ export default function OrdersToPayScreen() {
       </View>
 
       <BottomNavigation activeTab="profile" />
+
+      {/* Cancellation Reason Modal */}
+      <Modal
+        visible={showCancelModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowCancelModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.cancelModal}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Cancel Order</Text>
+              <TouchableOpacity 
+                onPress={() => setShowCancelModal(false)}
+                style={styles.closeButton}
+              >
+                <FontAwesome5 name="times" size={20} color="#666" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.modalSubtitle}>
+              Please select a reason for cancelling this order:
+            </Text>
+
+            <ScrollView 
+              style={styles.reasonsList}
+              showsVerticalScrollIndicator={true}
+              nestedScrollEnabled={true}
+            >
+              {cancellationReasons.map((reason, index) => (
+                <TouchableOpacity
+                  key={index}
+                  style={[
+                    styles.reasonItem,
+                    cancelReason === reason && styles.reasonItemSelected
+                  ]}
+                  onPress={() => setCancelReason(reason)}
+                >
+                  <View style={[
+                    styles.radioButton,
+                    cancelReason === reason && styles.radioButtonSelected
+                  ]}>
+                    {cancelReason === reason && (
+                      <View style={styles.radioButtonInner} />
+                    )}
+                  </View>
+                  <Text style={[
+                    styles.reasonText,
+                    cancelReason === reason && styles.reasonTextSelected
+                  ]}>
+                    {reason}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            {cancelReason === 'Other (please specify)' && (
+              <TextInput
+                style={styles.customReasonInput}
+                placeholder="Please specify your reason..."
+                value={customReason}
+                onChangeText={setCustomReason}
+                multiline
+                numberOfLines={3}
+                textAlignVertical="top"
+              />
+            )}
+
+            <View style={styles.modalButtons}>
+              <TouchableOpacity
+                style={styles.modalCancelButton}
+                onPress={() => setShowCancelModal(false)}
+              >
+                <Text style={styles.modalCancelButtonText}>Keep Order</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalConfirmButton}
+                onPress={handleCancelConfirm}
+              >
+                <Text style={styles.modalConfirmButtonText}>Cancel Order</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -393,5 +575,139 @@ const styles = StyleSheet.create({
   paymentMethodText: {
     fontSize: 12,
     color: '#666',
+  },
+  actionButtonContainer: {
+    alignItems: 'flex-end',
+    marginTop: 8,
+  },
+  cancelButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F44336',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+  },
+  cancelButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  // Modal styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  cancelModal: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 20,
+    width: '100%',
+    maxHeight: '80%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  closeButton: {
+    padding: 4,
+  },
+  modalSubtitle: {
+    fontSize: 16,
+    color: '#666',
+    marginBottom: 20,
+  },
+  reasonsList: {
+    maxHeight: 300,
+    marginBottom: 12,
+    paddingVertical: 4,
+  },
+  reasonItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    marginBottom: 8,
+  },
+  reasonItemSelected: {
+    backgroundColor: '#E8F5E8',
+  },
+  radioButton: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#ddd',
+    marginRight: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  radioButtonSelected: {
+    borderColor: '#4CAF50',
+  },
+  radioButtonInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#4CAF50',
+  },
+  reasonText: {
+    fontSize: 16,
+    color: '#333',
+    flex: 1,
+  },
+  reasonTextSelected: {
+    color: '#4CAF50',
+    fontWeight: '600',
+  },
+  customReasonInput: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    marginTop: 12,
+    marginBottom: 20,
+    minHeight: 80,
+  },
+  modalButtons: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 20,
+  },
+  modalCancelButton: {
+    flex: 1,
+    backgroundColor: '#f5f5f5',
+    paddingVertical: 14,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  modalCancelButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#666',
+  },
+  modalConfirmButton: {
+    flex: 1,
+    backgroundColor: '#F44336',
+    paddingVertical: 14,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  modalConfirmButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#fff',
   },
 });

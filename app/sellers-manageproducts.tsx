@@ -36,6 +36,12 @@ interface CustomerOrder {
   total: number;
   payment_method: string;
   image?: string; // E-money payment proof image (base64)
+  cancellation_reason?: string; // Cancellation reason from customer
+  cancellation_requested_at?: string; // When cancellation was requested
+  cancelled_at?: string; // When order was cancelled
+  cancellation_approved_by?: string; // Seller ID who approved cancellation
+  cancellation_denied_at?: string; // When cancellation was denied
+  cancellation_denied_by?: string; // Seller ID who denied cancellation
   users?: { // Joined user data from users table
     email: string;
     full_name: string;
@@ -62,6 +68,8 @@ export default function SellersProfileScreen() {
   const [imagePreviewVisible, setImagePreviewVisible] = useState(false);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
   const [newReviewsCount, setNewReviewsCount] = useState(0);
+  const [showCancellationModal, setShowCancellationModal] = useState(false);
+  const [selectedCancellationOrder, setSelectedCancellationOrder] = useState<CustomerOrder | null>(null);
 
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -162,7 +170,7 @@ export default function SellersProfileScreen() {
           )
         `)
         .in('id', orderIds)
-        .neq('status', 'declined') // Exclude declined orders
+        .neq('status', 'declined') // Exclude declined orders but include cancelled
         .order('created_at', { ascending: false });
 
       if (ordersError || !orders) {
@@ -366,6 +374,67 @@ export default function SellersProfileScreen() {
     setImagePreviewVisible(true);
   };
 
+  const handleCancellationRequest = (order: CustomerOrder) => {
+    setSelectedCancellationOrder(order);
+    setShowCancellationModal(true);
+  };
+
+  const approveCancellation = async () => {
+    if (!selectedCancellationOrder) return;
+
+    try {
+      const { error } = await supabase
+        .from('orders')
+        .update({ 
+          status: 'cancelled',
+          cancelled_at: new Date().toISOString(),
+          cancellation_approved_by: userData?.id
+        })
+        .eq('id', selectedCancellationOrder.id);
+
+      if (error) {
+        console.error('Error approving cancellation:', error);
+        Alert.alert('Error', 'Failed to approve cancellation. Please try again.');
+        return;
+      }
+
+      setShowCancellationModal(false);
+      Alert.alert('Success', 'Cancellation request has been approved.');
+      loadCustomerOrders(); // Refresh the orders list
+    } catch (error) {
+      console.error('Error approving cancellation:', error);
+      Alert.alert('Error', 'An unexpected error occurred.');
+    }
+  };
+
+  const denyCancellation = async () => {
+    if (!selectedCancellationOrder) return;
+
+    try {
+      const { error } = await supabase
+        .from('orders')
+        .update({ 
+          status: 'confirmed', // Return to confirmed status
+          cancellation_denied_at: new Date().toISOString(),
+          cancellation_denied_by: userData?.id
+        })
+        .eq('id', selectedCancellationOrder.id);
+
+      if (error) {
+        console.error('Error denying cancellation:', error);
+        Alert.alert('Error', 'Failed to deny cancellation. Please try again.');
+        return;
+      }
+
+      setShowCancellationModal(false);
+      Alert.alert('Success', 'Cancellation request has been denied. Order remains active.');
+      loadCustomerOrders(); // Refresh the orders list
+    } catch (error) {
+      console.error('Error denying cancellation:', error);
+      Alert.alert('Error', 'An unexpected error occurred.');
+    }
+  };
+
   const closeImagePreview = () => {
     setImagePreviewVisible(false);
     setPreviewImageUri(null);
@@ -383,6 +452,8 @@ export default function SellersProfileScreen() {
         return '#4CAF50';
       case 'cancelled':
         return '#F44336';
+      case 'pending_cancellation':
+        return '#FF5722';
       default:
         return '#666';
     }
@@ -400,6 +471,8 @@ export default function SellersProfileScreen() {
         return 'check-double';
       case 'cancelled':
         return 'times-circle';
+      case 'pending_cancellation':
+        return 'exclamation-triangle';
       default:
         return 'question-circle';
     }
@@ -568,6 +641,41 @@ export default function SellersProfileScreen() {
           </TouchableOpacity>
         </View>
       )}
+
+      {/* Cancellation Request Section */}
+      {item.status === 'pending_cancellation' && (
+        <View style={styles.cancellationRequestContainer}>
+          <View style={styles.cancellationHeader}>
+            <FontAwesome5 name="exclamation-triangle" size={16} color="#FF5722" />
+            <Text style={styles.cancellationTitle}>Cancellation Request</Text>
+          </View>
+          
+          {item.cancellation_reason && (
+            <View style={styles.cancellationReasonContainer}>
+              <Text style={styles.cancellationReasonLabel}>Reason:</Text>
+              <Text style={styles.cancellationReasonText}>{item.cancellation_reason}</Text>
+            </View>
+          )}
+
+          <View style={styles.cancellationButtons}>
+            <TouchableOpacity 
+              style={[styles.orderActionButton, styles.denyButton]}
+              onPress={() => denyCancellation()}
+            >
+              <FontAwesome5 name="times" size={14} color="#fff" style={{ marginRight: 6 }} />
+              <Text style={styles.orderActionButtonText}>Deny</Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity 
+              style={[styles.orderActionButton, styles.approveButton]}
+              onPress={() => handleCancellationRequest(item)}
+            >
+              <FontAwesome5 name="check" size={14} color="#fff" style={{ marginRight: 6 }} />
+              <Text style={styles.orderActionButtonText}>View & Approve</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
     </TouchableOpacity>
   );
 
@@ -686,6 +794,16 @@ export default function SellersProfileScreen() {
               </Text>
               <Text style={styles.orderStatLabel}>Pending Orders</Text>
             </View>
+
+            <View style={styles.orderStat}>
+              <View style={styles.orderIconContainer}>
+                <FontAwesome5 name="times-circle" size={16} color="#F44336" />
+              </View>
+              <Text style={styles.orderStatNumber}>
+                {customerOrders.filter(order => order.status === 'cancelled').length}
+              </Text>
+              <Text style={styles.orderStatLabel}>Cancelled Orders</Text>
+            </View>
           </View>
 
           {ordersLoading ? (
@@ -755,6 +873,69 @@ export default function SellersProfileScreen() {
               )}
             </View>
           </TouchableOpacity>
+        </View>
+      </Modal>
+
+      {/* Cancellation Request Modal */}
+      <Modal
+        visible={showCancellationModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowCancellationModal(false)}
+      >
+        <View style={styles.cancellationModalOverlay}>
+          <View style={styles.cancellationModal}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Cancellation Request</Text>
+              <TouchableOpacity 
+                onPress={() => setShowCancellationModal(false)}
+                style={styles.cancellationCloseButton}
+              >
+                <FontAwesome5 name="times" size={20} color="#666" />
+              </TouchableOpacity>
+            </View>
+
+            {selectedCancellationOrder && (
+              <>
+                <View style={styles.orderDetailsContainer}>
+                  <Text style={styles.orderDetailsTitle}>Order Details:</Text>
+                  <Text style={styles.orderDetailsText}>
+                    Order #{selectedCancellationOrder.id.slice(-8).toUpperCase()}
+                  </Text>
+                  <Text style={styles.orderDetailsText}>
+                    Customer: {selectedCancellationOrder.users?.full_name || selectedCancellationOrder.fullName}
+                  </Text>
+                  <Text style={styles.orderDetailsText}>
+                    Total: ₱{selectedCancellationOrder.total.toFixed(2)}
+                  </Text>
+                </View>
+
+                <View style={styles.reasonContainer}>
+                  <Text style={styles.reasonTitle}>Cancellation Reason:</Text>
+                  <Text style={styles.reasonText}>
+                    {selectedCancellationOrder.cancellation_reason || 'No reason provided'}
+                  </Text>
+                </View>
+
+                <View style={styles.modalButtons}>
+                  <TouchableOpacity
+                    style={styles.modalDenyButton}
+                    onPress={denyCancellation}
+                  >
+                    <FontAwesome5 name="times" size={16} color="#fff" style={{ marginRight: 8 }} />
+                    <Text style={styles.modalButtonText}>Deny Request</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.modalApproveButton}
+                    onPress={approveCancellation}
+                  >
+                    <FontAwesome5 name="check" size={16} color="#fff" style={{ marginRight: 8 }} />
+                    <Text style={styles.modalButtonText}>Approve Cancel</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
         </View>
       </Modal>
       </View>
@@ -1270,6 +1451,141 @@ const styles = StyleSheet.create({
   reviewNotificationText: {
     fontSize: 10,
     fontWeight: 'bold',
+    color: '#fff',
+  },
+  // Cancellation request styles
+  cancellationRequestContainer: {
+    backgroundColor: '#FFF3E0',
+    borderRadius: 8,
+    padding: 12,
+    marginTop: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: '#FF5722',
+  },
+  cancellationHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  cancellationTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#FF5722',
+    marginLeft: 8,
+  },
+  cancellationReasonContainer: {
+    marginBottom: 12,
+  },
+  cancellationReasonLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#666',
+    marginBottom: 4,
+  },
+  cancellationReasonText: {
+    fontSize: 14,
+    color: '#333',
+    fontStyle: 'italic',
+  },
+  cancellationButtons: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  denyButton: {
+    backgroundColor: '#FF5722',
+  },
+  approveButton: {
+    backgroundColor: '#4CAF50',
+  },
+  // Modal styles
+  cancellationModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  cancellationModal: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 20,
+    width: '100%',
+    maxHeight: '80%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  cancellationCloseButton: {
+    padding: 4,
+  },
+  orderDetailsContainer: {
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 16,
+  },
+  orderDetailsTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 8,
+  },
+  orderDetailsText: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 4,
+  },
+  reasonContainer: {
+    marginBottom: 20,
+  },
+  reasonTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 8,
+  },
+  reasonText: {
+    fontSize: 16,
+    color: '#333',
+    backgroundColor: '#FFF3E0',
+    padding: 12,
+    borderRadius: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: '#FF5722',
+  },
+  modalButtons: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  modalDenyButton: {
+    flex: 1,
+    backgroundColor: '#FF5722',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 8,
+  },
+  modalApproveButton: {
+    flex: 1,
+    backgroundColor: '#4CAF50',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 8,
+  },
+  modalButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
     color: '#fff',
   },
 });
