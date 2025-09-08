@@ -188,15 +188,6 @@ export default function OrdersToPayScreen() {
         <FontAwesome5 name="money-bill-wave" size={12} color="#666" style={{ marginRight: 4 }} />
         <Text style={styles.paymentMethodText}>Cash on Delivery</Text>
       </View>
-
-      <View style={styles.actionButtonsContainer}>
-        <TouchableOpacity style={[styles.actionButton, styles.cancelButton]}>
-          <Text style={styles.actionButtonText}>Cancel Order</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.actionButton, styles.payButton]}>
-          <Text style={styles.actionButtonText}>Ready to Pay</Text>
-        </TouchableOpacity>
-      </View>
     </TouchableOpacity>
   );
 
@@ -402,26 +393,5 @@ const styles = StyleSheet.create({
   paymentMethodText: {
     fontSize: 12,
     color: '#666',
-  },
-  actionButtonsContainer: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  actionButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 6,
-    alignItems: 'center',
-  },
-  cancelButton: {
-    backgroundColor: '#F44336',
-  },
-  payButton: {
-    backgroundColor: '#4CAF50',
-  },
-  actionButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#fff',
   },
 });
