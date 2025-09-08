@@ -2,7 +2,7 @@ import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -56,155 +56,156 @@ export default function HomeScreen() {
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
+        // Get current user
         let userEmail = null;
+        let userId = null;
+        
         try {
           const currentUserString = await AsyncStorage.getItem('currentUser');
           if (currentUserString) {
             const currentUser = JSON.parse(currentUserString);
             userEmail = currentUser.email;
+            userId = currentUser.id; // Try to get ID directly from stored user
           }
-        } catch {}
+        } catch (error) {
+          console.error('Error getting current user:', error);
+        }
+
         if (!userEmail) {
-          setDashboardData(prev => prev.map(card =>
-            card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue'
-              ? { ...card, value: 'No user' }
-              : card
-          ));
+          setDashboardData(prev => prev.map(card => ({
+            ...card,
+            value: card.title === 'Total Product' ? 'No user' : 
+                   card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue' ? 'No user' : card.value
+          })));
           return;
         }
 
-        const { data: userData, error: userError } = await supabase
-          .from('users')
-          .select('id')
-          .eq('email', userEmail)
-          .single();
-        if (userError || !userData || !userData.id) {
-          setDashboardData(prev => prev.map(card =>
-            card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue'
-              ? { ...card, value: 'No user' }
-              : card
-          ));
-          return;
+        // If we don't have userId from storage, fetch it from database
+        if (!userId) {
+          const { data: userData, error: userError } = await supabase
+            .from('users')
+            .select('id')
+            .eq('email', userEmail)
+            .single();
+            
+          if (userError || !userData || !userData.id) {
+            console.error('Error fetching user data:', userError);
+            setDashboardData(prev => prev.map(card => ({
+              ...card,
+              value: card.title === 'Total Product' ? 'User not found' : 
+                     card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue' ? 'User not found' : card.value
+            })));
+            return;
+          }
+          userId = userData.id;
         }
-        const userId = userData.id;
+
+        console.log('Fetching products for user ID:', userId);
+
+        // Fetch user's products
         const { data: myProducts, error: prodError } = await supabase
           .from('my_products')
           .select('id')
           .eq('user_id', userId);
-        if (prodError || !myProducts) {
-          setDashboardData(prev => prev.map(card =>
-            card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue'
-              ? { ...card, value: 'Error' }
-              : card
-          ));
+
+        console.log('Products query result:', { myProducts, prodError });
+
+        if (prodError) {
+          console.error('Error fetching products:', prodError);
+          setDashboardData(prev => prev.map(card => ({
+            ...card,
+            value: card.title === 'Total Product' ? 'Error' : card.value
+          })));
           return;
         }
+
+        if (!myProducts) {
+          console.log('No products data returned');
+          setDashboardData(prev => prev.map(card => ({
+            ...card,
+            value: card.title === 'Total Product' ? '0' : card.value
+          })));
+          return;
+        }
+
+        const productCount = myProducts.length;
         const myProductIds = myProducts.map((p: any) => p.id);
+        
+        console.log('Found products:', productCount, 'Product IDs:', myProductIds);
+
+        // Update Total Product immediately
+        setDashboardData(prev => prev.map(card => 
+          card.title === 'Total Product' 
+            ? { ...card, value: productCount.toString() }
+            : card
+        ));
+
+        // If no products, set other metrics to 0
         if (myProductIds.length === 0) {
-          setDashboardData(prev => prev.map(card =>
-            card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue'
-              ? { ...card, value: '0' }
-              : card
-          ));
+          setDashboardData(prev => prev.map(card => {
+            if (card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue') {
+              return { ...card, value: card.title === 'Total Revenue' ? '₱0' : '0' };
+            }
+            return card;
+          }));
           return;
         }
+
+        // Fetch order items for revenue and transaction calculations
         const { data: orderItems, error: orderItemsError } = await supabase
           .from('order_items')
           .select('id, product_id, order_id')
           .in('product_id', myProductIds);
+
         if (orderItemsError || !orderItems) {
-          setDashboardData(prev => prev.map(card =>
-            card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue'
-              ? { ...card, value: 'Error' }
-              : card
-          ));
+          console.error('Error fetching order items:', orderItemsError);
+          setDashboardData(prev => prev.map(card => {
+            if (card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue') {
+              return { ...card, value: 'Error' };
+            }
+            return card;
+          }));
           return;
         }
 
         const orderIds = Array.from(new Set(orderItems.map((oi: any) => oi.order_id)));
         let totalRevenue = 0;
+        
         if (orderIds.length > 0) {
           const { data: orders, error: ordersError } = await supabase
             .from('orders')
-            .select('id, subtotal')
+            .select('id, total')
             .in('id', orderIds);
+            
           if (!ordersError && orders) {
-            totalRevenue = orders.reduce((sum: number, order: any) => sum + (Number(order.subtotal) || 0), 0);
+            totalRevenue = orders.reduce((sum: number, order: any) => sum + (Number(order.total) || 0), 0);
           }
         }
-        setDashboardData(prev => prev.map(card => {
-          if (card.title === 'Total Customer' || card.title === 'Total Transaction') {
-            return { ...card, value: orderItems.length.toString() };
-          }
-          if (card.title === 'Total Revenue') {
-            return { ...card, value: `₱${totalRevenue.toLocaleString()}` };
-          }
-          return card;
-        }));
-      } catch (e) {
-        setDashboardData(prev => prev.map(card =>
-          card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue'
-            ? { ...card, value: 'Error' }
-            : card
-        ));
-      }
 
-      try {
-        let userEmail = null;
-        try {
-          const currentUserString = await (await import('@react-native-async-storage/async-storage')).default.getItem('currentUser');
-          if (currentUserString) {
-            const currentUser = JSON.parse(currentUserString);
-            userEmail = currentUser.email;
+        // Update all dashboard data
+        setDashboardData(prev => prev.map(card => {
+          switch (card.title) {
+            case 'Total Product':
+              return { ...card, value: productCount.toString() };
+            case 'Total Customer':
+            case 'Total Transaction':
+              return { ...card, value: orderItems.length.toString() };
+            case 'Total Revenue':
+              return { ...card, value: `₱${totalRevenue.toLocaleString()}` };
+            default:
+              return card;
           }
-        } catch {}
-        if (!userEmail) {
-          setDashboardData(prev => prev.map(card =>
-            card.title === 'Total Product'
-              ? { ...card, value: 'No user' }
-              : card
-          ));
-          return;
-        }
-        const { data: userData, error: userError } = await supabase
-          .from('users')
-          .select('id')
-          .eq('email', userEmail)
-          .single();
-        if (userError || !userData || !userData.id) {
-          setDashboardData(prev => prev.map(card =>
-            card.title === 'Total Product'
-              ? { ...card, value: 'No user' }
-              : card
-          ));
-          return;
-        }
-        const userId = userData.id;
-        const { data: myProducts, error: prodError } = await supabase
-          .from('my_products')
-          .select('id')
-          .eq('user_id', userId);
-        if (!prodError && myProducts) {
-          setDashboardData(prev => prev.map(card =>
-            card.title === 'Total Product'
-              ? { ...card, value: myProducts.length.toString() }
-              : card
-          ));
-        } else {
-          setDashboardData(prev => prev.map(card =>
-            card.title === 'Total Product'
-              ? { ...card, value: 'Error' }
-              : card
-          ));
-        }
-      } catch (e) {
-        setDashboardData(prev => prev.map(card =>
-          card.title === 'Total Product'
-            ? { ...card, value: 'Error' }
-            : card
-        ));
+        }));
+
+      } catch (error) {
+        console.error('Dashboard fetch error:', error);
+        setDashboardData(prev => prev.map(card => ({
+          ...card,
+          value: 'Error'
+        })));
       }
     };
+
     fetchDashboardData();
   }, []);
 
