@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Image, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 export default function LoginScreen() {
-  const [email, setEmail] = useState('');
+  const [emailOrPhone, setEmailOrPhone] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -60,6 +60,7 @@ export default function LoginScreen() {
   };
 
   const navigation = useNavigation();
+  
   useEffect(() => {
     if (navigation && navigation.setOptions) {
       navigation.setOptions({ headerShown: false });
@@ -91,8 +92,8 @@ export default function LoginScreen() {
   };
 
   const validateForm = () => {
-    if (!email.trim()) {
-      showError('Error', 'Please enter your email address');
+    if (!emailOrPhone.trim()) {
+      showError('Error', 'Please enter your email address or phone number');
       return false;
     }
     if (!password.trim()) {
@@ -100,9 +101,12 @@ export default function LoginScreen() {
       return false;
     }
 
+    // Check if it's a phone number (starts with 09 and has 11 digits)
+    const phoneRegex = /^09\d{9}$/;
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      showError('Error', 'Please enter a valid email address');
+    
+    if (!phoneRegex.test(emailOrPhone) && !emailRegex.test(emailOrPhone)) {
+      showError('Error', 'Please enter a valid email address or phone number (09XXXXXXXXX)');
       return false;
     }
 
@@ -115,39 +119,74 @@ export default function LoginScreen() {
     setIsLoading(true);
     
     try {
-    
-      const { data: userData, error: userError } = await supabase
-        .from('users')
-        .select('*')
-        .eq('email', email.trim())
-        .maybeSingle();
+      // Determine if the input is a phone number or email
+      const phoneRegex = /^09\d{9}$/;
+      const isPhoneNumber = phoneRegex.test(emailOrPhone.trim());
+      
+      // Query the user based on whether it's email or phone
+      let userData, userError;
+      
+      console.log('Attempting to connect to database...');
+      console.log('Looking for user with:', isPhoneNumber ? 'phone' : 'email', emailOrPhone.trim());
+      
+      if (isPhoneNumber) {
+        const { data, error } = await supabase
+          .from('users')
+          .select('*')
+          .eq('phone_number', emailOrPhone.trim())
+          .maybeSingle();
+        userData = data;
+        userError = error;
+      } else {
+        const { data, error } = await supabase
+          .from('users')
+          .select('*')
+          .eq('email', emailOrPhone.trim())
+          .maybeSingle();
+        userData = data;
+        userError = error;
+      }
+
+      console.log('Database response:', { userData, userError });
 
       if (userError) {
-        showError('Login Error', 'Failed to verify credentials: ' + userError.message);
+        console.error('Database error:', userError);
+        if (userError.message.includes('fetch')) {
+          showError('Connection Error', 'Could not connect to the server. Please check your internet connection and try again.');
+        } else {
+          showError('Login Error', 'Failed to verify credentials: ' + userError.message);
+        }
         return;
       }
 
       if (!userData) {
-        showError('Login Error', 'Invalid email or password. Please check your credentials.');
+        showError('Login Error', 'Invalid credentials. Please check your email/phone and password.');
         return;
       }
 
+      console.log('User found, verifying password...');
       const isPasswordValid = await verifyPassword(password, userData.password_hash);
       
       if (!isPasswordValid) {
-        showError('Login Error', 'Invalid email or password. Please check your credentials.');
+        showError('Login Error', 'Invalid credentials. Please check your email/phone and password.');
         return;
       }
 
+      console.log('Password verified, checking store data...');
       const { data: storeData, error: storeError } = await supabase
         .from('store-owner')
         .select('*')
         .eq('user_id', userData.id)
         .maybeSingle();
 
+      if (storeError) {
+        console.log('Store check error (this is normal for non-sellers):', storeError);
+      }
+
       const hasStore = !storeError && storeData;
       const storeStatus = storeData?.status || null;
 
+      console.log('Saving user session...');
       await AsyncStorage.setItem('currentUser', JSON.stringify({
         id: userData.id,
         email: userData.email,
@@ -159,10 +198,20 @@ export default function LoginScreen() {
         storeId: storeData?.id || null
       }));
       
+      console.log('Login successful, redirecting to home...');
       router.replace('/home');
       
     } catch (error) {
-      showError('Error', 'An unexpected error occurred. Please try again.');
+      console.error('Login error:', error);
+      if (error instanceof Error) {
+        if (error.message.includes('fetch') || error.message.includes('network') || error.message.includes('connection')) {
+          showError('Connection Error', 'Could not connect to the server. Please check your internet connection and try again.');
+        } else {
+          showError('Error', 'An unexpected error occurred: ' + error.message);
+        }
+      } else {
+        showError('Error', 'An unexpected error occurred. Please try again.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -184,10 +233,10 @@ export default function LoginScreen() {
       <View style={styles.inputContainer}>
         <TextInput
           style={styles.input}
-          placeholder="Email Address"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
+          placeholder="Email Address or Phone Number"
+          value={emailOrPhone}
+          onChangeText={setEmailOrPhone}
+          keyboardType="default"
           autoCapitalize="none"
         />
         

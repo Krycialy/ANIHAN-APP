@@ -1,4 +1,4 @@
-import { emailService, generateSecureCode, isValidEmail } from '@/lib/emailService';
+import { emailService, generateSecureCode } from '@/lib/emailService';
 import { supabase } from '@/lib/supabase';
 import { FontAwesome, MaterialIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -12,7 +12,8 @@ type Step = 'email' | 'verify' | 'reset' | 'success';
 export default function ForgotPasswordScreen() {
   const navigation = useNavigation();
   const [currentStep, setCurrentStep] = useState<Step>('email');
-  const [email, setEmail] = useState('');
+  const [emailOrPhone, setEmailOrPhone] = useState('');
+  const [userEmail, setUserEmail] = useState(''); // Store actual email for sending codes
   const [verificationCode, setVerificationCode] = useState('');
   const [enteredCode, setEnteredCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -114,36 +115,66 @@ export default function ForgotPasswordScreen() {
   };
 
   const handleEmailSubmit = async () => {
-    if (!email.trim()) {
-      showError('Error', 'Please enter your email address');
+    if (!emailOrPhone.trim()) {
+      showError('Error', 'Please enter your email address or phone number');
       return;
     }
 
+    // Check if input is phone number or email
+    const phoneRegex = /^09\d{9}$/;
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!isValidEmail(email.trim())) {
-      showError('Error', 'Please enter a valid email address');
+    const isPhoneNumber = phoneRegex.test(emailOrPhone.trim());
+    const isEmail = emailRegex.test(emailOrPhone.trim());
+
+    if (!isPhoneNumber && !isEmail) {
+      showError('Error', 'Please enter a valid email address or phone number (09XXXXXXXXX)');
       return;
     }
 
     setIsLoading(true);
 
     try {
-      // Check if email exists in database
-      const { data: userData, error: userError } = await supabase
-        .from('users')
-        .select('id, email, full_name')
-        .eq('email', email.trim())
-        .maybeSingle();
+      // Check if email/phone exists in database
+      let userData, userError;
+
+      if (isPhoneNumber) {
+        const { data, error } = await supabase
+          .from('users')
+          .select('id, email, phone_number, full_name')
+          .eq('phone_number', emailOrPhone.trim())
+          .maybeSingle();
+        userData = data;
+        userError = error;
+      } else {
+        const { data, error } = await supabase
+          .from('users')
+          .select('id, email, phone_number, full_name')
+          .eq('email', emailOrPhone.trim())
+          .maybeSingle();
+        userData = data;
+        userError = error;
+      }
 
       if (userError) {
-        showError('Error', 'Failed to verify email: ' + userError.message);
+        showError('Error', 'Failed to verify credentials: ' + userError.message);
         return;
       }
 
       if (!userData) {
-        showError('Email Not Found', 'No account found with this email address. Please check your email or create a new account.');
+        const accountType = isPhoneNumber ? 'phone number' : 'email address';
+        showError('Account Not Found', `No account found with this ${accountType}. Please check your information or create a new account.`);
         return;
       }
+
+      // For phone number users, we need their email to send the verification code
+      if (isPhoneNumber && !userData.email) {
+        showError('Error', 'This account does not have an email address associated. Please contact support for password recovery.');
+        return;
+      }
+
+      // Store the user's email for sending verification code
+      const emailToUse = userData.email;
+      setUserEmail(emailToUse);
 
       // Generate verification code
       const code = generateVerificationCode();
@@ -151,7 +182,7 @@ export default function ForgotPasswordScreen() {
       setUserId(userData.id);
 
       // Send verification email
-      const emailSent = await sendVerificationEmail(email, code);
+      const emailSent = await sendVerificationEmail(emailToUse, code);
       
       if (!emailSent) {
         showError('Error', 'Failed to send verification email. Please try again.');
@@ -159,20 +190,23 @@ export default function ForgotPasswordScreen() {
       }
 
       // Store the code in database for verification
-      // First, delete any existing codes for this email
+      // First, delete any existing codes for this user (by email since that's what we always have)
       await supabase
         .from('password_reset_codes')
         .delete()
-        .eq('email', email);
+        .eq('email', emailToUse);
 
-      // Then insert the new code
+      // Then insert the new code (always include email since it's NOT NULL in DB)
+      const insertData = {
+        email: emailToUse, // Always include email since it's required by DB schema
+        phone_number: isPhoneNumber ? emailOrPhone.trim() : null, // Include phone if that's what they entered
+        code: code,
+        expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString() // 15 minutes
+      };
+
       const { error: insertError } = await supabase
         .from('password_reset_codes')
-        .insert({
-          email: email,
-          code: code,
-          expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString() // 15 minutes
-        });
+        .insert(insertData);
 
       if (insertError) {
         console.error('Error storing verification code:', insertError);
@@ -185,7 +219,7 @@ export default function ForgotPasswordScreen() {
       setShowCodeModal(true);
     } catch (error) {
       showError('Error', 'An unexpected error occurred. Please try again.');
-      console.error('Email verification error:', error);
+      console.error('Verification error:', error);
     }
   };
 
@@ -198,13 +232,18 @@ export default function ForgotPasswordScreen() {
     setIsLoading(true);
 
     try {
-      console.log('🔍 Verifying code...', { email, enteredCode: enteredCode.trim() });
+      console.log('🔍 Verifying code...', { emailOrPhone, enteredCode: enteredCode.trim() });
+      
+      // Determine if we're looking up by email or phone
+      const phoneRegex = /^09\d{9}$/;
+      const isPhoneNumber = phoneRegex.test(emailOrPhone.trim());
       
       // Verify the code from database
+      // Always search by email since that's what we store, but also check phone_number if applicable
       const { data: codeData, error: codeError } = await supabase
         .from('password_reset_codes')
         .select('*')
-        .eq('email', email)
+        .eq('email', userEmail) // Use the stored email
         .eq('code', enteredCode.trim())
         .gt('expires_at', new Date().toISOString())
         .maybeSingle();
@@ -277,7 +316,7 @@ export default function ForgotPasswordScreen() {
       await supabase
         .from('password_reset_codes')
         .delete()
-        .eq('email', email);
+        .eq('email', userEmail); // Use the stored email for cleanup
 
       // Move to success step
       setCurrentStep('success');
@@ -300,18 +339,18 @@ export default function ForgotPasswordScreen() {
       
       <View style={styles.titleContainer}>
         <Text style={styles.title}>Forgot Password?</Text>
-        <Text style={styles.subtitle}>Enter your email address and we'll send you a verification code to reset your password</Text>
+        <Text style={styles.subtitle}>Enter your email address or phone number and we'll send you a verification code to reset your password</Text>
       </View>
 
       <View style={styles.inputContainer}>
         <FontAwesome name="envelope" size={20} color="#4CAF50" style={styles.inputIcon} />
         <TextInput
           style={styles.input}
-          placeholder="Enter your email"
+          placeholder="Enter your email or phone number"
           placeholderTextColor="#999"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
+          value={emailOrPhone}
+          onChangeText={setEmailOrPhone}
+          keyboardType="default"
           autoCapitalize="none"
           autoCorrect={false}
         />
@@ -337,7 +376,7 @@ export default function ForgotPasswordScreen() {
       
       <View style={styles.titleContainer}>
         <Text style={styles.title}>Check Your Email</Text>
-        <Text style={styles.subtitle}>We've sent a 6-digit verification code to {email}</Text>
+        <Text style={styles.subtitle}>We've sent a 6-digit verification code to {userEmail || emailOrPhone}</Text>
       </View>
 
       <View style={styles.inputContainer}>

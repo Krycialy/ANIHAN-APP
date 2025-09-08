@@ -1,7 +1,7 @@
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
-import * as Crypto from 'expo-crypto';
+import { Buffer } from 'buffer';
 import * as FileSystem from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useLayoutEffect, useState } from 'react';
@@ -120,28 +120,13 @@ export default function CommunityScreen() {
     }
   };
 
-  // Function to hash messages for security
-  const hashMessage = async (message: string): Promise<string> => {
-    try {
-      const hash = await Crypto.digestStringAsync(
-        Crypto.CryptoDigestAlgorithm.SHA256,
-        message,
-        { encoding: Crypto.CryptoEncoding.HEX }
-      );
-      return hash;
-    } catch (error) {
-      console.error('Error hashing message:', error);
-      return message; // Fallback to original message if hashing fails
-    }
-  };
-
   // Function to decrypt/unhash messages (for display purposes)
   // Note: SHA256 is one-way, so we'll need to store both hashed and encrypted versions
   // For now, we'll use a simple encoding method that can be reversed
   const encodeMessage = (message: string): string => {
     try {
       // Simple base64 encoding for demonstration (can be decoded)
-      return btoa(unescape(encodeURIComponent(message)));
+      return Buffer.from(message, 'utf-8').toString('base64');
     } catch (error) {
       console.error('Error encoding message:', error);
       return message;
@@ -151,7 +136,7 @@ export default function CommunityScreen() {
   const decodeMessage = (encodedMessage: string): string => {
     try {
       // Decode base64 back to original message
-      return decodeURIComponent(escape(atob(encodedMessage)));
+      return Buffer.from(encodedMessage, 'base64').toString('utf-8');
     } catch (error) {
       console.error('Error decoding message:', error);
       return encodedMessage; // Return as-is if decoding fails
@@ -187,7 +172,7 @@ export default function CommunityScreen() {
     if (!userId) return;
     
     try {
-      // Get communities where user is a member or creator
+      // Get communities where user is a member
       const { data: memberCommunities, error: memberError } = await supabase
         .from('community_members')
         .select(`
@@ -218,7 +203,13 @@ export default function CommunityScreen() {
           community && index === self.findIndex(c => c && c.id === community.id)
         );
         
+        console.log('User communities found:', uniqueCommunities.length);
+        console.log('Member communities:', joinedCommunities.length);
+        console.log('Created communities:', userCreatedCommunities.length);
+        
         setUserCommunities(uniqueCommunities as Community[]);
+      } else {
+        console.error('Error fetching user communities:', { memberError, createdError });
       }
     } catch (error) {
       console.error('Error fetching user communities:', error);
@@ -346,8 +337,10 @@ export default function CommunityScreen() {
       }
 
       Alert.alert('Success', 'Joined community successfully!');
+      
+      // Refresh both community lists
       fetchCommunities();
-      fetchUserCommunities(); // Refresh user communities
+      fetchUserCommunities();
     } catch (error) {
       Alert.alert('Error', 'An unexpected error occurred');
       console.error('Error:', error);
@@ -817,27 +810,55 @@ export default function CommunityScreen() {
       </View>
       
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-        <Text style={styles.sectionTitle}>All Community</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.allCommunityScroll}>
-          {communities.map((community) => (
-            <TouchableOpacity 
-              key={community.id} 
-              style={styles.circleContainer}
-              onPress={() => {
-                setSelectedCommunity(community);
-                fetchCommunityPosts(community.id);
-              }}
-            >
-              <View style={styles.circleIconBg}>
-                <Ionicons name={getCommunityIcon(community.name) as any} size={32} color="#4CAF50" />
+        <Text style={styles.sectionTitle}>All Communities</Text>
+        {communities.map((community) => {
+          // Check if user is already a member of this community
+          const isUserMember = userCommunities.some(uc => uc.id === community.id);
+          
+          return (
+            <View key={community.id} style={styles.communityCard}>
+              <View style={styles.communityImageContainer}>
+                {community.image_url ? (
+                  <Image source={{ uri: community.image_url }} style={styles.communityImage} />
+                ) : (
+                  <View style={styles.communityIconBg}>
+                    <Ionicons name={getCommunityIcon(community.name) as any} size={48} color="#4CAF50" />
+                  </View>
+                )}
               </View>
-              <Text style={styles.circleLabel}>{community.name}</Text>
-            </TouchableOpacity>
-          ))}
-          {communities.length === 0 && (
+              <View style={styles.communityInfo}>
+                <Text style={styles.communityName}>{community.name}</Text>
+                <View style={styles.communityActions}>
+                  {isUserMember ? (
+                    <TouchableOpacity 
+                      style={[styles.joinBtn, styles.viewBtn]}
+                      onPress={() => {
+                        setSelectedCommunity(community);
+                        fetchCommunityPosts(community.id);
+                      }}
+                    >
+                      <Text style={styles.joinBtnText}>View Community</Text>
+                      <Ionicons name="arrow-forward" size={16} color="#fff" style={{ marginLeft: 4 }} />
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity 
+                      style={[styles.joinBtn, styles.joinCommunityBtn]}
+                      onPress={() => joinCommunity(community.id)}
+                    >
+                      <Text style={styles.joinBtnText}>Join Community</Text>
+                      <Ionicons name="add" size={16} color="#fff" style={{ marginLeft: 4 }} />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+            </View>
+          );
+        })}
+        {communities.length === 0 && (
+          <View style={styles.emptyCommunityCard}>
             <Text style={styles.emptyText}>No communities available</Text>
-          )}
-        </ScrollView>
+          </View>
+        )}
         
         <Text style={styles.sectionTitle}>My Communities</Text>
         {userCommunities.length > 0 ? (
@@ -1050,6 +1071,16 @@ const styles = StyleSheet.create({
     color: '#fff', 
     fontWeight: 'bold', 
     fontSize: 14 
+  },
+  communityActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  viewBtn: {
+    backgroundColor: '#4CAF50',
+  },
+  joinCommunityBtn: {
+    backgroundColor: '#2196F3',
   },
   // Community View Styles
   communityHeader: {
