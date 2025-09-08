@@ -1,5 +1,4 @@
 import { FontAwesome5 } from '@expo/vector-icons';
-import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import AppHeader from '../AppHeader';
 import BottomNavigation from '../BottomNavigation';
@@ -11,18 +10,18 @@ interface AboutUsProps {
 export default function AboutUs({ onBack }: AboutUsProps) {
   const teamMembers = [
     {
-      name: 'Maria Santos',
-      role: 'Founder & CEO',
+      name: 'Office of the Provincial Agriculturist',
+      role: 'Client',
       icon: 'user-tie',
     },
     {
-      name: 'Juan Dela Cruz',
-      role: 'CTO',
+      name: 'Ken Ryan G. Loyola',
+      role: 'Developer',
       icon: 'laptop-code',
     },
     {
-      name: 'Ana Rodriguez',
-      role: 'Head of Operations',
+      name: 'Stephanie E. Landicho',
+      role: 'Documenter',
       icon: 'users-cog',
     },
   ];

@@ -656,11 +656,6 @@ export default function SellersProfileScreen() {
             <FontAwesome5 name="undo" size={16} color="#fff" />
             <Text style={styles.infoCardText}>Return Requests</Text>
           </TouchableOpacity>
-          
-          <TouchableOpacity style={styles.infoCard}>
-            <FontAwesome5 name="cog" size={16} color="#fff" />
-            <Text style={styles.infoCardText}>Settings</Text>
-          </TouchableOpacity>
         </View>
 
         <View style={styles.ordersSection}>

@@ -249,10 +249,6 @@ export default function OrdersToReceiveScreen() {
       </View>
 
       <View style={styles.actionButtonsContainer}>
-        <TouchableOpacity style={[styles.actionButton, styles.contactButton]}>
-          <FontAwesome5 name="comments" size={12} color="#fff" style={{ marginRight: 4 }} />
-          <Text style={styles.actionButtonText}>Contact Seller</Text>
-        </TouchableOpacity>
         <TouchableOpacity 
           style={[styles.actionButton, styles.receivedButton]}
           onPress={() => handleOrderReceived(item.id)}
@@ -504,9 +500,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     borderRadius: 6,
-  },
-  contactButton: {
-    backgroundColor: '#2196F3',
   },
   receivedButton: {
     backgroundColor: '#4CAF50',

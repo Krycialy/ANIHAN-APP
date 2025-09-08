@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
-import { useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { supabase } from '../lib/supabase';
@@ -14,12 +14,19 @@ interface Product {
   price?: number;
 }
 
+interface UserData {
+  id: string;
+  email: string;
+  fullName: string;
+  phoneNumber: string;
+}
+
 export default function FavoriteScreen() {
   const navigation = useNavigation();
   useLayoutEffect(() => {
     navigation.setOptions?.({ headerShown: false });
   }, [navigation]);
-  const { email } = useLocalSearchParams();
+  
   const [favorites, setFavorites] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -27,37 +34,55 @@ export default function FavoriteScreen() {
     const fetchFavorites = async () => {
       setLoading(true);
       try {
-   
-        const { data: userData, error: userError } = await supabase
-          .from('users')
-          .select('id')
-          .eq('email', email)
-          .single();
-        if (userError || !userData) {
+        // Get current user from AsyncStorage
+        const currentUserString = await AsyncStorage.getItem('currentUser');
+        if (!currentUserString) {
+          console.log('No current user found');
           setFavorites([]);
           setLoading(false);
           return;
         }
-        const userId = userData.id;
+
+        const currentUser: UserData = JSON.parse(currentUserString);
+        const userId = currentUser.id;
+
+        console.log('Fetching favorites for user ID:', userId);
     
         const { data: favData, error: favError } = await supabase
           .from('my_favorite')
           .select('product_id')
           .eq('user_id', userId);
-        if (favError || !favData || favData.length === 0) {
+        
+        if (favError) {
+          console.error('Error fetching favorites:', favError);
           setFavorites([]);
           setLoading(false);
           return;
         }
+
+        if (!favData || favData.length === 0) {
+          console.log('No favorites found for user');
+          setFavorites([]);
+          setLoading(false);
+          return;
+        }
+        
         const productIds = favData.map((f: any) => f.product_id);
+        console.log('Found favorite product IDs:', productIds);
 
         const { data: prodData, error: prodError } = await supabase
           .from('my_products')
           .select('id, name, image_url, price')
           .in('id', productIds);
-        if (prodError || !prodData) {
+        
+        if (prodError) {
+          console.error('Error fetching products:', prodError);
+          setFavorites([]);
+        } else if (!prodData) {
+          console.log('No product data found');
           setFavorites([]);
         } else {
+          console.log('Found products:', prodData);
           setFavorites(
             prodData.map((item: any) => ({
               id: item.id,
@@ -68,42 +93,54 @@ export default function FavoriteScreen() {
           );
         }
       } catch (e) {
+        console.error('Error in fetchFavorites:', e);
         setFavorites([]);
       } finally {
         setLoading(false);
       }
     };
-    if (email) fetchFavorites();
-  }, [email]);
+    
+    fetchFavorites();
+  }, []);
 
   return (
     <View style={styles.container}>
-  <AppHeader title="Favorites" />
+      <AppHeader title="Favorites" />
       <ScrollView showsVerticalScrollIndicator={false} style={styles.productsScroll}>
-        <View style={styles.productsGrid}>
-          {favorites.length === 0 ? (
-            <Text>No favorites found.</Text>
-          ) : (
-            favorites.map((product) => (
-              <View key={product.id} style={styles.productCard}>
-                <View style={styles.productImageWrap}>
-                  {product.image ? (
-                    <Image source={{ uri: product.image }} style={styles.productImageStyled} />
-                  ) : (
-                    <Ionicons name="image-outline" size={60} color="#ccc" />
-                  )}
-                </View>
-                <View style={styles.productInfo}>
-                  <Text style={styles.productCategory}>{product.category || 'Fruit'}</Text>
-                  <Text style={styles.productName}>{product.name}</Text>
-                  <Text style={styles.productPrice}>
-                    ₱{typeof product.price === 'number' && !isNaN(product.price) ? product.price.toFixed(2) : '99.99'}
-                  </Text>
-                </View>
+        {loading ? (
+          <View style={styles.centerContainer}>
+            <Text style={styles.loading}>Loading favorites...</Text>
+          </View>
+        ) : (
+          <View style={styles.productsGrid}>
+            {favorites.length === 0 ? (
+              <View style={styles.centerContainer}>
+                <Ionicons name="heart-outline" size={64} color="#ccc" />
+                <Text style={styles.empty}>No favorites found.</Text>
+                <Text style={styles.emptySubtext}>Products you favorite will appear here</Text>
               </View>
-            ))
-          )}
-        </View>
+            ) : (
+              favorites.map((product) => (
+                <View key={product.id} style={styles.productCard}>
+                  <View style={styles.productImageWrap}>
+                    {product.image ? (
+                      <Image source={{ uri: product.image }} style={styles.productImageStyled} />
+                    ) : (
+                      <Ionicons name="image-outline" size={60} color="#ccc" />
+                    )}
+                  </View>
+                  <View style={styles.productInfo}>
+                    <Text style={styles.productCategory}>{product.category || 'Vegetable'}</Text>
+                    <Text style={styles.productName}>{product.name}</Text>
+                    <Text style={styles.productPrice}>
+                      ₱{typeof product.price === 'number' && !isNaN(product.price) ? product.price.toFixed(2) : '99.99'}
+                    </Text>
+                  </View>
+                </View>
+              ))
+            )}
+          </View>
+        )}
       </ScrollView>
     </View>
   );
@@ -207,5 +244,17 @@ const styles = StyleSheet.create({
   productStatText: {
     fontSize: 12,
     color: '#444',
+  },
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 60,
+  },
+  emptySubtext: {
+    fontSize: 14,
+    color: '#999',
+    textAlign: 'center',
+    marginTop: 8,
   },
 });

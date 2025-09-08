@@ -1,0 +1,788 @@
+import { emailService, generateSecureCode, isValidEmail } from '@/lib/emailService';
+import { supabase } from '@/lib/supabase';
+import { FontAwesome, MaterialIcons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import * as Crypto from 'expo-crypto';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Alert, Animated, Clipboard, Image, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+
+type Step = 'email' | 'verify' | 'reset' | 'success';
+
+export default function ForgotPasswordScreen() {
+  const navigation = useNavigation();
+  const [currentStep, setCurrentStep] = useState<Step>('email');
+  const [email, setEmail] = useState('');
+  const [verificationCode, setVerificationCode] = useState('');
+  const [enteredCode, setEnteredCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [showErrorModal, setShowErrorModal] = useState(false);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [showCodeModal, setShowCodeModal] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [errorTitle, setErrorTitle] = useState('');
+  const [fadeAnim] = useState(new Animated.Value(0));
+  const [userId, setUserId] = useState('');
+
+  useEffect(() => {
+    navigation.setOptions({ headerShown: false });
+    
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 1000,
+      useNativeDriver: true,
+    }).start();
+  }, [navigation, fadeAnim]);
+
+  const showError = (title: string, message: string) => {
+    setErrorTitle(title);
+    setErrorMessage(message);
+    setShowErrorModal(true);
+    setIsLoading(false);
+  };
+
+  const showSuccess = () => {
+    setShowSuccessModal(true);
+    setIsLoading(false);
+  };
+
+  const generateVerificationCode = (): string => {
+    return generateSecureCode();
+  };
+
+  const copyCodeToClipboard = async () => {
+    try {
+      // Copy the verification code to clipboard
+      await Clipboard.setString(verificationCode);
+      
+      // Show success alert
+      Alert.alert(
+        'Code Copied!',
+        `Verification code "${verificationCode}" has been copied to your clipboard.\n\nYou can now paste it in the verification field.`,
+        [
+          { 
+            text: 'OK', 
+            onPress: () => {
+              console.log('📋 Verification Code copied to clipboard:', verificationCode);
+            }
+          }
+        ]
+      );
+    } catch (error) {
+      console.error('Error copying to clipboard:', error);
+      
+      // Fallback: Show the code in an alert if clipboard fails
+      Alert.alert(
+        'Verification Code',
+        `Copy this code manually: ${verificationCode}`,
+        [
+          { 
+            text: 'OK', 
+            onPress: () => {
+              console.log('📋 Verification Code (manual copy):', verificationCode);
+            }
+          }
+        ]
+      );
+    }
+  };
+
+  const sendVerificationEmail = async (email: string, code: string): Promise<boolean> => {
+    try {
+      console.log('🔄 Attempting to send verification email...', { email, code });
+      
+      const success = await emailService.sendPasswordResetEmail(email, code);
+      
+      console.log('📧 Email service result:', { success, email, code });
+      
+      if (success) {
+        console.log(`✅ Verification code sent to ${email}: ${code}`);
+        console.log('👀 LOOK FOR THE CODE IN THE CONSOLE ABOVE! 👀');
+      } else {
+        console.log('❌ Failed to send verification email');
+      }
+      
+      return success;
+    } catch (error) {
+      console.error('💥 Error sending email:', error);
+      return false;
+    }
+  };
+
+  const handleEmailSubmit = async () => {
+    if (!email.trim()) {
+      showError('Error', 'Please enter your email address');
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!isValidEmail(email.trim())) {
+      showError('Error', 'Please enter a valid email address');
+      return;
+    }
+
+    setIsLoading(true);
+
+    try {
+      // Check if email exists in database
+      const { data: userData, error: userError } = await supabase
+        .from('users')
+        .select('id, email, full_name')
+        .eq('email', email.trim())
+        .maybeSingle();
+
+      if (userError) {
+        showError('Error', 'Failed to verify email: ' + userError.message);
+        return;
+      }
+
+      if (!userData) {
+        showError('Email Not Found', 'No account found with this email address. Please check your email or create a new account.');
+        return;
+      }
+
+      // Generate verification code
+      const code = generateVerificationCode();
+      setVerificationCode(code);
+      setUserId(userData.id);
+
+      // Send verification email
+      const emailSent = await sendVerificationEmail(email, code);
+      
+      if (!emailSent) {
+        showError('Error', 'Failed to send verification email. Please try again.');
+        return;
+      }
+
+      // Store the code in database for verification
+      // First, delete any existing codes for this email
+      await supabase
+        .from('password_reset_codes')
+        .delete()
+        .eq('email', email);
+
+      // Then insert the new code
+      const { error: insertError } = await supabase
+        .from('password_reset_codes')
+        .insert({
+          email: email,
+          code: code,
+          expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString() // 15 minutes
+        });
+
+      if (insertError) {
+        console.error('Error storing verification code:', insertError);
+        showError('Error', 'Failed to store verification code. Please try again.');
+        return;
+      }
+
+      // Show code modal first, then move to verification step
+      setIsLoading(false);
+      setShowCodeModal(true);
+    } catch (error) {
+      showError('Error', 'An unexpected error occurred. Please try again.');
+      console.error('Email verification error:', error);
+    }
+  };
+
+  const handleCodeVerification = async () => {
+    if (!enteredCode.trim()) {
+      showError('Error', 'Please enter the verification code');
+      return;
+    }
+
+    setIsLoading(true);
+
+    try {
+      console.log('🔍 Verifying code...', { email, enteredCode: enteredCode.trim() });
+      
+      // Verify the code from database
+      const { data: codeData, error: codeError } = await supabase
+        .from('password_reset_codes')
+        .select('*')
+        .eq('email', email)
+        .eq('code', enteredCode.trim())
+        .gt('expires_at', new Date().toISOString())
+        .maybeSingle();
+
+      console.log('📊 Database verification result:', { codeData, codeError });
+
+      if (codeError) {
+        console.error('❌ Error verifying code:', codeError);
+        showError('Error', 'Failed to verify code. Please try again.');
+        return;
+      }
+
+      if (!codeData) {
+        console.log('❌ No matching code found or code expired');
+        showError('Invalid Code', 'The verification code is incorrect or has expired. Please try again.');
+        return;
+      }
+
+      console.log('✅ Code verified successfully!');
+      
+      // Code is valid, move to reset step
+      setCurrentStep('reset');
+      setIsLoading(false);
+    } catch (error) {
+      console.error('💥 Code verification error:', error);
+      showError('Error', 'An unexpected error occurred. Please try again.');
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    if (!newPassword.trim() || !confirmPassword.trim()) {
+      showError('Error', 'Please enter both password fields');
+      return;
+    }
+
+    if (newPassword.length < 6) {
+      showError('Error', 'Password must be at least 6 characters long');
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      showError('Error', 'Passwords do not match. Please try again.');
+      return;
+    }
+
+    setIsLoading(true);
+
+    try {
+      // Hash the new password
+      const salt = Math.random().toString(36).substring(2, 15);
+      const saltedPassword = newPassword + salt;
+      const hashedPassword = await Crypto.digestStringAsync(
+        Crypto.CryptoDigestAlgorithm.SHA256,
+        saltedPassword
+      );
+      const passwordHash = `${salt}:${hashedPassword}`;
+
+      // Update password in database
+      const { error: updateError } = await supabase
+        .from('users')
+        .update({ password_hash: passwordHash })
+        .eq('id', userId);
+
+      if (updateError) {
+        showError('Error', 'Failed to update password: ' + updateError.message);
+        return;
+      }
+
+      // Clean up the verification code from database
+      await supabase
+        .from('password_reset_codes')
+        .delete()
+        .eq('email', email);
+
+      // Move to success step
+      setCurrentStep('success');
+      setIsLoading(false);
+    } catch (error) {
+      showError('Error', 'An unexpected error occurred while updating your password. Please try again.');
+      console.error('Password reset error:', error);
+    }
+  };
+
+  const handleBackToLogin = () => {
+    router.replace('/login');
+  };
+
+  const renderEmailStep = () => (
+    <>
+      <View style={styles.logoContainer}>
+        <Image source={require('../assets/images/anihanlogo.png')} style={styles.logo} />
+      </View>
+      
+      <View style={styles.titleContainer}>
+        <Text style={styles.title}>Forgot Password?</Text>
+        <Text style={styles.subtitle}>Enter your email address and we'll send you a verification code to reset your password</Text>
+      </View>
+
+      <View style={styles.inputContainer}>
+        <FontAwesome name="envelope" size={20} color="#4CAF50" style={styles.inputIcon} />
+        <TextInput
+          style={styles.input}
+          placeholder="Enter your email"
+          placeholderTextColor="#999"
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+      </View>
+
+      <TouchableOpacity
+        style={[styles.button, isLoading && styles.buttonDisabled]}
+        onPress={handleEmailSubmit}
+        disabled={isLoading}
+      >
+        <Text style={styles.buttonText}>
+          {isLoading ? 'Checking...' : 'Continue'}
+        </Text>
+      </TouchableOpacity>
+    </>
+  );
+
+  const renderVerifyStep = () => (
+    <>
+      <View style={styles.logoContainer}>
+        <MaterialIcons name="mark-email-read" size={80} color="#4CAF50" />
+      </View>
+      
+      <View style={styles.titleContainer}>
+        <Text style={styles.title}>Check Your Email</Text>
+        <Text style={styles.subtitle}>We've sent a 6-digit verification code to {email}</Text>
+      </View>
+
+      <View style={styles.inputContainer}>
+        <FontAwesome name="key" size={20} color="#4CAF50" style={styles.inputIcon} />
+        <TextInput
+          style={styles.input}
+          placeholder="Enter verification code"
+          placeholderTextColor="#999"
+          value={enteredCode}
+          onChangeText={setEnteredCode}
+          keyboardType="numeric"
+          maxLength={6}
+        />
+      </View>
+
+      <TouchableOpacity
+        style={[styles.button, isLoading && styles.buttonDisabled]}
+        onPress={handleCodeVerification}
+        disabled={isLoading}
+      >
+        <Text style={styles.buttonText}>
+          {isLoading ? 'Verifying...' : 'Verify Code'}
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.linkButton}
+        onPress={() => setCurrentStep('email')}
+      >
+        <Text style={styles.linkText}>← Back to email</Text>
+      </TouchableOpacity>
+    </>
+  );
+
+  const renderResetStep = () => (
+    <>
+      <View style={styles.logoContainer}>
+        <MaterialIcons name="lock-reset" size={80} color="#4CAF50" />
+      </View>
+      
+      <View style={styles.titleContainer}>
+        <Text style={styles.title}>Reset Password</Text>
+        <Text style={styles.subtitle}>Enter your new password below</Text>
+      </View>
+
+      <View style={styles.inputContainer}>
+        <FontAwesome name="lock" size={20} color="#4CAF50" style={styles.inputIcon} />
+        <TextInput
+          style={styles.input}
+          placeholder="New password"
+          placeholderTextColor="#999"
+          value={newPassword}
+          onChangeText={setNewPassword}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+        />
+        <TouchableOpacity
+          style={styles.eyeIcon}
+          onPress={() => setShowPassword(!showPassword)}
+        >
+          <FontAwesome name={showPassword ? "eye" : "eye-slash"} size={20} color="#999" />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.inputContainer}>
+        <FontAwesome name="lock" size={20} color="#4CAF50" style={styles.inputIcon} />
+        <TextInput
+          style={styles.input}
+          placeholder="Confirm new password"
+          placeholderTextColor="#999"
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+          secureTextEntry={!showConfirmPassword}
+          autoCapitalize="none"
+        />
+        <TouchableOpacity
+          style={styles.eyeIcon}
+          onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+        >
+          <FontAwesome name={showConfirmPassword ? "eye" : "eye-slash"} size={20} color="#999" />
+        </TouchableOpacity>
+      </View>
+
+      <TouchableOpacity
+        style={[styles.button, isLoading && styles.buttonDisabled]}
+        onPress={handlePasswordReset}
+        disabled={isLoading}
+      >
+        <Text style={styles.buttonText}>
+          {isLoading ? 'Updating...' : 'Reset Password'}
+        </Text>
+      </TouchableOpacity>
+    </>
+  );
+
+  const renderSuccessStep = () => (
+    <>
+      <View style={styles.logoContainer}>
+        <MaterialIcons name="check-circle" size={80} color="#4CAF50" />
+      </View>
+      
+      <View style={styles.titleContainer}>
+        <Text style={styles.title}>Password Reset Successful!</Text>
+        <Text style={styles.subtitle}>Your password has been successfully reset. You can now log in with your new password.</Text>
+      </View>
+
+      <TouchableOpacity
+        style={styles.button}
+        onPress={handleBackToLogin}
+      >
+        <Text style={styles.buttonText}>Back to Login</Text>
+      </TouchableOpacity>
+    </>
+  );
+
+  return (
+    <Animated.View style={[styles.container, { opacity: fadeAnim }]}>
+      <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+        <FontAwesome name="arrow-left" size={24} color="#4CAF50" />
+      </TouchableOpacity>
+
+      <View style={styles.content}>
+        {currentStep === 'email' && renderEmailStep()}
+        {currentStep === 'verify' && renderVerifyStep()}
+        {currentStep === 'reset' && renderResetStep()}
+        {currentStep === 'success' && renderSuccessStep()}
+      </View>
+
+      {/* Verification Code Modal */}
+      <Modal
+        visible={showCodeModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowCodeModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.codeModal}>
+            <View style={styles.codeIconContainer}>
+              <MaterialIcons name="mark-email-read" size={40} color="#4CAF50" />
+            </View>
+            <Text style={styles.codeModalTitle}>Verification Code Generated</Text>
+            <Text style={styles.codeModalSubtitle}>
+              Your verification code has been generated. Copy it below:
+            </Text>
+            
+            <View style={styles.codeDisplayContainer}>
+              <Text style={styles.codeDisplayText}>{verificationCode}</Text>
+            </View>
+            
+            <View style={styles.codeModalButtons}>
+              <TouchableOpacity
+                style={styles.copyCodeButton}
+                onPress={copyCodeToClipboard}
+              >
+                <FontAwesome name="copy" size={16} color="#fff" style={{ marginRight: 8 }} />
+                <Text style={styles.copyCodeButtonText}>Copy Code</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity
+                style={styles.proceedButton}
+                onPress={() => {
+                  setShowCodeModal(false);
+                  setCurrentStep('verify');
+                }}
+              >
+                <Text style={styles.proceedButtonText}>Continue</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Error Modal */}
+      <Modal
+        visible={showErrorModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowErrorModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.errorModal}>
+            <View style={styles.errorIconContainer}>
+              <FontAwesome name="exclamation-triangle" size={30} color="#f44336" />
+            </View>
+            <Text style={styles.errorTitle}>{errorTitle}</Text>
+            <Text style={styles.errorMessage}>{errorMessage}</Text>
+            <TouchableOpacity
+              style={styles.errorButton}
+              onPress={() => setShowErrorModal(false)}
+            >
+              <Text style={styles.errorButtonText}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#f8f9fa',
+  },
+  backButton: {
+    position: 'absolute',
+    top: 50,
+    left: 20,
+    zIndex: 1,
+    padding: 10,
+  },
+  content: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 30,
+  },
+  logoContainer: {
+    alignItems: 'center',
+    marginBottom: 40,
+  },
+  logo: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+  },
+  titleContainer: {
+    alignItems: 'center',
+    marginBottom: 40,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+  subtitle: {
+    fontSize: 16,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 24,
+    paddingHorizontal: 10,
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    marginBottom: 20,
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  inputIcon: {
+    marginRight: 15,
+  },
+  input: {
+    flex: 1,
+    fontSize: 16,
+    color: '#333',
+    paddingVertical: 12,
+  },
+  eyeIcon: {
+    padding: 5,
+  },
+  button: {
+    backgroundColor: '#4CAF50',
+    borderRadius: 12,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginBottom: 20,
+    shadowColor: '#4CAF50',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  buttonDisabled: {
+    backgroundColor: '#A5D6A7',
+    shadowOpacity: 0.1,
+  },
+  buttonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  linkButton: {
+    alignItems: 'center',
+    paddingVertical: 10,
+  },
+  linkText: {
+    color: '#4CAF50',
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  errorModal: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 30,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 10,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    elevation: 10,
+    minWidth: 300,
+    maxWidth: 350,
+  },
+  errorIconContainer: {
+    backgroundColor: '#FFEBEE',
+    borderRadius: 50,
+    padding: 20,
+    marginBottom: 20,
+  },
+  errorTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  errorMessage: {
+    fontSize: 16,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 24,
+    marginBottom: 25,
+  },
+  errorButton: {
+    backgroundColor: '#f44336',
+    paddingHorizontal: 30,
+    paddingVertical: 12,
+    borderRadius: 8,
+    minWidth: 100,
+  },
+  errorButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  // Code Modal Styles
+  codeModal: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 30,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 10,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    elevation: 10,
+    minWidth: 320,
+    maxWidth: 380,
+  },
+  codeIconContainer: {
+    backgroundColor: '#E8F5E8',
+    borderRadius: 50,
+    padding: 20,
+    marginBottom: 20,
+  },
+  codeModalTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  codeModalSubtitle: {
+    fontSize: 16,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 22,
+    marginBottom: 25,
+  },
+  codeDisplayContainer: {
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    padding: 20,
+    marginBottom: 25,
+    borderWidth: 2,
+    borderColor: '#4CAF50',
+    borderStyle: 'dashed',
+  },
+  codeDisplayText: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#4CAF50',
+    textAlign: 'center',
+    letterSpacing: 4,
+    fontFamily: 'monospace',
+  },
+  codeModalButtons: {
+    flexDirection: 'row',
+    gap: 12,
+    width: '100%',
+  },
+  copyCodeButton: {
+    flex: 1,
+    backgroundColor: '#4CAF50',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 10,
+  },
+  copyCodeButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  proceedButton: {
+    flex: 1,
+    backgroundColor: '#2196F3',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 10,
+  },
+  proceedButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+});

@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Image, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 export default function LoginScreen() {
@@ -212,11 +212,14 @@ export default function LoginScreen() {
         </View>
       </View>
 
-      <TouchableOpacity style={styles.forgotPasswordContainer}>
-        <Text style={styles.forgotPassword}>Forgot Password?</Text>
+      <TouchableOpacity 
+        style={styles.forgotPasswordContainer}
+        onPress={() => router.push('/forgot-password')}
+      >
+        <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity 
+      <TouchableOpacity
         style={[styles.loginButton, isLoading && styles.loginButtonDisabled]}
         onPress={handleLogin}
         disabled={isLoading}
@@ -315,9 +318,9 @@ const styles = StyleSheet.create({
   },
   forgotPasswordContainer: {
     alignItems: 'flex-end',
-    marginBottom: 32,
+    marginVertical: 16,
   },
-  forgotPassword: {
+  forgotPasswordText: {
     color: '#4CAF50',
     fontSize: 14,
     fontWeight: '500',
