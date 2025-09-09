@@ -35,6 +35,8 @@ interface CustomerOrder {
   status: string;
   total: number;
   payment_method: string;
+  voucher?: string;
+  voucher_name?: string;
   image?: string; // E-money payment proof image (base64)
   cancellation_reason?: string; // Cancellation reason from customer
   cancellation_requested_at?: string; // When cancellation was requested
@@ -58,6 +60,14 @@ interface OrderItem {
   product_name: string;
 }
 
+interface UserOrder {
+  id: string;
+  created_at: string;
+  status: string;
+  total: number;
+  payment_method: string;
+}
+
 export default function SellersProfileScreen() {
   const navigation = useNavigation();
   const [userData, setUserData] = useState<UserData | null>(null);
@@ -70,6 +80,12 @@ export default function SellersProfileScreen() {
   const [newReviewsCount, setNewReviewsCount] = useState(0);
   const [showCancellationModal, setShowCancellationModal] = useState(false);
   const [selectedCancellationOrder, setSelectedCancellationOrder] = useState<CustomerOrder | null>(null);
+  const [orderCounts, setOrderCounts] = useState({
+    toPay: 0,
+    toReceive: 0,
+    toReview: 0,
+    returnRefund: 0
+  });
 
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -81,6 +97,7 @@ export default function SellersProfileScreen() {
     loadUserData();
     loadCustomerOrders();
     loadNewReviewsCount();
+    loadUserOrders();
   }, [navigation]);
 
   const loadUserData = async () => {
@@ -108,6 +125,50 @@ export default function SellersProfileScreen() {
       console.error('Error loading user data:', error);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const loadUserOrders = async () => {
+    try {
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      
+      if (!currentUserString) {
+        return;
+      }
+
+      const currentUser = JSON.parse(currentUserString);
+
+      // Get user's orders
+      const { data: orders, error } = await supabase
+        .from('orders')
+        .select('id, status, total, payment_method, created_at')
+        .eq('user_id', currentUser.id)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Error loading user orders:', error);
+        return;
+      }
+
+      // Get return requests count
+      const { data: returnRequests, error: returnError } = await supabase
+        .from('return_requests')
+        .select('id, status')
+        .eq('user_id', currentUser.id);
+
+      if (orders) {
+        // Count orders by status
+        const counts = {
+          toPay: orders.filter(order => order.status === 'pending' && order.payment_method === 'cod').length,
+          toReceive: orders.filter(order => order.status === 'shipped').length,
+          toReview: orders.filter(order => order.status === 'delivered').length,
+          returnRefund: returnRequests ? returnRequests.length : 0
+        };
+
+        setOrderCounts(counts);
+      }
+    } catch (error) {
+      console.error('Error loading user orders:', error);
     }
   };
 
@@ -178,9 +239,32 @@ export default function SellersProfileScreen() {
         return;
       }
 
-      // Combine orders with their items
+      // Get voucher information for orders that have vouchers
+      const ordersWithVouchers = orders.filter(order => order.voucher);
+      const voucherCodes = ordersWithVouchers.map(order => order.voucher);
+      
+      let vouchersData: { code: string; voucher_name: string }[] = [];
+      if (voucherCodes.length > 0) {
+        const { data: vouchers, error: vouchersError } = await supabase
+          .from('vouchers')
+          .select('code, voucher_name')
+          .in('code', voucherCodes);
+        
+        if (!vouchersError) {
+          vouchersData = vouchers || [];
+        }
+      }
+
+      // Create a map of voucher code to voucher name for quick lookup
+      const voucherMap = new Map();
+      vouchersData.forEach(voucher => {
+        voucherMap.set(voucher.code, voucher.voucher_name);
+      });
+
+      // Combine orders with their items and extract voucher name
       const ordersWithItems = orders.map(order => ({
         ...order,
+        voucher_name: order.voucher ? voucherMap.get(order.voucher) : null,
         items: orderItems
           .filter(item => item.order_id === order.id)
           .map(item => ({
@@ -496,6 +580,14 @@ export default function SellersProfileScreen() {
         </View>
       </View>
 
+      {/* Store Information */}
+      {storeData?.store_name && (
+        <View style={styles.storeInfo}>
+          <FontAwesome5 name="store" size={12} color="#4CAF50" style={{ marginRight: 6 }} />
+          <Text style={styles.storeText}>{storeData.store_name}</Text>
+        </View>
+      )}
+
       <View style={styles.customerInfo}>
         <View style={styles.customerDetail}>
           <FontAwesome5 name="user" size={12} color="#666" style={{ marginRight: 6 }} />
@@ -568,6 +660,14 @@ export default function SellersProfileScreen() {
            item.payment_method === 'emoney' ? 'E-Money' : 'Unknown'}
         </Text>
       </View>
+
+      {/* Voucher Information */}
+      {item.voucher && (
+        <View style={styles.voucherContainer}>
+          <FontAwesome5 name="ticket-alt" size={12} color="#FF6B35" style={{ marginRight: 6 }} />
+          <Text style={styles.voucherText}>Voucher: {item.voucher_name || item.voucher}</Text>
+        </View>
+      )}
 
       {/* E-Money Payment Proof Image */}
       {item.payment_method === 'emoney' && (
@@ -720,6 +820,85 @@ export default function SellersProfileScreen() {
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+          {/* My Orders Section */}
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>My Orders</Text>
+              <TouchableOpacity>
+                <Text style={styles.seeAllText}>See all ›</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.ordersContainer}>
+              <TouchableOpacity style={styles.myOrderItem} onPress={() => router.push('/orders-to-pay')}>
+                <View style={styles.myOrderIconContainer}>
+                  <FontAwesome5 name="credit-card" size={20} color="#fff" />
+                  {orderCounts.toPay > 0 && (
+                    <View style={styles.orderBadge}>
+                      <Text style={styles.orderBadgeText}>{orderCounts.toPay}</Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={styles.orderText}>To Pay</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.myOrderItem} onPress={() => router.push('/orders-to-receive')}>
+                <View style={styles.myOrderIconContainer}>
+                  <FontAwesome5 name="truck" size={20} color="#fff" />
+                  {orderCounts.toReceive > 0 && (
+                    <View style={styles.orderBadge}>
+                      <Text style={styles.orderBadgeText}>{orderCounts.toReceive}</Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={styles.orderText}>To Receive</Text>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={styles.myOrderItem}
+                onPress={() => router.push('/orders-to-review')}
+              >
+                <View style={styles.myOrderIconContainer}>
+                  <FontAwesome5 name="star" size={20} color="#fff" />
+                  {orderCounts.toReview > 0 && (
+                    <View style={styles.orderBadge}>
+                      <Text style={styles.orderBadgeText}>{orderCounts.toReview}</Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={styles.orderText}>To Review</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.myOrderItem} onPress={() => router.push('/return-refund')}>
+                <View style={styles.myOrderIconContainer}>
+                  <FontAwesome5 name="undo" size={20} color="#fff" />
+                  {orderCounts.returnRefund > 0 && (
+                    <View style={styles.orderBadge}>
+                      <Text style={styles.orderBadgeText}>{orderCounts.returnRefund}</Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={styles.orderText}>Return/Refund</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Additional Action Buttons */}
+          <View style={styles.actionsGrid}>
+            <TouchableOpacity style={styles.gridActionButton} onPress={() => router.push('/favorite')}>
+              <FontAwesome5 name="heart" size={16} color="#4CAF50" />
+              <Text style={styles.gridActionText}>My Favorite</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.gridActionButton} onPress={() => router.push('/buy-again')}>
+              <FontAwesome5 name="redo" size={16} color="#4CAF50" />
+              <Text style={styles.gridActionText}>Buy Again</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.gridActionButton} onPress={() => router.push('/daily-coins')}>
+              <FontAwesome5 name="coins" size={16} color="#4CAF50" />
+              <Text style={styles.gridActionText}>Daily Coins</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.gridActionButton} onPress={() => router.push('/vouchers')}>
+              <FontAwesome5 name="ticket-alt" size={16} color="#4CAF50" />
+              <Text style={styles.gridActionText}>Vouchers</Text>
+            </TouchableOpacity>
+          </View>
+
           <View style={styles.actionButtons}>
             <TouchableOpacity 
               style={styles.actionButton}
@@ -820,7 +999,7 @@ export default function SellersProfileScreen() {
             </View>
           ) : (
             <FlatList
-              data={customerOrders.slice(0, 5)} // Show only first 5 orders
+              data={customerOrders}
               keyExtractor={(item) => item.id}
               renderItem={renderOrderItem}
               scrollEnabled={false}
@@ -828,14 +1007,6 @@ export default function SellersProfileScreen() {
             />
           )}
 
-          {customerOrders.length > 5 && (
-            <TouchableOpacity style={styles.viewAllOrdersBtn}>
-              <Text style={styles.viewAllOrdersText}>
-                View All Orders ({customerOrders.length})
-              </Text>
-              <FontAwesome5 name="arrow-right" size={12} color="#4CAF50" />
-            </TouchableOpacity>
-          )}
         </View>
 
         <View style={{ height: 100 }} />
@@ -1587,5 +1758,120 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: '#fff',
+  },
+  storeInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    backgroundColor: '#E8F5E8',
+    borderRadius: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#4CAF50',
+  },
+  storeText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2E7D32',
+  },
+  voucherContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    backgroundColor: '#FFF3E0',
+    borderRadius: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#FF6B35',
+  },
+  voucherText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#E65100',
+  },
+  section: {
+    backgroundColor: '#fff',
+    marginHorizontal: 16,
+    marginTop: 16,
+    borderRadius: 12,
+    padding: 20,
+  },
+  ordersContainer: {
+    backgroundColor: '#4CAF50',
+    borderRadius: 12,
+    paddingVertical: 20,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  myOrderItem: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  myOrderIconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+    position: 'relative',
+  },
+  orderBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    backgroundColor: '#FF5722',
+    borderRadius: 8,
+    minWidth: 16,
+    height: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#fff',
+  },
+  orderBadgeText: {
+    fontSize: 10,
+    fontWeight: 'bold',
+    color: '#fff',
+  },
+  orderText: {
+    fontSize: 12,
+    color: '#fff',
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  actionsGrid: {
+    backgroundColor: '#fff',
+    marginHorizontal: 16,
+    marginTop: 16,
+    borderRadius: 12,
+    padding: 20,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  gridActionButton: {
+    width: '48%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: '#4CAF50',
+    borderRadius: 25,
+    marginBottom: 12,
+    backgroundColor: '#fff',
+  },
+  gridActionText: {
+    fontSize: 13,
+    color: '#4CAF50',
+    fontWeight: '500',
+    marginLeft: 8,
   },
 });

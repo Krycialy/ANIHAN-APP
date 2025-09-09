@@ -169,10 +169,50 @@ export default function MyStoreScreen() {
     }
   };
 
+  const handleDeleteProduct = async (productId: string, productName: string) => {
+    Alert.alert(
+      'Delete Product',
+      `Are you sure you want to delete "${productName}"? This action cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const { error } = await supabase
+                .from('my_products')
+                .delete()
+                .eq('id', productId);
+
+              if (error) {
+                console.error('Error deleting product:', error);
+                Alert.alert('Error', 'Failed to delete product. Please try again.');
+                return;
+              }
+
+              Alert.alert('Success', 'Product deleted successfully!');
+              loadProducts(); // Refresh the products list
+            } catch (error) {
+              console.error('Error deleting product:', error);
+              Alert.alert('Error', 'An unexpected error occurred.');
+            }
+          }
+        }
+      ]
+    );
+  };
+
   const renderProduct = ({ item, index }: { item: DBProduct, index: number }) => {
     const iconData = PRODUCT_ICONS[index % PRODUCT_ICONS.length];
     return (
       <TouchableOpacity style={styles.productCard}>
+        <TouchableOpacity 
+          style={styles.deleteButton}
+          onPress={() => handleDeleteProduct(item.id, item.name)}
+        >
+          <FontAwesome5 name="trash" size={14} color="#FF4444" />
+        </TouchableOpacity>
         <View style={styles.productImageContainer}>
           {item.image_url ? (
             <Image source={{ uri: item.image_url }} style={{ width: 80, height: 80, borderRadius: 8, resizeMode: 'cover' }} />
@@ -665,6 +705,24 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 4,
     elevation: 3,
+    position: 'relative',
+  },
+  deleteButton: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: '#fff',
+    borderRadius: 15,
+    width: 30,
+    height: 30,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    elevation: 2,
   },
   productImageContainer: {
     width: '100%',

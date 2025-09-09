@@ -16,6 +16,10 @@ interface OrderItem {
   my_products?: {
     name: string;
     image_url?: string;
+    user_id: string;
+    store_owner?: {
+      store_name: string;
+    };
   };
 }
 
@@ -28,6 +32,8 @@ interface Order {
   status: string;
   total: number;
   payment_method: string;
+  voucher?: string;
+  voucher_name?: string;
   image?: string;
   items: OrderItem[];
 }
@@ -78,13 +84,33 @@ export default function OrdersToReceiveScreen() {
         return;
       }
 
+      // Get voucher information for orders that have vouchers
+      const ordersWithVouchers = ordersData.filter(order => order.voucher);
+      const voucherCodes = ordersWithVouchers.map(order => order.voucher);
+      
+      let vouchersData: { code: string; voucher_name: string }[] = [];
+      if (voucherCodes.length > 0) {
+        const { data: vouchers, error: vouchersError } = await supabase
+          .from('vouchers')
+          .select('code, voucher_name')
+          .in('code', voucherCodes);
+        
+        if (!vouchersError) {
+          vouchersData = vouchers || [];
+        }
+      }
+
       // Get order items for each order
       const orderIds = ordersData.map(order => order.id);
       const { data: orderItems, error: itemsError } = await supabase
         .from('order_items')
         .select(`
           *,
-          my_products!inner(name, image_url)
+          my_products!inner(
+            name, 
+            image_url, 
+            user_id
+          )
         `)
         .in('order_id', orderIds);
 
@@ -93,10 +119,45 @@ export default function OrdersToReceiveScreen() {
         return;
       }
 
-      // Combine orders with their items
+      // Get unique seller user_ids to fetch store information
+      const sellerIds = [...new Set(orderItems?.map(item => item.my_products?.user_id).filter(Boolean))];
+      const { data: storeData, error: storeError } = await supabase
+        .from('store-owner')
+        .select('user_id, store_name')
+        .in('user_id', sellerIds);
+
+      if (storeError) {
+        console.error('Error loading store data:', storeError);
+      }
+
+      // Create a map of user_id to store_name for quick lookup
+      const storeMap = new Map();
+      storeData?.forEach(store => {
+        storeMap.set(store.user_id, store.store_name);
+      });
+
+      // Add store information to order items
+      const orderItemsWithStore = orderItems?.map(item => ({
+        ...item,
+        my_products: item.my_products ? {
+          ...item.my_products,
+          store_owner: {
+            store_name: storeMap.get(item.my_products.user_id) || 'Unknown Store'
+          }
+        } : undefined
+      }));
+
+      // Create a map of voucher code to voucher name for quick lookup
+      const voucherMap = new Map();
+      vouchersData.forEach(voucher => {
+        voucherMap.set(voucher.code, voucher.voucher_name);
+      });
+
+      // Combine orders with their items and extract voucher name
       const ordersWithItems = ordersData.map(order => ({
         ...order,
-        items: orderItems?.filter(item => item.order_id === order.id) || []
+        voucher_name: order.voucher ? voucherMap.get(order.voucher) : null,
+        items: orderItemsWithStore?.filter(item => item.order_id === order.id) || []
       }));
 
       setOrders(ordersWithItems);
@@ -170,6 +231,14 @@ export default function OrdersToReceiveScreen() {
           <Text style={styles.statusText}>SHIPPED</Text>
         </View>
       </View>
+
+      {/* Store Information */}
+      {item.items.length > 0 && item.items[0].my_products?.store_owner?.store_name && (
+        <View style={styles.storeInfo}>
+          <FontAwesome5 name="store" size={12} color="#4CAF50" style={{ marginRight: 6 }} />
+          <Text style={styles.storeText}>{item.items[0].my_products.store_owner.store_name}</Text>
+        </View>
+      )}
 
       <View style={styles.trackingInfo}>
         <View style={styles.trackingStep}>
@@ -247,6 +316,14 @@ export default function OrdersToReceiveScreen() {
            item.payment_method === 'emoney' ? 'E-Money' : 'Unknown'}
         </Text>
       </View>
+
+      {/* Voucher Information */}
+      {item.voucher && (
+        <View style={styles.voucherContainer}>
+          <FontAwesome5 name="ticket-alt" size={12} color="#FF6B35" style={{ marginRight: 6 }} />
+          <Text style={styles.voucherText}>Voucher: {item.voucher_name || item.voucher}</Text>
+        </View>
+      )}
 
       <View style={styles.actionButtonsContainer}>
         <TouchableOpacity 
@@ -508,5 +585,39 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#fff',
+  },
+  storeInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    backgroundColor: '#E8F5E8',
+    borderRadius: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#4CAF50',
+  },
+  storeText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2E7D32',
+  },
+  voucherContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    backgroundColor: '#FFF3E0',
+    borderRadius: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#FF6B35',
+  },
+  voucherText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#E65100',
   },
 });
