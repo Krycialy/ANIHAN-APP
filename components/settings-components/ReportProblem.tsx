@@ -1,6 +1,5 @@
 import { FontAwesome5 } from '@expo/vector-icons';
-import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../AppHeader';
 import BottomNavigation from '../BottomNavigation';
 
@@ -9,106 +8,98 @@ interface ReportProblemProps {
 }
 
 export default function ReportProblem({ onBack }: ReportProblemProps) {
-  const [selectedCategory, setSelectedCategory] = useState('');
-  const [description, setDescription] = useState('');
-  const [email, setEmail] = useState('');
-
-  const categories = [
-    { id: 'account', label: 'Account Issues', icon: 'user' },
-    { id: 'payment', label: 'Payment Problems', icon: 'credit-card' },
-    { id: 'app', label: 'App Performance', icon: 'mobile-alt' },
-    { id: 'orders', label: 'Order Issues', icon: 'shopping-cart' },
-    { id: 'other', label: 'Other', icon: 'ellipsis-h' },
-  ];
-
-  const handleSubmit = () => {
-    if (!selectedCategory) {
-      Alert.alert('Error', 'Please select a problem category');
-      return;
-    }
-    if (!description.trim()) {
-      Alert.alert('Error', 'Please describe your problem');
-      return;
-    }
-    if (!email.trim()) {
-      Alert.alert('Error', 'Please provide your email address');
-      return;
-    }
-
-    Alert.alert(
-      'Report Submitted',
-      'Thank you for your feedback. We will review your report and get back to you within 24-48 hours.',
-      [{ text: 'OK', onPress: onBack }]
-    );
+  
+  const handleEmailPress = () => {
+    const email = 'anihanv2@gmail.com';
+    const subject = 'Problem Report - Anihan App';
+    const body = 'Hello Anihan Team,\n\nI would like to report the following issue:\n\n[Please describe your problem here]\n\nThank you!';
+    
+    const mailtoUrl = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    
+    Linking.openURL(mailtoUrl).catch(err => {
+      console.error('Error opening email client:', err);
+      // Fallback - copy email to clipboard or show alert
+      Linking.openURL(`https://mail.google.com/mail/?view=cm&to=${email}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
+    });
   };
 
   return (
     <View style={styles.container}>
       <AppHeader 
-        title="Report a Problem" 
+        title="Contact Developers" 
         onBackPress={onBack}
       />
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>What type of problem are you experiencing?</Text>
-          
-          <View style={styles.categoriesContainer}>
-            {categories.map((category) => (
-              <TouchableOpacity
-                key={category.id}
-                style={[
-                  styles.categoryItem,
-                  selectedCategory === category.id && styles.selectedCategory
-                ]}
-                onPress={() => setSelectedCategory(category.id)}
-              >
-                <FontAwesome5 
-                  name={category.icon} 
-                  size={20} 
-                  color={selectedCategory === category.id ? '#4CAF50' : '#666'} 
-                />
-                <Text style={[
-                  styles.categoryText,
-                  selectedCategory === category.id && styles.selectedCategoryText
-                ]}>
-                  {category.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
+        <View style={styles.welcomeSection}>
+          <FontAwesome5 name="envelope" size={48} color="#4CAF50" style={styles.welcomeIcon} />
+          <Text style={styles.welcomeTitle}>Need Help?</Text>
+          <Text style={styles.welcomeText}>
+            We're here to help! Follow these simple steps to get in touch with our development team.
+          </Text>
+        </View>
+
+        <View style={styles.stepsContainer}>
+          <View style={styles.stepItem}>
+            <View style={styles.stepNumber}>
+              <Text style={styles.stepNumberText}>1</Text>
+            </View>
+            <View style={styles.stepContent}>
+              <Text style={styles.stepTitle}>Identify Your Issue</Text>
+              <Text style={styles.stepDescription}>
+                Think about what specific problem you're experiencing with the app.
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.stepItem}>
+            <View style={styles.stepNumber}>
+              <Text style={styles.stepNumberText}>2</Text>
+            </View>
+            <View style={styles.stepContent}>
+              <Text style={styles.stepTitle}>Gather Information</Text>
+              <Text style={styles.stepDescription}>
+                Note down what you were doing when the problem occurred and any error messages.
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.stepItem}>
+            <View style={styles.stepNumber}>
+              <Text style={styles.stepNumberText}>3</Text>
+            </View>
+            <View style={styles.stepContent}>
+              <Text style={styles.stepTitle}>Contact Our Team</Text>
+              <Text style={styles.stepDescription}>
+                Click the button below to send us an email with your problem details.
+              </Text>
+            </View>
           </View>
         </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Describe your problem</Text>
-          <TextInput
-            style={styles.textArea}
-            placeholder="Please provide details about the issue you're experiencing..."
-            value={description}
-            onChangeText={setDescription}
-            multiline
-            numberOfLines={6}
-            textAlignVertical="top"
-          />
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Contact Email</Text>
-          <TextInput
-            style={styles.textInput}
-            placeholder="Your email address"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
-        </View>
-
-        <View style={styles.submitSection}>
-          <TouchableOpacity style={styles.submitButton} onPress={handleSubmit}>
-            <FontAwesome5 name="paper-plane" size={16} color="#fff" />
-            <Text style={styles.submitButtonText}>Submit Report</Text>
+        <View style={styles.contactSection}>
+          <TouchableOpacity style={styles.emailButton} onPress={handleEmailPress}>
+            <FontAwesome5 name="envelope" size={20} color="#fff" />
+            <Text style={styles.emailButtonText}>Send Email to Developers</Text>
+            <FontAwesome5 name="external-link-alt" size={14} color="#fff" />
           </TouchableOpacity>
+          
+          <View style={styles.emailInfo}>
+            <FontAwesome5 name="info-circle" size={16} color="#666" />
+            <Text style={styles.emailInfoText}>
+              This will open your email app with a pre-filled message to: anihanv2@gmail.com
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.tipsSection}>
+          <Text style={styles.tipsTitle}>💡 Tips for Better Support</Text>
+          <View style={styles.tipsList}>
+            <Text style={styles.tipItem}>• Be specific about the problem</Text>
+            <Text style={styles.tipItem}>• Include screenshots if possible</Text>
+            <Text style={styles.tipItem}>• Mention your device type and app version</Text>
+            <Text style={styles.tipItem}>• Describe the steps that led to the issue</Text>
+          </View>
         </View>
 
         <View style={{ height: 100 }} />
@@ -128,64 +119,73 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 16,
   },
-  section: {
+  welcomeSection: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 24,
+    alignItems: 'center',
     marginBottom: 24,
   },
-  sectionTitle: {
+  welcomeIcon: {
+    marginBottom: 16,
+  },
+  welcomeTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 8,
+  },
+  welcomeText: {
+    fontSize: 16,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 22,
+  },
+  stepsContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    marginBottom: 24,
+  },
+  stepItem: {
+    flexDirection: 'row',
+    marginBottom: 20,
+  },
+  stepNumber: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#4CAF50',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 16,
+  },
+  stepNumberText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  stepContent: {
+    flex: 1,
+  },
+  stepTitle: {
     fontSize: 16,
     fontWeight: 'bold',
     color: '#333',
-    marginBottom: 16,
+    marginBottom: 4,
   },
-  categoriesContainer: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-  },
-  categoryItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-  },
-  selectedCategory: {
-    borderColor: '#4CAF50',
-    backgroundColor: '#E8F5E8',
-  },
-  categoryText: {
+  stepDescription: {
     fontSize: 14,
     color: '#666',
-    marginLeft: 12,
+    lineHeight: 20,
   },
-  selectedCategoryText: {
-    color: '#4CAF50',
-    fontWeight: '600',
-  },
-  textArea: {
+  contactSection: {
     backgroundColor: '#fff',
     borderRadius: 12,
-    padding: 16,
-    fontSize: 14,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-    minHeight: 120,
+    padding: 20,
+    marginBottom: 24,
   },
-  textInput: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    fontSize: 14,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-  },
-  submitSection: {
-    marginTop: 16,
-  },
-  submitButton: {
+  emailButton: {
     backgroundColor: '#4CAF50',
     flexDirection: 'row',
     alignItems: 'center',
@@ -193,10 +193,44 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderRadius: 12,
     gap: 8,
+    marginBottom: 16,
   },
-  submitButtonText: {
+  emailButtonText: {
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  emailInfo: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    padding: 12,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    gap: 8,
+  },
+  emailInfoText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#666',
+    lineHeight: 16,
+  },
+  tipsSection: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+  },
+  tipsTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 12,
+  },
+  tipsList: {
+    gap: 8,
+  },
+  tipItem: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
   },
 });
