@@ -16,7 +16,8 @@
         "foregroundImage": "./assets/images/logoicon.jpg",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "package": "com.anihanv2.anihanv2"
     },
     "web": {
       "bundler": "metro",
@@ -37,6 +38,12 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "7a4d0251-7463-453b-9bfe-7291730ce523"
+      }
     }
   }
 }
