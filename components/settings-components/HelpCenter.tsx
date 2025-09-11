@@ -1,6 +1,8 @@
 import { FontAwesome5 } from '@expo/vector-icons';
-import React from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useState } from 'react';
+import { Linking, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { WebView } from 'react-native-webview';
+import { BOTPRESS_CONFIG, generateChatbotHTML } from '../../lib/botpressConfig';
 import AppHeader from '../AppHeader';
 import BottomNavigation from '../BottomNavigation';
 
@@ -9,6 +11,36 @@ interface HelpCenterProps {
 }
 
 export default function HelpCenter({ onBack }: HelpCenterProps) {
+  const [showChatbot, setShowChatbot] = useState(false);
+  const [chatbotTitle, setChatbotTitle] = useState('AI Support Assistant');
+  
+  // Generate chatbot HTML using the shareable webchat URL
+  const chatbotHTML = generateChatbotHTML(BOTPRESS_CONFIG.WEBCHAT_URL);
+
+  // Function to open chatbot with specific context
+  const openChatbot = (title: string = 'AI Support Assistant') => {
+    setChatbotTitle(title);
+    setShowChatbot(true);
+  };
+
+  // Function to open email client
+  const openEmailSupport = () => {
+    const email = 'anihanv2@gmail.com';
+    const subject = 'Support Request - Anihan App';
+    const body = 'Hello Anihan Support Team,\n\nI need help with:\n\n[Please describe your issue here]\n\nThank you!';
+    
+    const mailtoURL = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    
+    Linking.openURL(mailtoURL).catch((err) => {
+      console.error('Error opening email client:', err);
+      // Fallback: try to open Gmail web interface
+      const gmailURL = `https://mail.google.com/mail/?view=cm&fs=1&to=${email}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      Linking.openURL(gmailURL).catch((webErr) => {
+        console.error('Error opening Gmail web:', webErr);
+      });
+    });
+  };
+
   const faqData = [
     {
       id: 1,
@@ -46,20 +78,14 @@ export default function HelpCenter({ onBack }: HelpCenterProps) {
     {
       icon: 'envelope',
       title: 'Email Support',
-      subtitle: 'support@anihan.com',
-      action: () => {},
-    },
-    {
-      icon: 'phone',
-      title: 'Phone Support',
-      subtitle: '+63 123 456 7890',
-      action: () => {},
+      subtitle: 'anihanv2@gmail.com',
+      action: openEmailSupport,
     },
     {
       icon: 'comments',
       title: 'Live Chat',
       subtitle: 'Available 24/7',
-      action: () => {},
+      action: () => openChatbot('Live Chat Support'), // Different title for live chat
     },
   ];
 
@@ -124,6 +150,35 @@ export default function HelpCenter({ onBack }: HelpCenterProps) {
 
         <View style={{ height: 100 }} />
       </ScrollView>
+
+      {/* Chatbot Modal */}
+      <Modal
+        visible={showChatbot}
+        animationType="slide"
+        presentationStyle="pageSheet"
+      >
+        <View style={styles.chatbotContainer}>
+          <View style={styles.chatbotHeader}>
+            <TouchableOpacity 
+              style={styles.closeButton}
+              onPress={() => setShowChatbot(false)}
+            >
+              <FontAwesome5 name="times" size={20} color="#333" />
+            </TouchableOpacity>
+            <Text style={styles.chatbotTitle}>{chatbotTitle}</Text>
+            <View style={styles.placeholder} />
+          </View>
+          
+          <WebView
+            source={{ html: chatbotHTML }}
+            style={styles.webview}
+            javaScriptEnabled={true}
+            domStorageEnabled={true}
+            startInLoadingState={true}
+            scalesPageToFit={true}
+          />
+        </View>
+      </Modal>
 
       <BottomNavigation activeTab="profile" />
     </View>
@@ -219,5 +274,38 @@ const styles = StyleSheet.create({
     marginLeft: 12,
     flex: 1,
     lineHeight: 20,
+  },
+  chatbotContainer: {
+    flex: 1,
+    backgroundColor: '#fff',
+  },
+  chatbotHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
+    backgroundColor: '#fff',
+  },
+  closeButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#f5f5f5',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  chatbotTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  placeholder: {
+    width: 40,
+  },
+  webview: {
+    flex: 1,
   },
 });
