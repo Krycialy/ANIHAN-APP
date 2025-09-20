@@ -4,15 +4,15 @@ import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-    Alert,
-    FlatList,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  Alert,
+  FlatList,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -34,6 +34,13 @@ interface OrderToReview {
   fullName: string;
   address: string;
   phone: string;
+  rider_id?: string;
+  rider?: {
+    id: string;
+    name: string;
+    phone_number: string;
+    vehicle_type: string;
+  };
   items: OrderItem[];
 }
 
@@ -106,10 +113,18 @@ export default function OrdersToReviewScreen() {
 
       const currentUser = JSON.parse(currentUserString);
 
-      // Get delivered orders that haven't been reviewed
+      // Get delivered orders that haven't been reviewed with rider information
       const { data: orders, error: ordersError } = await supabase
         .from('orders')
-        .select('*')
+        .select(`
+          *,
+          riders (
+            id,
+            name,
+            phone_number,
+            vehicle_type
+          )
+        `)
         .eq('user_id', currentUser.id)
         .eq('status', 'delivered')
         .order('created_at', { ascending: false });
@@ -295,6 +310,28 @@ export default function OrdersToReviewScreen() {
           </Text>
         </View>
       </View>
+
+      {/* Delivery Rider Information */}
+      {item.rider && (
+        <View style={styles.deliveryPersonContainer}>
+          <View style={styles.deliveryPersonHeader}>
+            <FontAwesome5 name="motorcycle" size={14} color="#2196F3" style={{ marginRight: 8 }} />
+            <Text style={styles.deliveryPersonTitle}>Delivered by</Text>
+          </View>
+          <View style={styles.deliveryPersonDetail}>
+            <FontAwesome5 name="user" size={12} color="#666" style={{ marginRight: 6 }} />
+            <Text style={styles.deliveryPersonText}>{item.rider.name}</Text>
+          </View>
+          <View style={styles.deliveryPersonDetail}>
+            <FontAwesome5 name="phone" size={12} color="#666" style={{ marginRight: 6 }} />
+            <Text style={styles.deliveryPersonText}>{item.rider.phone_number}</Text>
+          </View>
+          <View style={styles.deliveryPersonDetail}>
+            <FontAwesome5 name="motorcycle" size={12} color="#666" style={{ marginRight: 6 }} />
+            <Text style={styles.deliveryPersonText}>{item.rider.vehicle_type}</Text>
+          </View>
+        </View>
+      )}
 
       <View style={styles.itemsSection}>
         <Text style={styles.itemsTitle}>Items Ordered:</Text>
@@ -722,5 +759,34 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: '#fff',
+  },
+  deliveryPersonContainer: {
+    backgroundColor: '#f8f9fa',
+    margin: 16,
+    marginTop: 8,
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  deliveryPersonHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  deliveryPersonTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2196F3',
+  },
+  deliveryPersonDetail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  deliveryPersonText: {
+    fontSize: 12,
+    color: '#666',
+    flex: 1,
   },
 });

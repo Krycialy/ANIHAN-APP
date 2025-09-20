@@ -35,6 +35,13 @@ interface Order {
   voucher?: string;
   voucher_name?: string;
   image?: string;
+  rider_id?: string;
+  rider?: {
+    id: string;
+    name: string;
+    phone_number: string;
+    vehicle_type: string;
+  };
   items: OrderItem[];
 }
 
@@ -89,6 +96,8 @@ export default function OrdersToPayScreen() {
         .eq('payment_method', 'cod')
         .order('created_at', { ascending: false });
 
+      console.log('Raw orders data from Supabase:', JSON.stringify(ordersData, null, 2));
+
       if (ordersError) {
         console.error('Error loading orders:', ordersError);
         Alert.alert('Error', 'Failed to load orders');
@@ -98,6 +107,24 @@ export default function OrdersToPayScreen() {
       if (!ordersData || ordersData.length === 0) {
         setOrders([]);
         return;
+      }
+
+      // Get rider information for orders that have rider_id
+      const ordersWithRiders = ordersData.filter(order => order.rider_id);
+      const riderIds = ordersWithRiders.map(order => order.rider_id);
+      
+      let ridersData: any[] = [];
+      if (riderIds.length > 0) {
+        const { data: riders, error: ridersError } = await supabase
+          .from('riders')
+          .select('id, name, phone_number, vehicle_type')
+          .in('id', riderIds);
+        
+        console.log('Manual riders fetch result:', { riders, ridersError });
+        
+        if (!ridersError) {
+          ridersData = riders || [];
+        }
       }
 
       // Get voucher information for orders that have vouchers
@@ -169,12 +196,25 @@ export default function OrdersToPayScreen() {
         voucherMap.set(voucher.code, voucher.voucher_name);
       });
 
+      // Create a map of rider ID to rider data for quick lookup
+      const riderMap = new Map();
+      ridersData.forEach(rider => {
+        riderMap.set(rider.id, rider);
+      });
+
       // Combine orders with their items and extract voucher name
       const ordersWithItems = ordersData.map(order => ({
         ...order,
+        rider: order.rider_id ? riderMap.get(order.rider_id) : null, // Map rider data manually
         voucher_name: order.voucher ? voucherMap.get(order.voucher) : null,
         items: orderItemsWithStore?.filter(item => item.order_id === order.id) || []
       }));
+
+      console.log('Orders with processed rider data:', JSON.stringify(ordersWithItems.map(o => ({ 
+        id: o.id, 
+        rider_id: o.rider_id, 
+        rider: o.rider 
+      })), null, 2));
 
       setOrders(ordersWithItems);
     } catch (error) {
@@ -820,5 +860,34 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: '#E65100',
+  },
+  deliveryPersonContainer: {
+    backgroundColor: '#f8f9fa',
+    margin: 16,
+    marginTop: 8,
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  deliveryPersonHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  deliveryPersonTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2196F3',
+  },
+  deliveryPersonDetail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  deliveryPersonText: {
+    fontSize: 12,
+    color: '#666',
+    flex: 1,
   },
 });

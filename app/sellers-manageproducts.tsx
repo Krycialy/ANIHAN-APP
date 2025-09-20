@@ -1,9 +1,10 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Picker } from '@react-native-picker/picker';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Dimensions, FlatList, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Dimensions, FlatList, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import SellerProtectedScreen from '../components/SellerProtectedScreen';
@@ -26,6 +27,21 @@ interface StoreData {
   crops_type: string;
 }
 
+interface Rider {
+  id: string;
+  name: string;
+  phone_number: string;
+  email?: string;
+  license_number?: string;
+  vehicle_type: string;
+  is_active: boolean;
+  seller_id: string;
+  address?: string;
+  notes?: string;
+  created_at: string;
+  updated_at: string;
+}
+
 interface CustomerOrder {
   id: string;
   created_at: string;
@@ -38,6 +54,8 @@ interface CustomerOrder {
   voucher?: string;
   voucher_name?: string;
   image?: string; // E-money payment proof image (base64)
+  rider_id?: string; // Reference to rider
+  rider?: Rider; // Joined rider data
   cancellation_reason?: string; // Cancellation reason from customer
   cancellation_requested_at?: string; // When cancellation was requested
   cancelled_at?: string; // When order was cancelled
@@ -80,6 +98,14 @@ export default function SellersProfileScreen() {
   const [newReviewsCount, setNewReviewsCount] = useState(0);
   const [showCancellationModal, setShowCancellationModal] = useState(false);
   const [selectedCancellationOrder, setSelectedCancellationOrder] = useState<CustomerOrder | null>(null);
+  const [showDeliveryModal, setShowDeliveryModal] = useState(false);
+  const [selectedOrderForDelivery, setSelectedOrderForDelivery] = useState<CustomerOrder | null>(null);
+  const [riders, setRiders] = useState<Rider[]>([]);
+  const [selectedRiderId, setSelectedRiderId] = useState<string>('');
+  const [showAddRiderModal, setShowAddRiderModal] = useState(false);
+  const [newRiderName, setNewRiderName] = useState('');
+  const [newRiderPhone, setNewRiderPhone] = useState('');
+  const [newRiderVehicleType, setNewRiderVehicleType] = useState('motorcycle');
   const [orderCounts, setOrderCounts] = useState({
     toPay: 0,
     toReceive: 0,
@@ -98,6 +124,7 @@ export default function SellersProfileScreen() {
     loadCustomerOrders();
     loadNewReviewsCount();
     loadUserOrders();
+    loadRiders();
   }, [navigation]);
 
   const loadUserData = async () => {
@@ -219,7 +246,7 @@ export default function SellersProfileScreen() {
         return;
       }
 
-      // Get order details with user information
+      // Get order details with user information and rider information
       const { data: orders, error: ordersError } = await supabase
         .from('orders')
         .select(`
@@ -228,6 +255,12 @@ export default function SellersProfileScreen() {
             email,
             full_name,
             phone_number
+          ),
+          riders (
+            id,
+            name,
+            phone_number,
+            vehicle_type
           )
         `)
         .in('id', orderIds)
@@ -264,6 +297,7 @@ export default function SellersProfileScreen() {
       // Combine orders with their items and extract voucher name
       const ordersWithItems = orders.map(order => ({
         ...order,
+        rider: order.riders || null, // Map riders to rider for consistency
         voucher_name: order.voucher ? voucherMap.get(order.voucher) : null,
         items: orderItems
           .filter(item => item.order_id === order.id)
@@ -272,6 +306,12 @@ export default function SellersProfileScreen() {
             product_name: item.my_products?.name || 'Unknown Product'
           }))
       }));
+
+      console.log('Orders with rider data:', JSON.stringify(ordersWithItems.map(o => ({ 
+        id: o.id, 
+        rider_id: o.rider_id, 
+        rider: o.rider 
+      })), null, 2));
 
       // Debug: Log order data to check image presence
       ordersWithItems.forEach(order => {
@@ -290,6 +330,46 @@ export default function SellersProfileScreen() {
       console.error('Error loading customer orders:', error);
     } finally {
       setOrdersLoading(false);
+    }
+  };
+
+  const loadRiders = async () => {
+    try {
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      
+      if (!currentUserString) {
+        return;
+      }
+
+      const currentUser = JSON.parse(currentUserString);
+
+      // First get the store owner's ID
+      const { data: storeOwner, error: storeError } = await supabase
+        .from('store-owner')
+        .select('id')
+        .eq('user_id', currentUser.id)
+        .single();
+
+      if (storeError || !storeOwner) {
+        console.error('Error getting store owner:', storeError);
+        return;
+      }
+
+      const { data: ridersData, error } = await supabase
+        .from('riders')
+        .select('*')
+        .eq('seller_id', storeOwner.id)
+        .eq('is_active', true)
+        .order('name', { ascending: true });
+
+      if (error) {
+        console.error('Error loading riders:', error);
+        return;
+      }
+
+      setRiders(ridersData || []);
+    } catch (error) {
+      console.error('Error loading riders:', error);
     }
   };
 
@@ -351,35 +431,125 @@ export default function SellersProfileScreen() {
   };
 
   const handleShipOrder = async (orderId: string) => {
+    // Find the order to get order details
+    const order = customerOrders.find(o => o.id === orderId);
+    if (!order) {
+      Alert.alert('Error', 'Order not found');
+      return;
+    }
+
+    // Show delivery form modal
+    setSelectedOrderForDelivery(order);
+    setSelectedRiderId('');
+    setShowDeliveryModal(true);
+  };
+
+  const confirmShipOrder = async () => {
+    if (!selectedOrderForDelivery) return;
+
+    // Validate rider selection
+    if (!selectedRiderId) {
+      Alert.alert('Error', 'Please select a rider for delivery');
+      return;
+    }
+
     try {
-      Alert.alert(
-        'Ship Order',
-        'Are you sure you want to mark this order as shipped?',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Ship',
-            onPress: async () => {
-              const { error } = await supabase
-                .from('orders')
-                .update({ status: 'shipped' })
-                .eq('id', orderId);
+      const { error } = await supabase
+        .from('orders')
+        .update({ 
+          status: 'shipped',
+          rider_id: selectedRiderId
+        })
+        .eq('id', selectedOrderForDelivery.id);
 
-              if (error) {
-                console.error('Error updating order status:', error);
-                Alert.alert('Error', 'Failed to update order status');
-                return;
-              }
+      if (error) {
+        console.error('Error updating order status:', error);
+        Alert.alert('Error', 'Failed to update order status');
+        return;
+      }
 
-              Alert.alert('Success', 'Order marked as shipped');
-              loadCustomerOrders(); // Refresh the orders
-            }
-          }
-        ]
-      );
+      const selectedRider = riders.find(r => r.id === selectedRiderId);
+      setShowDeliveryModal(false);
+      Alert.alert('Success', `Order assigned to rider: ${selectedRider?.name || 'Unknown'}`);
+      loadCustomerOrders(); // Refresh the orders
     } catch (error) {
       console.error('Error shipping order:', error);
       Alert.alert('Error', 'An error occurred while updating order status');
+    }
+  };
+
+  const addRider = async () => {
+    // Validate inputs
+    if (!newRiderName.trim()) {
+      Alert.alert('Error', 'Please enter rider name');
+      return;
+    }
+
+    if (!newRiderPhone.trim()) {
+      Alert.alert('Error', 'Please enter rider phone number');
+      return;
+    }
+
+    // Basic phone validation
+    const phoneRegex = /^[\d\s\-\+\(\)]{10,}$/;
+    if (!phoneRegex.test(newRiderPhone.trim())) {
+      Alert.alert('Error', 'Please enter a valid phone number');
+      return;
+    }
+
+    try {
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      if (!currentUserString) {
+        Alert.alert('Error', 'You must be logged in');
+        return;
+      }
+
+      const currentUser = JSON.parse(currentUserString);
+
+      // First get the store owner's ID
+      const { data: storeOwner, error: storeError } = await supabase
+        .from('store-owner')
+        .select('id')
+        .eq('user_id', currentUser.id)
+        .single();
+
+      if (storeError || !storeOwner) {
+        console.error('Error getting store owner:', storeError);
+        Alert.alert('Error', 'You must be a registered store owner to add riders');
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('riders')
+        .insert([{
+          name: newRiderName.trim(),
+          phone_number: newRiderPhone.trim(),
+          vehicle_type: newRiderVehicleType,
+          seller_id: storeOwner.id,
+          is_active: true
+        }])
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Error adding rider:', error);
+        Alert.alert('Error', 'Failed to add rider');
+        return;
+      }
+
+      // Reset form
+      setNewRiderName('');
+      setNewRiderPhone('');
+      setNewRiderVehicleType('motorcycle');
+      setShowAddRiderModal(false);
+
+      // Refresh riders list
+      loadRiders();
+      
+      Alert.alert('Success', 'Rider added successfully');
+    } catch (error) {
+      console.error('Error adding rider:', error);
+      Alert.alert('Error', 'An error occurred while adding rider');
     }
   };
 
@@ -660,6 +830,36 @@ export default function SellersProfileScreen() {
            item.payment_method === 'emoney' ? 'E-Money' : 'Unknown'}
         </Text>
       </View>
+
+      {/* Rider Information */}
+      {item.rider ? (
+        <View style={styles.deliveryPersonContainer}>
+          <View style={styles.deliveryPersonHeader}>
+            <FontAwesome5 name="motorcycle" size={12} color="#2196F3" style={{ marginRight: 6 }} />
+            <Text style={styles.deliveryPersonTitle}>Assigned Rider</Text>
+          </View>
+          <View style={styles.deliveryPersonDetail}>
+            <FontAwesome5 name="user" size={10} color="#666" style={{ marginRight: 6 }} />
+            <Text style={styles.deliveryPersonText}>{item.rider.name}</Text>
+          </View>
+          <View style={styles.deliveryPersonDetail}>
+            <FontAwesome5 name="phone" size={10} color="#666" style={{ marginRight: 6 }} />
+            <Text style={styles.deliveryPersonText}>{item.rider.phone_number}</Text>
+          </View>
+          <View style={styles.deliveryPersonDetail}>
+            <FontAwesome5 name="motorcycle" size={10} color="#666" style={{ marginRight: 6 }} />
+            <Text style={styles.deliveryPersonText}>{item.rider.vehicle_type}</Text>
+          </View>
+        </View>
+      ) : (item.status === 'confirmed' || item.status === 'shipped') ? (
+        <View style={styles.deliveryPersonContainer}>
+          <View style={styles.deliveryPersonHeader}>
+            <FontAwesome5 name="motorcycle" size={12} color="#FF9800" style={{ marginRight: 6 }} />
+            <Text style={[styles.deliveryPersonTitle, { color: '#FF9800' }]}>No Rider Assigned</Text>
+          </View>
+          <Text style={styles.deliveryPersonText}>Assign a rider to this order for delivery</Text>
+        </View>
+      ) : null}
 
       {/* Voucher Information */}
       {item.voucher && (
@@ -1106,6 +1306,180 @@ export default function SellersProfileScreen() {
                 </View>
               </>
             )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Delivery Form Modal */}
+      <Modal
+        visible={showDeliveryModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowDeliveryModal(false)}
+      >
+        <View style={styles.deliveryModalOverlay}>
+          <View style={styles.deliveryModal}>
+            <View style={styles.deliveryModalHeader}>
+              <Text style={styles.deliveryModalTitle}>Assign Delivery Person</Text>
+              <TouchableOpacity 
+                onPress={() => setShowDeliveryModal(false)}
+                style={styles.deliveryCloseButton}
+              >
+                <FontAwesome5 name="times" size={20} color="#666" />
+              </TouchableOpacity>
+            </View>
+
+            {selectedOrderForDelivery && (
+              <>
+                <View style={styles.orderDetailsContainer}>
+                  <Text style={styles.orderDetailsTitle}>Order Details:</Text>
+                  <Text style={styles.orderDetailsText}>
+                    Order #{selectedOrderForDelivery.id.slice(-8).toUpperCase()}
+                  </Text>
+                  <Text style={styles.orderDetailsText}>
+                    Customer: {selectedOrderForDelivery.users?.full_name || selectedOrderForDelivery.fullName}
+                  </Text>
+                  <Text style={styles.orderDetailsText}>
+                    Address: {selectedOrderForDelivery.address}
+                  </Text>
+                  <Text style={styles.orderDetailsText}>
+                    Total: ₱{selectedOrderForDelivery.total.toFixed(2)}
+                  </Text>
+                </View>
+
+                <View style={styles.deliveryFormContainer}>
+                  <View style={styles.deliveryInputGroup}>
+                    <Text style={styles.deliveryInputLabel}>Select Rider *</Text>
+                    <View style={styles.pickerContainer}>
+                      <Picker
+                        selectedValue={selectedRiderId}
+                        onValueChange={(itemValue) => setSelectedRiderId(itemValue)}
+                        style={styles.picker}
+                      >
+                        <Picker.Item label="Select a rider..." value="" />
+                        {riders.map((rider) => (
+                          <Picker.Item 
+                            key={rider.id} 
+                            label={`${rider.name} (${rider.vehicle_type})`} 
+                            value={rider.id} 
+                          />
+                        ))}
+                      </Picker>
+                    </View>
+                  </View>
+
+                  {riders.length === 0 && (
+                    <View style={styles.noRidersContainer}>
+                      <Text style={styles.noRidersText}>No riders available</Text>
+                      <TouchableOpacity 
+                        style={styles.addRiderButton}
+                        onPress={() => setShowAddRiderModal(true)}
+                      >
+                        <FontAwesome5 name="plus" size={14} color="#fff" style={{ marginRight: 6 }} />
+                        <Text style={styles.addRiderButtonText}>Add Rider</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                  {riders.length > 0 && (
+                    <TouchableOpacity 
+                      style={styles.addRiderLinkButton}
+                      onPress={() => setShowAddRiderModal(true)}
+                    >
+                      <FontAwesome5 name="plus" size={12} color="#4CAF50" style={{ marginRight: 6 }} />
+                      <Text style={styles.addRiderLinkText}>Add New Rider</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                <View style={styles.deliveryModalButtons}>
+                  <TouchableOpacity
+                    style={styles.deliveryCancelButton}
+                    onPress={() => setShowDeliveryModal(false)}
+                  >
+                    <FontAwesome5 name="times" size={16} color="#fff" style={{ marginRight: 8 }} />
+                    <Text style={styles.deliveryModalButtonText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.deliveryConfirmButton}
+                    onPress={confirmShipOrder}
+                  >
+                    <FontAwesome5 name="shipping-fast" size={16} color="#fff" style={{ marginRight: 8 }} />
+                    <Text style={styles.deliveryModalButtonText}>Ship Order</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Add Rider Modal */}
+      <Modal
+        visible={showAddRiderModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowAddRiderModal(false)}
+      >
+        <View style={styles.addRiderModalOverlay}>
+          <View style={styles.addRiderModal}>
+            <Text style={styles.addRiderModalTitle}>Add New Rider</Text>
+
+            <View style={styles.deliveryInputGroup}>
+              <Text style={styles.deliveryInputLabel}>Rider Name *</Text>
+              <TextInput
+                style={styles.deliveryInput}
+                value={newRiderName}
+                onChangeText={setNewRiderName}
+                placeholder="Enter rider's full name"
+                autoCapitalize="words"
+              />
+            </View>
+
+            <View style={styles.deliveryInputGroup}>
+              <Text style={styles.deliveryInputLabel}>Phone Number *</Text>
+              <TextInput
+                style={styles.deliveryInput}
+                value={newRiderPhone}
+                onChangeText={setNewRiderPhone}
+                placeholder="Enter rider's phone number"
+                keyboardType="phone-pad"
+              />
+            </View>
+
+            <View style={styles.deliveryInputGroup}>
+              <Text style={styles.deliveryInputLabel}>Vehicle Type</Text>
+              <View style={styles.vehiclePickerContainer}>
+                <Picker
+                  selectedValue={newRiderVehicleType}
+                  onValueChange={(itemValue) => setNewRiderVehicleType(itemValue)}
+                  style={styles.picker}
+                >
+                  <Picker.Item label="Motorcycle" value="motorcycle" />
+                  <Picker.Item label="Bicycle" value="bicycle" />
+                  <Picker.Item label="Car" value="car" />
+                  <Picker.Item label="Tricycle" value="tricycle" />
+                  <Picker.Item label="Jeepney" value="jeepney" />
+                </Picker>
+              </View>
+            </View>
+
+            <View style={styles.addRiderModalButtons}>
+              <TouchableOpacity
+                style={styles.addRiderCancelButton}
+                onPress={() => setShowAddRiderModal(false)}
+              >
+                <FontAwesome5 name="times" size={16} color="#fff" style={{ marginRight: 8 }} />
+                <Text style={styles.deliveryModalButtonText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.addRiderConfirmButton}
+                onPress={addRider}
+              >
+                <FontAwesome5 name="plus" size={16} color="#fff" style={{ marginRight: 8 }} />
+                <Text style={styles.deliveryModalButtonText}>Add Rider</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>
@@ -1873,5 +2247,216 @@ const styles = StyleSheet.create({
     color: '#4CAF50',
     fontWeight: '500',
     marginLeft: 8,
+  },
+  // Delivery person styles
+  deliveryPersonContainer: {
+    backgroundColor: '#E3F2FD',
+    borderRadius: 8,
+    padding: 12,
+    marginTop: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: '#2196F3',
+  },
+  deliveryPersonHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  deliveryPersonTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1976D2',
+  },
+  deliveryPersonDetail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  deliveryPersonText: {
+    fontSize: 13,
+    color: '#333',
+  },
+  // Delivery modal styles
+  deliveryModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  deliveryModal: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 20,
+    width: '100%',
+    maxHeight: '80%',
+  },
+  deliveryModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  deliveryModalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  deliveryCloseButton: {
+    padding: 4,
+  },
+  deliveryFormContainer: {
+    marginBottom: 20,
+  },
+  deliveryInputGroup: {
+    marginBottom: 16,
+  },
+  deliveryInputLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 8,
+  },
+  deliveryInput: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    fontSize: 16,
+    backgroundColor: '#fff',
+  },
+  deliveryInputFocused: {
+    borderColor: '#4CAF50',
+    borderWidth: 2,
+  },
+  deliveryModalButtons: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  deliveryCancelButton: {
+    flex: 1,
+    backgroundColor: '#666',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 8,
+  },
+  deliveryConfirmButton: {
+    flex: 1,
+    backgroundColor: '#4CAF50',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 8,
+  },
+  deliveryModalButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  // Picker and rider management styles
+  pickerContainer: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    backgroundColor: '#fff',
+    overflow: 'hidden',
+  },
+  picker: {
+    height: 50,
+    fontSize: 16,
+  },
+  noRidersContainer: {
+    padding: 20,
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    marginTop: 10,
+  },
+  noRidersText: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  addRiderButton: {
+    backgroundColor: '#4CAF50',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+  },
+  addRiderButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  addRiderLinkButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    marginTop: 10,
+  },
+  addRiderLinkText: {
+    fontSize: 14,
+    color: '#4CAF50',
+    fontWeight: '500',
+  },
+  // Add rider modal styles
+  addRiderModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  addRiderModal: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 20,
+    width: '100%',
+    maxHeight: '80%',
+  },
+  addRiderModalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 20,
+    textAlign: 'center',
+  },
+  vehiclePickerContainer: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    backgroundColor: '#fff',
+    marginBottom: 16,
+  },
+  addRiderModalButtons: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 20,
+  },
+  addRiderCancelButton: {
+    flex: 1,
+    backgroundColor: '#666',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 8,
+  },
+  addRiderConfirmButton: {
+    flex: 1,
+    backgroundColor: '#4CAF50',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 8,
   },
 });

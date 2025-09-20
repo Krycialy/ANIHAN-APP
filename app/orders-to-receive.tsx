@@ -35,6 +35,13 @@ interface Order {
   voucher?: string;
   voucher_name?: string;
   image?: string;
+  rider_id?: string;
+  rider?: {
+    id: string;
+    name: string;
+    phone_number: string;
+    vehicle_type: string;
+  };
   items: OrderItem[];
 }
 
@@ -65,16 +72,32 @@ export default function OrdersToReceiveScreen() {
 
       const currentUser = JSON.parse(currentUserString);
 
-      // Get user's orders that are shipped (need to be received)
+      // Get user's orders that are shipped (need to be received) with rider information
       const { data: ordersData, error: ordersError } = await supabase
         .from('orders')
-        .select('*')
+        .select(`
+          *,
+          riders (
+            id,
+            name,
+            phone_number,
+            vehicle_type
+          )
+        `)
         .eq('user_id', currentUser.id)
         .eq('status', 'shipped')
         .order('created_at', { ascending: false });
 
+      console.log('Raw orders data from Supabase:', JSON.stringify(ordersData, null, 2));
+
       if (ordersError) {
         console.error('Error loading orders:', ordersError);
+        console.error('Orders error details:', {
+          message: ordersError.message,
+          details: ordersError.details,
+          hint: ordersError.hint,
+          code: ordersError.code
+        });
         Alert.alert('Error', 'Failed to load orders');
         return;
       }
@@ -82,6 +105,28 @@ export default function OrdersToReceiveScreen() {
       if (!ordersData || ordersData.length === 0) {
         setOrders([]);
         return;
+      }
+
+      // If Supabase join didn't work, manually fetch rider data
+      const ordersNeedingRiders = ordersData.filter(order => order.rider_id);
+      let ridersMap = new Map();
+      
+      if (ordersNeedingRiders.length > 0) {
+        const riderIds = ordersNeedingRiders.map(order => order.rider_id).filter(Boolean);
+        console.log('Fetching riders manually for IDs:', riderIds);
+        
+        const { data: ridersData, error: ridersError } = await supabase
+          .from('riders')
+          .select('*')
+          .in('id', riderIds);
+          
+        console.log('Manual riders fetch result:', { ridersData, ridersError });
+        
+        if (ridersData && !ridersError) {
+          ridersData.forEach(rider => {
+            ridersMap.set(rider.id, rider);
+          });
+        }
       }
 
       // Get voucher information for orders that have vouchers
@@ -156,9 +201,46 @@ export default function OrdersToReceiveScreen() {
       // Combine orders with their items and extract voucher name
       const ordersWithItems = ordersData.map(order => ({
         ...order,
+        rider: order.riders || ridersMap.get(order.rider_id) || null, // Use join data first, then manual fetch, then null
         voucher_name: order.voucher ? voucherMap.get(order.voucher) : null,
         items: orderItemsWithStore?.filter(item => item.order_id === order.id) || []
       }));
+
+      console.log('Orders with processed rider data:', JSON.stringify(ordersWithItems.map(o => ({ 
+        id: o.id, 
+        rider_id: o.rider_id, 
+        rider: o.rider,
+        riders_original: o.riders,
+        rider_from_manual: ridersMap.get(o.rider_id)
+      })), null, 2));
+
+      // Debug: Log orders data to check rider presence
+      ordersWithItems.forEach(order => {
+        console.log(`Order ${order.id.slice(-8)}:`, {
+          has_rider: !!order.rider,
+          rider_data: order.rider,
+          rider_id: order.rider_id,
+          status: order.status,
+          full_order_data: order
+        });
+      });
+
+      // Debug: Also check if any orders have rider_id set
+      const ordersWithRiderIds = ordersWithItems.filter(order => order.rider_id);
+      console.log(`Found ${ordersWithRiderIds.length} orders with rider_id set out of ${ordersWithItems.length} total orders`);
+
+      // Debug: Manual check for rider data
+      if (ordersWithRiderIds.length > 0) {
+        const riderIds = ordersWithRiderIds.map(order => order.rider_id).filter(Boolean);
+        console.log('Checking for riders with IDs:', riderIds);
+        
+        const { data: ridersCheck, error: ridersError } = await supabase
+          .from('riders')
+          .select('*')
+          .in('id', riderIds);
+          
+        console.log('Manual riders query result:', { ridersCheck, ridersError });
+      }
 
       setOrders(ordersWithItems);
     } catch (error) {
@@ -271,6 +353,36 @@ export default function OrdersToReceiveScreen() {
           <Text style={styles.deliveryText}>{item.phone}</Text>
         </View>
       </View>
+
+      {/* Delivery Rider Information */}
+      {item.rider ? (
+        <View style={styles.deliveryPersonContainer}>
+          <View style={styles.deliveryPersonHeader}>
+            <FontAwesome5 name="motorcycle" size={14} color="#2196F3" style={{ marginRight: 8 }} />
+            <Text style={styles.deliveryPersonTitle}>Delivery Rider</Text>
+          </View>
+          <View style={styles.deliveryPersonDetail}>
+            <FontAwesome5 name="user" size={12} color="#666" style={{ marginRight: 6 }} />
+            <Text style={styles.deliveryPersonText}>{item.rider.name}</Text>
+          </View>
+          <View style={styles.deliveryPersonDetail}>
+            <FontAwesome5 name="phone" size={12} color="#666" style={{ marginRight: 6 }} />
+            <Text style={styles.deliveryPersonText}>{item.rider.phone_number}</Text>
+          </View>
+          <View style={styles.deliveryPersonDetail}>
+            <FontAwesome5 name="motorcycle" size={12} color="#666" style={{ marginRight: 6 }} />
+            <Text style={styles.deliveryPersonText}>{item.rider.vehicle_type}</Text>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.noRiderContainer}>
+          <View style={styles.noRiderHeader}>
+            <FontAwesome5 name="exclamation-circle" size={14} color="#FF9800" style={{ marginRight: 8 }} />
+            <Text style={styles.noRiderTitle}>No Rider Assigned</Text>
+          </View>
+          <Text style={styles.noRiderText}>This order hasn't been assigned to a delivery rider yet.</Text>
+        </View>
+      )}
 
       <View style={styles.itemsContainer}>
         <Text style={styles.itemsTitle}>Items ({item.items.length}):</Text>
@@ -619,5 +731,59 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: '#E65100',
+  },
+  // Delivery person styles
+  deliveryPersonContainer: {
+    backgroundColor: '#E3F2FD',
+    borderRadius: 8,
+    padding: 12,
+    marginHorizontal: 16,
+    marginTop: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: '#2196F3',
+  },
+  deliveryPersonHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  deliveryPersonTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1976D2',
+  },
+  deliveryPersonDetail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  deliveryPersonText: {
+    fontSize: 13,
+    color: '#333',
+  },
+  // No rider styles
+  noRiderContainer: {
+    backgroundColor: '#FFF3E0',
+    borderRadius: 8,
+    padding: 12,
+    marginHorizontal: 16,
+    marginTop: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: '#FF9800',
+  },
+  noRiderHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  noRiderTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#F57C00',
+  },
+  noRiderText: {
+    fontSize: 12,
+    color: '#666',
+    fontStyle: 'italic',
   },
 });
