@@ -2,9 +2,11 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useNavigation } from '@react-navigation/native';
-import React, { useEffect, useLayoutEffect, useState } from 'react';
-import { Alert, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { Alert, Dimensions, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../lib/supabase';
+
+const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 const SOIL_TYPES = [
   'Ultisols',
@@ -195,10 +197,31 @@ export default function StoreRegistrationScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView 
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+      enabled={Platform.OS === 'ios'}
+    >
       <StatusBar backgroundColor="#fff" barStyle="dark-content" />
+      
+      {/* Back Button Header */}
+      <View style={styles.header}>
+        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+          <FontAwesome5 name="chevron-left" size={20} color="#2E3A59" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Store Registration</Text>
+        <View style={styles.headerSpacer} />
+      </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView 
+        style={styles.content} 
+        showsVerticalScrollIndicator={false} 
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        bounces={false}
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+      >
         <View style={styles.logoContainer}>
           <Image source={require('../assets/images/anihanlogo.png')} style={styles.logo} />
           <Text style={styles.title}>Store Register</Text>
@@ -208,7 +231,7 @@ export default function StoreRegistrationScreen() {
           <TextInput 
             style={styles.input} 
             placeholder="Store Name" 
-            placeholderTextColor="#999" 
+            placeholderTextColor="#000" 
             value={storeName}
             onChangeText={setStoreName}
           />
@@ -219,7 +242,7 @@ export default function StoreRegistrationScreen() {
             <TextInput 
               style={styles.inputWithIconText} 
               placeholder="Operation Time" 
-              placeholderTextColor="#999" 
+              placeholderTextColor="#000" 
               value={operationTime}
               editable={false}
               pointerEvents="none"
@@ -233,7 +256,7 @@ export default function StoreRegistrationScreen() {
             <TextInput 
               style={styles.inputWithIconText} 
               placeholder="Store Location" 
-              placeholderTextColor="#999" 
+              placeholderTextColor="#000" 
               value={storeLocation}
               editable={false}
               pointerEvents="none"
@@ -244,7 +267,7 @@ export default function StoreRegistrationScreen() {
           <TextInput 
             style={styles.input} 
             placeholder="Land Size (sqm)" 
-            placeholderTextColor="#999" 
+            placeholderTextColor="#000" 
             value={landSize}
             onChangeText={setLandSize}
             keyboardType="numeric"
@@ -256,7 +279,7 @@ export default function StoreRegistrationScreen() {
             <TextInput
               style={styles.inputWithIconText}
               placeholder="Type of Soil"
-              placeholderTextColor="#999"
+              placeholderTextColor="#000"
               value={soilType}
               editable={false}
               pointerEvents="none"
@@ -290,7 +313,7 @@ export default function StoreRegistrationScreen() {
           <TextInput 
             style={styles.input} 
             placeholder="Crops Type" 
-            placeholderTextColor="#999" 
+            placeholderTextColor="#000" 
             value={cropsType}
             onChangeText={setCropsType}
           />
@@ -353,7 +376,7 @@ export default function StoreRegistrationScreen() {
                   <TextInput
                     style={styles.coordinateInput}
                     placeholder="13.756331"
-                    placeholderTextColor="#aaa"
+                    placeholderTextColor="#000"
                     value={latitude}
                     onChangeText={setLatitude}
                     keyboardType="decimal-pad"
@@ -368,7 +391,7 @@ export default function StoreRegistrationScreen() {
                   <TextInput
                     style={styles.coordinateInput}
                     placeholder="121.058336"
-                    placeholderTextColor="#aaa"
+                    placeholderTextColor="#000"
                     value={longitude}
                     onChangeText={setLongitude}
                     keyboardType="decimal-pad"
@@ -389,7 +412,7 @@ export default function StoreRegistrationScreen() {
           </View>
         </View>
       </Modal>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -398,33 +421,57 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#fff',
   },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: screenWidth * 0.05,
+    paddingTop: Platform.OS === 'ios' ? 50 : 30,
+    paddingBottom: 15,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E5E5',
+  },
+  backButton: {
+    padding: 8,
+    marginRight: 10,
+  },
+  headerTitle: {
+    fontSize: Math.min(18, screenWidth * 0.045),
+    fontWeight: '600',
+    color: '#2E3A59',
+    flex: 1,
+  },
+  headerSpacer: {
+    width: 38, // Same width as back button to center title
+  },
   content: {
     flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
-    paddingBottom: 40,
+    paddingBottom: Math.max(40, screenHeight * 0.1),
+    backgroundColor: '#fff',
   },
   logoContainer: {
     alignItems: 'center',
-    paddingVertical: 50,
-    paddingHorizontal: 40,
+    paddingVertical: screenHeight * 0.03,
+    paddingHorizontal: screenWidth * 0.08,
   },
   logo: {
-    width: 150,
-    height: 100,
+    width: Math.min(150, screenWidth * 0.4),
+    height: Math.min(100, screenWidth * 0.27),
     resizeMode: 'contain',
     marginBottom: 10,
   },
   title: {
-    fontSize: 28,
+    fontSize: Math.min(28, screenWidth * 0.07),
     fontWeight: 'bold',
     color: '#222',
     textAlign: 'center',
     marginTop: 10,
   },
   inputContainer: {
-    paddingHorizontal: 30,
+    paddingHorizontal: screenWidth * 0.05,
     flex: 1,
   },
   input: {
@@ -432,16 +479,17 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#e0e0e0',
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    fontSize: 16,
-    marginBottom: 16,
+    paddingVertical: screenHeight * 0.02,
+    paddingHorizontal: screenWidth * 0.05,
+    fontSize: Math.min(16, screenWidth * 0.04),
+    marginBottom: screenHeight * 0.02,
     color: '#222',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
     elevation: 2,
+    minHeight: Math.max(48, screenHeight * 0.06),
   },
   inputWrapper: {
     flexDirection: 'row',

@@ -3,7 +3,7 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import * as Print from 'expo-print';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 
@@ -13,17 +13,40 @@ const CheckoutConfirmation = () => {
         navigation.setOptions?.({ headerShown: false });
     }, [navigation]);
   const router = useRouter();
-  const { orderId, subtotal, shipping, total } = useLocalSearchParams() as {
+  const { orderId, subtotal, shipping, total, voucherType, voucherDiscount } = useLocalSearchParams() as {
     orderId: string;
     subtotal?: string;
     shipping?: string;
     total?: string;
+    voucherType?: string;
+    voucherDiscount?: string;
   };
 
   const [order, setOrder] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [orderItems, setOrderItems] = useState<any[]>([]);
   const [showReceipt, setShowReceipt] = useState(false);
+
+  // Calculate shipping fee considering free shipping vouchers
+  const calculateShippingFee = () => {
+    const baseShippingFee = shipping ? Number(shipping) : (order?.shipping_fee || 0);
+    
+    // Check if voucher is free shipping type
+    if (voucherType && voucherType.toLowerCase().includes('free shipping')) {
+      return 0; // Free shipping
+    }
+    
+    return baseShippingFee;
+  };
+
+  // Calculate final total with proper voucher discounts
+  const calculateFinalTotal = () => {
+    const baseSubtotal = subtotal ? Number(subtotal) : (order?.total_amount || 0);
+    const finalShippingFee = calculateShippingFee();
+    const discount = voucherDiscount ? Number(voucherDiscount) : 0;
+    
+    return baseSubtotal + finalShippingFee - discount;
+  };
 
   useEffect(() => {
     const fetchOrder = async () => {
@@ -139,16 +162,34 @@ const CheckoutConfirmation = () => {
                 <Text style={styles.receiptValues}>{orderItems.reduce((sum, item) => sum + (item.quantity || 0), 0)}</Text>
               </View>
               <View style={styles.receiptDivider} />
+            {voucherType && (
+              <View style={styles.receiptRowBetween}>
+                <Text style={styles.receiptLabel}>Voucher Applied</Text>
+                <View style={styles.voucherBadge}>
+                  <Text style={styles.voucherBadgeText}>{voucherType}</Text>
+                </View>
+              </View>
+            )}
             <View style={styles.receiptRowBetween}>
-              <Text style={styles.receiptLabel}>Shipping Fee</Text>
-              <Text style={styles.receiptValueBold}>
-                ₱{shipping ? Number(shipping).toFixed(2) : order.shipping_fee ? order.shipping_fee.toFixed(2) : '0.00'}
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={styles.receiptLabel}>Shipping Fee</Text>
+                {voucherType && voucherType.toLowerCase().includes('free shipping') && (
+                  <View style={styles.freeShippingBadge}>
+                    <Text style={styles.freeShippingText}>FREE</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={[
+                styles.receiptValueBold,
+                calculateShippingFee() === 0 && styles.freeShippingValue
+              ]}>
+                ₱{calculateShippingFee().toFixed(2)}
               </Text>
             </View>
             <View style={styles.receiptRowBetween}>
               <Text style={styles.receiptLabelTotal}>Total</Text>
               <Text style={styles.receiptValueTotal}>
-                ₱{total ? Number(total).toFixed(2) : ((order.total_amount || 0) + (order.shipping_fee || 0)).toFixed(2)}
+                ₱{calculateFinalTotal().toFixed(2)}
               </Text>
             </View>
             </View>
@@ -178,8 +219,9 @@ const CheckoutConfirmation = () => {
                       <div class="row"><span class="label">Address</span><span class="value">${order.address || 'N/A'}</span></div>
                       <div class="row"><span class="label">Quantity</span><span class="value">${orderItems.reduce((sum, item) => sum + (item.quantity || 0), 0)}</span></div>
                       <div class="divider"></div>
-                      <div class="row"><span class="label">Shipping Fee</span><span class="value">₱${shipping ? Number(shipping).toFixed(2) : order.shipping_fee ? order.shipping_fee.toFixed(2) : '0.00'}</span></div>
-                      <div class="row"><span class="label">Total</span><span class="value">₱${total ? Number(total).toFixed(2) : ((order.total_amount || 0) + (order.shipping_fee || 0)).toFixed(2)}</span></div>
+                      ${voucherType ? `<div class="row"><span class="label">Voucher Applied</span><span class="value">${voucherType}</span></div>` : ''}
+                      <div class="row"><span class="label">Shipping Fee${voucherType && voucherType.toLowerCase().includes('free shipping') ? ' (FREE)' : ''}</span><span class="value">₱${calculateShippingFee().toFixed(2)}</span></div>
+                      <div class="row"><span class="label">Total</span><span class="value">₱${calculateFinalTotal().toFixed(2)}</span></div>
                     </body>
                   </html>
                 `;
@@ -473,6 +515,33 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     fontSize: 15,
     textAlign: 'center',
+  },
+  freeShippingBadge: {
+    backgroundColor: '#4CAF50',
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    marginLeft: 8,
+  },
+  freeShippingText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: 'bold',
+  },
+  freeShippingValue: {
+    textDecorationLine: 'line-through',
+    color: '#4CAF50',
+  },
+  voucherBadge: {
+    backgroundColor: '#E53935',
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  voucherBadgeText: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: 'bold',
   },
 });
 

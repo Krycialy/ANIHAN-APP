@@ -1,6 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { useLayoutEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
+import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import DailyCoins from '../components/DailyCoins';
 
@@ -13,6 +14,7 @@ export default function DailyCoinsScreen() {
 
   return (
     <View style={styles.container}>
+      <AppHeader title="Daily Coins" showBackButton={true} />
       <DailyCoins />
       <BottomNavigation activeTab="home" />
     </View>

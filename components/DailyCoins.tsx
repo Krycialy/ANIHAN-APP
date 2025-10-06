@@ -2,13 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import {
-    Alert,
-    Dimensions,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View
+  Alert,
+  Dimensions,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import { supabase } from '../lib/supabase';
 
@@ -281,8 +281,8 @@ export default function DailyCoins() {
 
   return (
     <ScrollView style={styles.container}>
-      {/* Header with Coin Balance */}
-      <View style={styles.header}>
+      {/* Coin Balance Banner */}
+      <View style={styles.coinBanner}>
         <View style={styles.coinBalanceContainer}>
           <Ionicons name="diamond" size={32} color="#FFD700" />
           <Text style={styles.coinBalanceText}>
@@ -424,12 +424,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#666',
   },
-  header: {
+  coinBanner: {
     backgroundColor: '#4CAF50',
     padding: 20,
     alignItems: 'center',
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
+    marginHorizontal: 16,
+    marginTop: 16,
+    borderRadius: 12,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
   },
   coinBalanceContainer: {
     flexDirection: 'row',

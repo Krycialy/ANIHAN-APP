@@ -4,8 +4,10 @@ import { Picker } from '@react-native-picker/picker';
 import { useNavigation } from '@react-navigation/native';
 import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Alert, Animated, Image, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Animated, Dimensions, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+
+const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 export default function RegisterScreen() {
   const municipalities = [
@@ -27,6 +29,10 @@ export default function RegisterScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [fadeAnim] = useState(new Animated.Value(0));
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
 
 
   const hashPassword = async (password: string): Promise<string> => {
@@ -87,6 +93,11 @@ export default function RegisterScreen() {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(emailAddress)) {
       Alert.alert('Error', 'Please enter a valid email address');
+      return false;
+    }
+
+    if (!termsAccepted || !privacyAccepted) {
+      Alert.alert('Terms Required', 'Please accept both Terms of Conditions and Privacy Policy to continue.');
       return false;
     }
 
@@ -190,9 +201,19 @@ export default function RegisterScreen() {
   };
 
   return (
-    <View style={styles.container}>
- 
-      <View style={styles.logoContainer}>
+    <KeyboardAvoidingView 
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+      enabled={Platform.OS === 'ios'}
+    >
+      <ScrollView
+        contentContainerStyle={styles.scrollContainer}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        bounces={false}
+      >
+        <View style={styles.logoContainer}>
         <Image 
           source={require('@/assets/images/anihanlogo.png')} 
           style={styles.logo}
@@ -212,7 +233,7 @@ export default function RegisterScreen() {
               itemStyle={styles.pickerItem}
               dropdownIconColor="#4CAF50"
             >
-              <Picker.Item label="Select Municipality" value="" color="#888" />
+              <Picker.Item label="Select Municipality" value="" color="#000" />
               {municipalities.map((m) => (
                 <Picker.Item key={m} label={m} value={m} color="#222" />
               ))}
@@ -222,6 +243,7 @@ export default function RegisterScreen() {
         <TextInput
           style={styles.input}
           placeholder="Full Name"
+          placeholderTextColor="#000"
           value={fullName}
           onChangeText={setFullName}
           autoCapitalize="words"
@@ -230,6 +252,7 @@ export default function RegisterScreen() {
         <TextInput
           style={styles.input}
           placeholder="Address"
+          placeholderTextColor="#000"
           value={address}
           onChangeText={setAddress}
           autoCapitalize="sentences"
@@ -238,6 +261,7 @@ export default function RegisterScreen() {
         <TextInput
           style={styles.input}
           placeholder="Phone Number"
+          placeholderTextColor="#000"
           value={phoneNumber}
           onChangeText={setPhoneNumber}
           keyboardType="phone-pad"
@@ -246,6 +270,7 @@ export default function RegisterScreen() {
         <TextInput
           style={styles.input}
           placeholder="Email Address"
+          placeholderTextColor="#000"
           value={emailAddress}
           onChangeText={setEmailAddress}
           keyboardType="email-address"
@@ -256,6 +281,7 @@ export default function RegisterScreen() {
           <TextInput
             style={styles.passwordInput}
             placeholder="Password"
+            placeholderTextColor="#000"
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
@@ -276,6 +302,7 @@ export default function RegisterScreen() {
           <TextInput
             style={styles.passwordInput}
             placeholder="Confirm Password"
+            placeholderTextColor="#000"
             value={confirmPassword}
             onChangeText={setConfirmPassword}
             secureTextEntry={!showConfirmPassword}
@@ -291,6 +318,45 @@ export default function RegisterScreen() {
             />
           </TouchableOpacity>
         </View>
+      </View>
+
+      {/* Terms and Privacy Checkboxes */}
+      <View style={styles.termsContainer}>
+        <TouchableOpacity 
+          style={styles.checkboxContainer}
+          onPress={() => setTermsAccepted(!termsAccepted)}
+        >
+          <View style={[styles.checkbox, termsAccepted && styles.checkboxChecked]}>
+            {termsAccepted && <FontAwesome name="check" size={12} color="#FFF" />}
+          </View>
+          <Text style={styles.checkboxText}>
+            I agree to the{' '}
+            <Text 
+              style={styles.linkText}
+              onPress={() => setShowTermsModal(true)}
+            >
+              Terms of Conditions
+            </Text>
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity 
+          style={styles.checkboxContainer}
+          onPress={() => setPrivacyAccepted(!privacyAccepted)}
+        >
+          <View style={[styles.checkbox, privacyAccepted && styles.checkboxChecked]}>
+            {privacyAccepted && <FontAwesome name="check" size={12} color="#FFF" />}
+          </View>
+          <Text style={styles.checkboxText}>
+            I agree to the{' '}
+            <Text 
+              style={styles.linkText}
+              onPress={() => setShowPrivacyModal(true)}
+            >
+              Data Privacy Policy
+            </Text>
+          </Text>
+        </TouchableOpacity>
       </View>
 
       <TouchableOpacity 
@@ -309,6 +375,105 @@ export default function RegisterScreen() {
           <Text style={styles.signInLink}>Sign In</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Terms of Conditions Modal */}
+      <Modal
+        visible={showTermsModal}
+        transparent={true}
+        animationType="slide"
+        statusBarTranslucent={true}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.termsModal}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Terms of Conditions</Text>
+              <TouchableOpacity 
+                onPress={() => setShowTermsModal(false)}
+                style={styles.closeButton}
+              >
+                <FontAwesome name="times" size={20} color="#666" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={styles.modalContent} showsVerticalScrollIndicator={false}>
+              <Text style={styles.termsText}>
+                Welcome to Anihan App!{'\n\n'}
+                
+                By using this application, you agree to the following terms and conditions:{'\n\n'}
+                
+                1. <Text style={styles.boldText}>Account Responsibility:</Text> You are responsible for maintaining the confidentiality of your account and password.{'\n\n'}
+                
+                2. <Text style={styles.boldText}>Acceptable Use:</Text> You agree to use the app only for lawful purposes and in accordance with these terms.{'\n\n'}
+                
+                3. <Text style={styles.boldText}>Product Listings:</Text> Sellers are responsible for accurate product descriptions and availability.{'\n\n'}
+                
+                4. <Text style={styles.boldText}>Transactions:</Text> All transactions are between buyers and sellers. Anihan App facilitates the platform.{'\n\n'}
+                
+                5. <Text style={styles.boldText}>Prohibited Activities:</Text> No fraudulent, harmful, or illegal activities are allowed.{'\n\n'}
+                
+                6. <Text style={styles.boldText}>Termination:</Text> We reserve the right to terminate accounts that violate these terms.{'\n\n'}
+                
+                7. <Text style={styles.boldText}>Updates:</Text> These terms may be updated periodically. Continued use constitutes acceptance.{'\n\n'}
+                
+                By registering, you acknowledge that you have read and agree to these terms.
+              </Text>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Privacy Policy Modal */}
+      <Modal
+        visible={showPrivacyModal}
+        transparent={true}
+        animationType="slide"
+        statusBarTranslucent={true}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.termsModal}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Data Privacy Policy</Text>
+              <TouchableOpacity 
+                onPress={() => setShowPrivacyModal(false)}
+                style={styles.closeButton}
+              >
+                <FontAwesome name="times" size={20} color="#666" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={styles.modalContent} showsVerticalScrollIndicator={false}>
+              <Text style={styles.termsText}>
+                Your Privacy Matters to Us{'\n\n'}
+                
+                This Privacy Policy explains how Anihan App collects, uses, and protects your information:{'\n\n'}
+                
+                <Text style={styles.boldText}>Information We Collect:</Text>{'\n'}
+                • Personal information (name, email, phone number, address){'\n'}
+                • Location data for delivery services{'\n'}
+                • Transaction history and preferences{'\n'}
+                • Device information for app functionality{'\n\n'}
+                
+                <Text style={styles.boldText}>How We Use Your Information:</Text>{'\n'}
+                • To provide and improve our services{'\n'}
+                • To facilitate transactions between buyers and sellers{'\n'}
+                • To send important notifications about your orders{'\n'}
+                • To ensure platform security and prevent fraud{'\n\n'}
+                
+                <Text style={styles.boldText}>Information Security:</Text>{'\n'}
+                • Your data is encrypted and stored securely{'\n'}
+                • We use industry-standard security measures{'\n'}
+                • Access to your information is strictly limited{'\n'}
+                • We never sell your personal information{'\n\n'}
+                
+                <Text style={styles.boldText}>Your Rights:</Text>{'\n'}
+                • You can update your information anytime{'\n'}
+                • You can request data deletion{'\n'}
+                • You can opt-out of non-essential communications{'\n\n'}
+                
+                By using Anihan App, you consent to this privacy policy.
+              </Text>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       <Modal
         visible={showSuccessModal}
@@ -334,7 +499,8 @@ export default function RegisterScreen() {
           </Animated.View>
         </View>
       </Modal>
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -342,28 +508,33 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F5F7FA',
-    paddingHorizontal: 24,
-    paddingTop: 50,
+  },
+  scrollContainer: {
+    flexGrow: 1,
+    paddingHorizontal: Math.max(16, screenWidth * 0.05),
+    paddingTop: Platform.OS === 'ios' ? 60 : 40,
+    paddingBottom: Math.max(30, screenHeight * 0.05),
+    backgroundColor: '#F5F7FA',
   },
   logoContainer: {
     alignItems: 'center',
+    marginBottom: 20,
   },
   logo: {
-    width: 150,
-    height: 110,
+    width: Math.min(150, screenWidth * 0.4),
+    height: Math.min(110, screenWidth * 0.29),
   },
   title: {
-    fontSize: 30,
+    fontSize: Math.min(30, screenWidth * 0.08),
     fontWeight: '700',
     textAlign: 'center',
-    marginVertical: 1,
+    marginVertical: 10,
     color: '#2E3A59',
     letterSpacing: 0.5,
-    paddingTop: 20,
-    paddingBottom: 30,
+    marginBottom: screenHeight * 0.03,
   },
   inputContainer: {
-    marginBottom: 10,
+    marginBottom: screenHeight * 0.015,
   },
   label: {
     fontSize: 14,
@@ -373,7 +544,7 @@ const styles = StyleSheet.create({
     marginLeft: 2,
   },
   pickerWrapper: {
-    marginBottom: 10,
+    marginBottom: screenHeight * 0.015,
   },
   pickerContainer: {
     borderWidth: 1,
@@ -382,59 +553,64 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     overflow: 'hidden',
     elevation: 1,
+    minHeight: Math.max(48, screenHeight * 0.06),
   },
   picker: {
-    height: 50,
+    height: Math.max(48, screenHeight * 0.06),
     width: '100%',
     color: '#111',
-    fontSize: 15,
+    fontSize: Math.min(15, screenWidth * 0.04),
     backgroundColor: 'transparent',
   },
   pickerItem: {
-    fontSize: 14,
+    fontSize: Math.min(14, screenWidth * 0.035),
   },
   input: {
     borderWidth: 1,
     borderColor: '#D1D5DB',
     borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    marginBottom: 10,
+    paddingHorizontal: screenWidth * 0.035,
+    paddingVertical: screenHeight * 0.015,
+    fontSize: Math.min(15, screenWidth * 0.04),
+    marginBottom: screenHeight * 0.015,
     backgroundColor: '#fff',
+    minHeight: Math.max(48, screenHeight * 0.06),
   },
   passwordContainer: {
     position: 'relative',
-    marginBottom: 10,
+    marginBottom: screenHeight * 0.015,
   },
   passwordInput: {
     borderWidth: 1,
     borderColor: '#D1D5DB',
     borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    paddingRight: 45,
-    fontSize: 15,
+    paddingHorizontal: screenWidth * 0.035,
+    paddingVertical: screenHeight * 0.015,
+    paddingRight: screenWidth * 0.12,
+    fontSize: Math.min(15, screenWidth * 0.04),
     backgroundColor: '#fff',
+    minHeight: Math.max(48, screenHeight * 0.06),
   },
   eyeButton: {
     position: 'absolute',
-    right: 14,
+    right: screenWidth * 0.035,
     top: '50%',
     transform: [{ translateY: -12 }],
     padding: 6,
   },
   registerButton: {
     backgroundColor: '#2E7D32',
-    paddingVertical: 16,
+    paddingVertical: screenHeight * 0.02,
     borderRadius: 10,
     alignItems: 'center',
-    marginBottom: 30,
+    marginBottom: screenHeight * 0.035,
+    marginTop: screenHeight * 0.02,
     shadowColor: '#2E7D32',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 6,
     elevation: 4,
+    minHeight: Math.max(48, screenHeight * 0.06),
   },
   registerButtonDisabled: {
     backgroundColor: '#A5D6A7',
@@ -442,17 +618,18 @@ const styles = StyleSheet.create({
   },
   registerButtonText: {
     color: '#fff',
-    fontSize: 16,
+    fontSize: Math.min(16, screenWidth * 0.042),
     fontWeight: '600',
     letterSpacing: 0.3,
   },
   signInContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
+    marginTop: screenHeight * 0.02,
   },
   signInText: {
     color: '#555',
-    fontSize: 14,
+    fontSize: Math.min(14, screenWidth * 0.035),
   },
   signInLink: {
     color: '#2E7D32',
@@ -514,5 +691,83 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
     backgroundColor: '#2E7D32',
+  },
+  termsContainer: {
+    marginBottom: screenHeight * 0.025,
+  },
+  checkboxContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: screenHeight * 0.015,
+    paddingHorizontal: 4,
+  },
+  checkbox: {
+    width: Math.max(18, screenWidth * 0.05),
+    height: Math.max(18, screenWidth * 0.05),
+    borderWidth: 2,
+    borderColor: '#DDD',
+    borderRadius: 4,
+    marginRight: screenWidth * 0.03,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#FFF',
+  },
+  checkboxChecked: {
+    backgroundColor: '#2E7D32',
+    borderColor: '#2E7D32',
+  },
+  checkboxText: {
+    fontSize: Math.min(14, screenWidth * 0.035),
+    color: '#555',
+    flex: 1,
+    lineHeight: Math.min(20, screenWidth * 0.05),
+  },
+  linkText: {
+    color: '#2E7D32',
+    fontWeight: '600',
+    textDecorationLine: 'underline',
+  },
+  termsModal: {
+    backgroundColor: '#FFF',
+    borderRadius: 16,
+    width: screenWidth * 0.95,
+    height: screenHeight * 0.85,
+    maxWidth: 500,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: screenWidth * 0.05,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEE',
+  },
+  modalTitle: {
+    fontSize: Math.min(18, screenWidth * 0.045),
+    fontWeight: '700',
+    color: '#2E3A59',
+  },
+  closeButton: {
+    padding: 4,
+  },
+  modalContent: {
+    flex: 1,
+    padding: screenWidth * 0.05,
+    paddingBottom: screenHeight * 0.03,
+  },
+  termsText: {
+    fontSize: Math.min(16, screenWidth * 0.04),
+    color: '#555',
+    lineHeight: Math.min(24, screenWidth * 0.06),
+    marginBottom: 8,
+  },
+  boldText: {
+    fontWeight: '600',
+    color: '#2E3A59',
   },
 });

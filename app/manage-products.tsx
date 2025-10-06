@@ -1,8 +1,8 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -60,6 +60,13 @@ export default function ManageProductsScreen() {
     loadProducts();
   }, [navigation]);
 
+  // Refresh order counts when the screen comes into focus
+  useFocusEffect(
+    useCallback(() => {
+      loadUserOrders();
+    }, [])
+  );
+
   const loadUserData = async () => {
     try {
       const currentUserString = await AsyncStorage.getItem('currentUser');
@@ -104,11 +111,31 @@ export default function ManageProductsScreen() {
         .eq('user_id', currentUser.id);
 
       if (orders) {
+        // Get delivered orders that haven't been reviewed yet
+        const deliveredOrders = orders.filter(order => order.status === 'delivered');
+        const deliveredOrderIds = deliveredOrders.map(order => order.id);
+        
+        let toReviewCount = deliveredOrders.length;
+        
+        if (deliveredOrderIds.length > 0) {
+          // Check which orders already have reviews
+          const { data: existingReviews, error: reviewsError } = await supabase
+            .from('reviews')
+            .select('order_id')
+            .eq('user_id', currentUser.id)
+            .in('order_id', deliveredOrderIds);
+
+          if (!reviewsError && existingReviews) {
+            const reviewedOrderIds = new Set(existingReviews.map(review => review.order_id));
+            toReviewCount = deliveredOrders.filter(order => !reviewedOrderIds.has(order.id)).length;
+          }
+        }
+
         // Count orders by status
         const counts = {
           toPay: orders.filter(order => order.status === 'pending' && order.payment_method === 'cod').length,
           toReceive: orders.filter(order => order.status === 'shipped').length,
-          toReview: orders.filter(order => order.status === 'delivered').length,
+          toReview: toReviewCount,
           returnRefund: returnRequests ? returnRequests.length : 0
         };
 

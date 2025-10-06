@@ -15,6 +15,7 @@ interface Task {
   end: string;
   category: 'daily' | 'priority';
   created_at: string;
+  completed?: boolean;
 }
 
 function TaskScreen() {
@@ -73,7 +74,7 @@ function TaskScreen() {
       // Fetch tasks for this user (updated to work with new schema)
       const { data: tasksData, error } = await supabase
         .from('add_task')
-        .select('*')
+        .select('id, title, description, start, end, category, created_at, completed')
         .eq('user_id', userId)
         .order('created_at', { ascending: false });
 
@@ -84,8 +85,16 @@ function TaskScreen() {
         return;
       }
 
-      console.log('Fetched tasks:', tasksData);
-      setTasks(tasksData || []);
+      console.log('Raw tasks from database:', tasksData);
+      
+      // Ensure all tasks have a completed property (default to false if not set)
+      const tasksWithCompleted = (tasksData || []).map(task => ({
+        ...task,
+        completed: task.completed || false
+      }));
+      
+      console.log('Tasks after processing:', tasksWithCompleted);
+      setTasks(tasksWithCompleted);
       setLoading(false);
     } catch (error) {
       console.error('Error fetching tasks:', error);
@@ -133,9 +142,65 @@ function TaskScreen() {
 
   const filteredTasks = tasks.filter(task => task.category === activeTab);
 
-  const toggleTask = (taskId: string) => { 
-    // For now, we'll just log task interaction since completion isn't in the database schema
-    console.log('Task interaction for task:', taskId);
+  const toggleTaskCompletion = async (taskId: string) => {
+    try {
+      console.log('Toggling task completion for task:', taskId);
+      
+      // Find the task in local state
+      const taskIndex = tasks.findIndex(task => task.id === taskId);
+      if (taskIndex === -1) {
+        console.log('Task not found in local state');
+        return;
+      }
+
+      const currentTask = tasks[taskIndex];
+      const newCompletedStatus = !currentTask.completed;
+      
+      console.log('=== TOGGLE DETAILS ===');
+      console.log('Current task:', JSON.stringify(currentTask, null, 2));
+      console.log('Current completed status:', currentTask.completed);
+      console.log('Type of current completed:', typeof currentTask.completed);
+      console.log('New completed status:', newCompletedStatus);
+      console.log('Type of new completed:', typeof newCompletedStatus);
+
+      // Update local state immediately for better UX
+      const updatedTasks = [...tasks];
+      updatedTasks[taskIndex] = { ...currentTask, completed: newCompletedStatus };
+      
+      console.log('Updated task:', JSON.stringify(updatedTasks[taskIndex], null, 2));
+      console.log('Setting updated tasks...');
+      setTasks(updatedTasks);
+      
+      // Force a small delay to ensure state update
+      setTimeout(() => {
+        console.log('Current tasks after state update:', JSON.stringify(tasks.find(t => t.id === taskId), null, 2));
+      }, 100);
+
+      // Update database with boolean value
+      console.log('Updating database...');
+      const { data, error } = await supabase
+        .from('add_task')
+        .update({ completed: newCompletedStatus })
+        .eq('id', taskId)
+        .select();
+
+      console.log('Database update result:', { data, error });
+
+      if (error) {
+        console.error('Error updating task:', error);
+        
+        // Revert local state if database update fails
+        const revertedTasks = [...tasks];
+        revertedTasks[taskIndex] = currentTask;
+        setTasks(revertedTasks);
+        Alert.alert('Error', 'Failed to update task completion status: ' + error.message);
+      } else {
+        console.log('Task updated successfully in database');
+      }
+    } catch (error) {
+      console.error('Error toggling task completion:', error);
+      Alert.alert('Error', 'An unexpected error occurred');
+    }
   };
 
   const openAddTaskModal = () => {
@@ -145,6 +210,54 @@ function TaskScreen() {
   const openTaskDetail = (task: Task) => {
     setSelectedTask(task);
     setShowTaskDetail(true);
+  };
+
+  const deleteTask = async (taskId: string) => {
+    Alert.alert(
+      'Delete Task',
+      'Are you sure you want to delete this task? This action cannot be undone.',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              console.log('Deleting task:', taskId);
+
+              // Delete from database
+              const { error } = await supabase
+                .from('add_task')
+                .delete()
+                .eq('id', taskId);
+
+              if (error) {
+                console.error('Error deleting task:', error);
+                Alert.alert('Error', 'Failed to delete task: ' + error.message);
+                return;
+              }
+
+              // Remove from local state
+              setTasks(prevTasks => prevTasks.filter(task => task.id !== taskId));
+              
+              // Close modal if this task was open
+              if (selectedTask?.id === taskId) {
+                setShowTaskDetail(false);
+                setSelectedTask(null);
+              }
+
+              console.log('Task deleted successfully');
+            } catch (error) {
+              console.error('Error deleting task:', error);
+              Alert.alert('Error', 'An unexpected error occurred while deleting the task');
+            }
+          },
+        },
+      ]
+    );
   };
 
   const closeTaskDetail = () => {
@@ -242,17 +355,41 @@ function TaskScreen() {
             </View>
           ) : (
             filteredTasks.map((task) => (
-              <TouchableOpacity 
-                key={task.id} 
-                style={styles.taskItem}
-                onPress={() => openTaskDetail(task)}
-                activeOpacity={0.7}
-              >
+              <View key={task.id} style={styles.taskItem}>
                 <View style={styles.taskContent}>
                   <View style={styles.taskHeader}>
-                    <Text style={styles.taskText}>
-                      {task.title}
-                    </Text>
+                    <TouchableOpacity 
+                      style={styles.checkboxContainer}
+                      onPress={() => {
+                        console.log('=== CHECKBOX CLICKED ===');
+                        console.log('Task ID:', task.id);
+                        console.log('Task title:', task.title);
+                        console.log('Current completed value:', task.completed);
+                        console.log('Type of completed:', typeof task.completed);
+                        console.log('Full task object:', JSON.stringify(task, null, 2));
+                        toggleTaskCompletion(task.id);
+                      }}
+                    >
+                      <View style={[styles.checkbox, task.completed && styles.checkboxCompleted]}>
+                        {task.completed && (
+                          <FontAwesome5 name="check" size={12} color="#FFF" />
+                        )}
+                      </View>
+                    </TouchableOpacity>
+                    
+                    <TouchableOpacity 
+                      style={styles.taskTextContainer}
+                      onPress={() => openTaskDetail(task)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={[
+                        styles.taskText, 
+                        task.completed && styles.taskTextCompleted
+                      ]}>
+                        {task.title}
+                      </Text>
+                    </TouchableOpacity>
+                    
                     <View style={[styles.categoryIndicator, task.category === 'priority' && styles.priorityIndicator]}>
                       <Text style={styles.categoryIndicatorText}>
                         {task.category === 'daily' ? 'D' : 'P'}
@@ -260,27 +397,41 @@ function TaskScreen() {
                     </View>
                   </View>
                   {task.description && (
-                    <Text style={styles.taskDescription} numberOfLines={1}>
+                    <Text style={[
+                      styles.taskDescription, 
+                      task.completed && styles.taskTextCompleted
+                    ]} numberOfLines={1}>
                       {task.description}
                     </Text>
                   )}
                   {(task.start || task.end) && (
                     <View style={styles.taskDates}>
                       {task.start && (
-                        <Text style={styles.taskDate}>
+                        <Text style={[
+                          styles.taskDate,
+                          task.completed && styles.taskTextCompleted
+                        ]}>
                           <FontAwesome5 name="calendar" size={12} color="#4CAF50" /> {formatDate(task.start)}
                         </Text>
                       )}
                       {task.end && task.start !== task.end && (
-                        <Text style={styles.taskDate}>
+                        <Text style={[
+                          styles.taskDate,
+                          task.completed && styles.taskTextCompleted
+                        ]}>
                           to {formatDate(task.end)}
                         </Text>
                       )}
                     </View>
                   )}
                 </View>
-                <FontAwesome5 name="chevron-right" size={12} color="#bbb" />
-              </TouchableOpacity>
+                <TouchableOpacity 
+                  onPress={() => openTaskDetail(task)}
+                  style={styles.chevronButton}
+                >
+                  <FontAwesome5 name="chevron-right" size={12} color="#bbb" />
+                </TouchableOpacity>
+              </View>
             ))
           )}
         </View>
@@ -358,18 +509,32 @@ function TaskScreen() {
 
               <View style={styles.detailSection}>
                 <Text style={styles.detailLabel}>Status</Text>
-                <View style={styles.statusBadge}>
+                <View style={[
+                  styles.statusBadge, 
+                  selectedTask.completed && styles.completedStatusBadge
+                ]}>
                   <FontAwesome5 
-                    name="clock" 
+                    name={selectedTask.completed ? "check-circle" : "clock"} 
                     size={16} 
-                    color="#4CAF50" 
+                    color={selectedTask.completed ? "#4CAF50" : "#FF9800"} 
                     style={styles.statusIcon}
                   />
-                  <Text style={styles.statusText}>
-                    Active
+                  <Text style={[
+                    styles.statusText,
+                    selectedTask.completed && styles.completedStatusText
+                  ]}>
+                    {selectedTask.completed ? "Completed" : "Active"}
                   </Text>
                 </View>
               </View>
+
+              <TouchableOpacity 
+                style={styles.deleteButton}
+                onPress={() => deleteTask(selectedTask.id)}
+              >
+                <FontAwesome5 name="trash" size={16} color="#fff" />
+                <Text style={styles.deleteButtonText}>Delete Task</Text>
+              </TouchableOpacity>
 
               <View style={styles.modalBottomSpacing} />
             </ScrollView>
@@ -505,14 +670,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
+    width: 20,
+    height: 20,
+    borderRadius: 4,
     borderWidth: 2,
     borderColor: '#e0e0e0',
-    marginRight: 14,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: '#FFF',
   },
   checkedBox: {
     backgroundColor: '#4CAF50',
@@ -720,6 +885,23 @@ const styles = StyleSheet.create({
   completedStatusText: {
     color: '#2e7d32',
   },
+  deleteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f44336',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    marginTop: 20,
+    marginHorizontal: 20,
+  },
+  deleteButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#fff',
+    marginLeft: 8,
+  },
   modalBottomSpacing: {
     height: 60,
   },
@@ -784,6 +966,28 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#4CAF50',
     fontWeight: '500',
+  },
+  checkboxContainer: {
+    marginRight: 12,
+  },
+  checkboxCompleted: {
+    backgroundColor: '#4CAF50',
+    borderColor: '#4CAF50',
+  },
+  taskTextContainer: {
+    flex: 1,
+  },
+  taskTextCompleted: {
+    textDecorationLine: 'line-through',
+    color: '#999',
+  },
+  chevronButton: {
+    padding: 4,
+  },
+  completedStatusBadge: {
+    backgroundColor: '#E8F5E9',
+    borderColor: '#4CAF50',
+    borderWidth: 1,
   },
 });
 

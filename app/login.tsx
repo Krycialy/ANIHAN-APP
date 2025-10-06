@@ -234,6 +234,7 @@ export default function LoginScreen() {
         <TextInput
           style={styles.input}
           placeholder="Email Address or Phone Number"
+          placeholderTextColor="#000"
           value={emailOrPhone}
           onChangeText={setEmailOrPhone}
           keyboardType="default"
@@ -244,6 +245,7 @@ export default function LoginScreen() {
           <TextInput
             style={styles.passwordInput}
             placeholder="Password"
+            placeholderTextColor="#000"
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
