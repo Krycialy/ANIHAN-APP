@@ -80,7 +80,7 @@ export default function MyStoreScreen() {
       
       // Read the image file as base64
       const base64 = await FileSystem.readAsStringAsync(imageUri, {
-        encoding: FileSystem.EncodingType.Base64,
+        encoding: 'base64',
       });
       
       // Return as data URI with proper MIME type
