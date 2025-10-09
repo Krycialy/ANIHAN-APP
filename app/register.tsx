@@ -1,6 +1,5 @@
 import { supabase } from '@/lib/supabase';
 import { FontAwesome } from '@expo/vector-icons';
-import { Picker } from '@react-native-picker/picker';
 import { useNavigation } from '@react-navigation/native';
 import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
@@ -33,6 +32,7 @@ export default function RegisterScreen() {
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const [showMunicipalityModal, setShowMunicipalityModal] = useState(false);
 
 
   const hashPassword = async (password: string): Promise<string> => {
@@ -225,20 +225,15 @@ export default function RegisterScreen() {
 
   <View style={styles.inputContainer}>
         <View style={styles.pickerWrapper}>
-          <View style={styles.pickerContainer}>
-            <Picker
-              selectedValue={municipality}
-              onValueChange={(itemValue) => setMunicipality(itemValue)}
-              style={styles.picker}
-              itemStyle={styles.pickerItem}
-              dropdownIconColor="#4CAF50"
-            >
-              <Picker.Item label="Select Municipality" value="" color="#000" />
-              {municipalities.map((m) => (
-                <Picker.Item key={m} label={m} value={m} color="#222" />
-              ))}
-            </Picker>
-          </View>
+          <TouchableOpacity 
+            style={styles.customPickerContainer} 
+            onPress={() => setShowMunicipalityModal(true)}
+          >
+            <Text style={styles.customPickerText}>
+              {municipality || "Select Municipality"}
+            </Text>
+            <FontAwesome name="chevron-down" size={16} color="#4CAF50" />
+          </TouchableOpacity>
         </View>
         <TextInput
           style={styles.input}
@@ -499,6 +494,42 @@ export default function RegisterScreen() {
           </Animated.View>
         </View>
       </Modal>
+
+      {/* Municipality Selection Modal */}
+      <Modal
+        visible={showMunicipalityModal}
+        transparent={true}
+        animationType="slide"
+        statusBarTranslucent={true}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.municipalityModal}>
+            <View style={styles.municipalityHeader}>
+              <Text style={styles.municipalityHeaderText}>Select Municipality</Text>
+            </View>
+            <ScrollView style={{ backgroundColor: '#fff' }}>
+              {municipalities.map((m) => (
+                <TouchableOpacity
+                  key={m}
+                  style={styles.municipalityItem}
+                  onPress={() => {
+                    setMunicipality(m);
+                    setShowMunicipalityModal(false);
+                  }}
+                >
+                  <Text style={styles.municipalityItemText}>{m}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <TouchableOpacity
+              style={[styles.municipalityItem, { borderBottomWidth: 0, backgroundColor: '#f8f9fa' }]}
+              onPress={() => setShowMunicipalityModal(false)}
+            >
+              <Text style={[styles.municipalityItemText, { textAlign: 'center', color: '#666' }]}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -558,12 +589,34 @@ const styles = StyleSheet.create({
   picker: {
     height: Math.max(48, screenHeight * 0.06),
     width: '100%',
-    color: '#111',
+    color: '#000',
     fontSize: Math.min(15, screenWidth * 0.04),
-    backgroundColor: 'transparent',
+    backgroundColor: '#ffffff',
+    ...Platform.select({
+      android: {
+        backgroundColor: '#ffffff',
+        color: '#000000',
+      },
+      ios: {
+        backgroundColor: '#ffffff',
+        color: '#000000',
+      },
+    }),
   },
   pickerItem: {
     fontSize: Math.min(14, screenWidth * 0.035),
+    backgroundColor: '#ffffff',
+    color: '#000000',
+    ...Platform.select({
+      android: {
+        backgroundColor: '#ffffff',
+        color: '#000000',
+      },
+      ios: {
+        backgroundColor: '#ffffff',
+        color: '#000000',
+      },
+    }),
   },
   input: {
     borderWidth: 1,
@@ -769,5 +822,56 @@ const styles = StyleSheet.create({
   boldText: {
     fontWeight: '600',
     color: '#2E3A59',
+  },
+  customPickerContainer: {
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: 10,
+    paddingHorizontal: screenWidth * 0.035,
+    paddingVertical: screenHeight * 0.015,
+    backgroundColor: '#fff',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    minHeight: Math.max(48, screenHeight * 0.06),
+  },
+  customPickerText: {
+    fontSize: Math.min(15, screenWidth * 0.04),
+    color: '#111',
+    flex: 1,
+  },
+  municipalityModal: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    width: screenWidth * 0.9,
+    maxHeight: screenHeight * 0.6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  municipalityItem: {
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+    backgroundColor: '#fff',
+  },
+  municipalityItemText: {
+    fontSize: 16,
+    color: '#111',
+  },
+  municipalityHeader: {
+    padding: 20,
+    borderBottomWidth: 2,
+    borderBottomColor: '#f0f0f0',
+    backgroundColor: '#fff',
+  },
+  municipalityHeaderText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#2E3A59',
+    textAlign: 'center',
   },
 });
