@@ -73,10 +73,7 @@ export default function RegisterScreen() {
       Alert.alert('Error', 'Please enter your phone number');
       return false;
     }
-    if (!emailAddress.trim()) {
-      Alert.alert('Error', 'Please enter your email address');
-      return false;
-    }
+    // Email is now optional - skip validation if empty
     if (!password.trim()) {
       Alert.alert('Error', 'Please enter a password');
       return false;
@@ -90,10 +87,13 @@ export default function RegisterScreen() {
       return false;
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(emailAddress)) {
-      Alert.alert('Error', 'Please enter a valid email address');
-      return false;
+    // Only validate email format if email is provided
+    if (emailAddress.trim()) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(emailAddress)) {
+        Alert.alert('Error', 'Please enter a valid email address');
+        return false;
+      }
     }
 
     if (!termsAccepted || !privacyAccepted) {
@@ -110,20 +110,23 @@ export default function RegisterScreen() {
     setIsLoading(true);
     
     try {
-      const { data: existingUserByEmail, error: emailCheckError } = await supabase
-        .from('users')
-        .select('email')
-        .eq('email', emailAddress.trim())
-        .maybeSingle();
+      // Only check for existing email if email is provided
+      if (emailAddress.trim()) {
+        const { data: existingUserByEmail, error: emailCheckError } = await supabase
+          .from('users')
+          .select('email')
+          .eq('email', emailAddress.trim())
+          .maybeSingle();
 
-      if (emailCheckError) {
-        Alert.alert('Registration Error', 'Failed to check existing email: ' + emailCheckError.message);
-        return;
-      }
+        if (emailCheckError) {
+          Alert.alert('Registration Error', 'Failed to check existing email: ' + emailCheckError.message);
+          return;
+        }
 
-      if (existingUserByEmail) {
-        Alert.alert('Registration Error', 'An account with this email already exists. Please use a different email or try logging in.');
-        return;
+        if (existingUserByEmail) {
+          Alert.alert('Registration Error', 'An account with this email already exists. Please use a different email or try logging in.');
+          return;
+        }
       }
 
       const { data: existingUserByPhone, error: phoneCheckError } = await supabase
@@ -155,7 +158,7 @@ export default function RegisterScreen() {
             municipality: municipality,
             address: address.trim(),
             phone_number: phoneNumber.trim(),
-            email: emailAddress.trim(),
+            email: emailAddress.trim() || null,
             password_hash: hashedPassword,
             created_at: new Date().toISOString(),
           }
@@ -264,7 +267,7 @@ export default function RegisterScreen() {
 
         <TextInput
           style={styles.input}
-          placeholder="Email Address"
+          placeholder="Email Address (Optional)"
           placeholderTextColor="#000"
           value={emailAddress}
           onChangeText={setEmailAddress}

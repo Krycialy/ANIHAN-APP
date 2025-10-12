@@ -1,6 +1,8 @@
+import { supabase } from '@/lib/supabase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Dimensions, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 const screens = [
@@ -26,23 +28,81 @@ const screens = [
 
 export default function OnboardingScreen() {
   const [page, setPage] = useState(0);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const { width } = Dimensions.get('window');
   const navigation = useNavigation();
+  
   useEffect(() => {
     if (navigation && navigation.setOptions) {
       navigation.setOptions({ headerShown: false });
     }
   }, [navigation]);
 
+  // Check for existing authentication on component mount
+  useEffect(() => {
+    const checkAuthStatus = async () => {
+      try {
+        const currentUserString = await AsyncStorage.getItem('currentUser');
+        
+        if (!currentUserString) {
+          // No user data found, show onboarding
+          setIsCheckingAuth(false);
+          return;
+        }
+
+        const currentUser = JSON.parse(currentUserString);
+        console.log('✅ Found saved user in onboarding:', currentUser.email);
+
+        // Verify user still exists in database
+        const { data, error } = await supabase
+          .from('users')
+          .select('id, email, full_name')
+          .eq('email', currentUser.email)
+          .single();
+
+        if (error || !data) {
+          // User no longer exists, clear storage and show onboarding
+          console.log('❌ User not found in database during onboarding check');
+          await AsyncStorage.removeItem('currentUser');
+          setIsCheckingAuth(false);
+          return;
+        }
+
+        // User is authenticated, skip onboarding and go to home
+        console.log('🎉 User authenticated, skipping onboarding and going to home');
+        router.replace('/home');
+
+      } catch (error) {
+        console.error('Error checking auth status in onboarding:', error);
+        // On error, show onboarding
+        setIsCheckingAuth(false);
+      }
+    };
+
+    checkAuthStatus();
+  }, []);
+
   const handleButtonPress = () => {
     if (page === screens.length - 1) {
-    
       router.push('/login');
     } else {
-     
       setPage(page + 1);
     }
   };
+
+  // Show loading while checking authentication
+  if (isCheckingAuth) {
+    return (
+      <View style={styles.loadingContainer}>
+        <Image 
+          source={require('@/assets/images/anihanlogo.png')} 
+          style={styles.loadingLogo}
+          resizeMode="contain"
+        />
+        <Text style={styles.loadingText}>Loading...</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -176,5 +236,21 @@ const styles = StyleSheet.create({
     color: '#888',
     fontSize: 16,
     marginRight: 16,
+  },
+  loadingContainer: {
+    flex: 1,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingLogo: {
+    width: 120,
+    height: 120,
+    marginBottom: 20,
+  },
+  loadingText: {
+    fontSize: 18,
+    color: '#00e600',
+    fontWeight: '500',
   },
 });

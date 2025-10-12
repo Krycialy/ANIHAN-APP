@@ -6,15 +6,15 @@ import * as FileSystem from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import {
-    Alert,
-    Image,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  Alert,
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -811,54 +811,59 @@ export default function CommunityScreen() {
       
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
         <Text style={styles.sectionTitle}>All Communities</Text>
-        {communities.map((community) => {
-          // Check if user is already a member of this community
-          const isUserMember = userCommunities.some(uc => uc.id === community.id);
-          
-          return (
-            <View key={community.id} style={styles.communityCard}>
-              <View style={styles.communityImageContainer}>
-                {community.image_url ? (
-                  <Image source={{ uri: community.image_url }} style={styles.communityImage} />
-                ) : (
-                  <View style={styles.communityIconBg}>
-                    <Ionicons name={getCommunityIcon(community.name) as any} size={48} color="#4CAF50" />
-                  </View>
-                )}
-              </View>
-              <View style={styles.communityInfo}>
-                <Text style={styles.communityName}>{community.name}</Text>
-                <View style={styles.communityActions}>
-                  {isUserMember ? (
-                    <TouchableOpacity 
-                      style={[styles.joinBtn, styles.viewBtn]}
-                      onPress={() => {
-                        setSelectedCommunity(community);
-                        fetchCommunityPosts(community.id);
-                      }}
-                    >
-                      <Text style={styles.joinBtnText}>View Community</Text>
-                      <Ionicons name="arrow-forward" size={16} color="#fff" style={{ marginLeft: 4 }} />
-                    </TouchableOpacity>
+        <ScrollView 
+          horizontal 
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.communitiesSlider}
+        >
+          {communities.map((community) => {
+            // Check if user is already a member of this community
+            const isUserMember = userCommunities.some(uc => uc.id === community.id);
+            
+            return (
+              <TouchableOpacity 
+                key={community.id} 
+                style={styles.circularCommunityCard}
+                onPress={() => {
+                  if (isUserMember) {
+                    setSelectedCommunity(community);
+                    fetchCommunityPosts(community.id);
+                  } else {
+                    joinCommunity(community.id);
+                  }
+                }}
+              >
+                <View style={styles.circularImageContainer}>
+                  {community.image_url ? (
+                    <Image source={{ uri: community.image_url }} style={styles.circularCommunityImage} />
                   ) : (
-                    <TouchableOpacity 
-                      style={[styles.joinBtn, styles.joinCommunityBtn]}
-                      onPress={() => joinCommunity(community.id)}
-                    >
-                      <Text style={styles.joinBtnText}>Join Community</Text>
-                      <Ionicons name="add" size={16} color="#fff" style={{ marginLeft: 4 }} />
-                    </TouchableOpacity>
+                    <View style={styles.circularCommunityIconBg}>
+                      <Ionicons name={getCommunityIcon(community.name) as any} size={32} color="#4CAF50" />
+                    </View>
+                  )}
+                  {!isUserMember && (
+                    <View style={styles.joinIndicator}>
+                      <Ionicons name="add" size={16} color="#fff" />
+                    </View>
                   )}
                 </View>
-              </View>
+                <Text style={styles.circularCommunityName} numberOfLines={2}>
+                  {community.name}
+                </Text>
+                {isUserMember && (
+                  <View style={styles.memberBadge}>
+                    <Text style={styles.memberBadgeText}>Joined</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+          {communities.length === 0 && (
+            <View style={styles.emptySliderCard}>
+              <Text style={styles.emptyText}>No communities available</Text>
             </View>
-          );
-        })}
-        {communities.length === 0 && (
-          <View style={styles.emptyCommunityCard}>
-            <Text style={styles.emptyText}>No communities available</Text>
-          </View>
-        )}
+          )}
+        </ScrollView>
         
         <Text style={styles.sectionTitle}>My Communities</Text>
         {userCommunities.length > 0 ? (
@@ -1081,6 +1086,75 @@ const styles = StyleSheet.create({
   },
   joinCommunityBtn: {
     backgroundColor: '#2196F3',
+  },
+  // Circular Community Slider Styles
+  communitiesSlider: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  circularCommunityCard: {
+    alignItems: 'center',
+    marginRight: 16,
+    width: 90,
+  },
+  circularImageContainer: {
+    position: 'relative',
+    marginBottom: 8,
+  },
+  circularCommunityImage: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    borderWidth: 3,
+    borderColor: '#4CAF50',
+  },
+  circularCommunityIconBg: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    backgroundColor: '#E8F5E9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 3,
+    borderColor: '#4CAF50',
+  },
+  circularCommunityName: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#333',
+    textAlign: 'center',
+    marginBottom: 4,
+    lineHeight: 14,
+  },
+  joinIndicator: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#2196F3',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+  memberBadge: {
+    backgroundColor: '#4CAF50',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  memberBadgeText: {
+    fontSize: 10,
+    color: '#fff',
+    fontWeight: '600',
+  },
+  emptySliderCard: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 200,
+    padding: 20,
   },
   // Community View Styles
   communityHeader: {

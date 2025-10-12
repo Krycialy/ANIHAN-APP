@@ -86,6 +86,15 @@ interface UserOrder {
   payment_method: string;
 }
 
+interface Product {
+  id: string;
+  name: string;
+  price: number | string;
+  image_url?: string;
+  category?: string;
+  description?: string;
+}
+
 export default function SellersProfileScreen() {
   const navigation = useNavigation();
   const [userData, setUserData] = useState<UserData | null>(null);
@@ -113,6 +122,7 @@ export default function SellersProfileScreen() {
     returnRefund: 0
   });
 
+
   useEffect(() => {
     if (navigation && navigation.setOptions) {
       navigation.setOptions({ 
@@ -125,6 +135,7 @@ export default function SellersProfileScreen() {
     loadNewReviewsCount();
     loadUserOrders();
     loadRiders();
+    loadProducts();
   }, [navigation]);
 
   // Refresh order counts when the screen comes into focus
@@ -457,6 +468,101 @@ export default function SellersProfileScreen() {
     }
   };
 
+  const loadProducts = async () => {
+    try {
+      const { data: allProducts, error } = await supabase
+        .from('my_products')
+        .select('id, name, price, image_url, description, category')
+        .limit(20);
+
+      if (error) {
+        console.error('Error loading products:', error);
+        return;
+      }
+
+      if (allProducts && allProducts.length > 0) {
+        // Get product ratings
+        const productsWithRatings = await Promise.all(
+          allProducts.map(async (product) => {
+            try {
+              const { data: reviews, error: reviewError } = await supabase
+                .from('reviews')
+                .select('rating')
+                .eq('product_id', product.id);
+
+              if (reviewError) {
+                return {
+                  id: product.id,
+                  name: product.name,
+                  price: product.price,
+                  image_url: product.image_url,
+                  description: product.description,
+                  category: product.category,
+                  rating: 4.0,
+                  reviewCount: 0
+                };
+              }
+
+              const allRatings = reviews || [];
+              const averageRating = allRatings.length > 0 
+                ? allRatings.reduce((acc, review) => acc + review.rating, 0) / allRatings.length 
+                : 4.0;
+
+              return {
+                id: product.id,
+                name: product.name,
+                price: typeof product.price === 'number' ? product.price : parseFloat(product.price) || 0,
+                image_url: product.image_url,
+                description: product.description,
+                category: product.category,
+                rating: averageRating,
+                reviewCount: allRatings.length
+              };
+            } catch (err) {
+              console.error('Error getting reviews for product:', product.id, err);
+              return {
+                id: product.id,
+                name: product.name,
+                price: typeof product.price === 'number' ? product.price : parseFloat(product.price) || 0,
+                image_url: product.image_url,
+                description: product.description,
+                category: product.category,
+                rating: 4.0,
+                reviewCount: 0
+              };
+            }
+          })
+        );
+
+
+      }
+    } catch (error) {
+      console.error('Error loading products:', error);
+      // Fallback to basic products without ratings
+      try {
+        const { data: basicProducts, error: basicError } = await supabase
+          .from('my_products')
+          .select('id, name, price, image_url, description, category')
+          .limit(6);
+
+        if (!basicError && basicProducts) {
+          // Basic products loaded successfully
+        }
+      } catch (fallbackError) {
+        console.error('Fallback error:', fallbackError);
+      }
+    }
+  };
+
+  const handleProductPress = (productId: string) => {
+    // Navigate to product details or show product info
+    Alert.alert('Product Details', `Product ID: ${productId}\nThis will open product details screen.`);
+  };
+
+
+
+
+
   const handleShipOrder = async (orderId: string) => {
     // Find the order to get order details
     const order = customerOrders.find(o => o.id === orderId);
@@ -721,6 +827,55 @@ export default function SellersProfileScreen() {
     setPreviewImageUri(null);
   };
 
+  const isPickupExpired = (createdAt: string): boolean => {
+    const orderDate = new Date(createdAt);
+    const currentDate = new Date();
+    const daysDifference = Math.floor((currentDate.getTime() - orderDate.getTime()) / (1000 * 3600 * 24));
+    return daysDifference > 7;
+  };
+
+  const getPickupStatus = (item: CustomerOrder): string => {
+    if (item.payment_method !== 'pickup') return item.status;
+    
+    if (item.status === 'delivered') return 'claimed';
+    if ((item.status === 'pending' || item.status === 'confirmed') && isPickupExpired(item.created_at)) return 'expired';
+    
+    return item.status;
+  };
+
+  const handleClaimOrder = async (orderId: string) => {
+    try {
+      Alert.alert(
+        'Mark as Claimed',
+        'Confirm that the customer has picked up this order?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Mark Claimed',
+            onPress: async () => {
+              const { error } = await supabase
+                .from('orders')
+                .update({ status: 'delivered' }) // Using 'delivered' as claimed status
+                .eq('id', orderId);
+
+              if (error) {
+                console.error('Error marking order as claimed:', error);
+                Alert.alert('Error', 'Failed to update order status');
+                return;
+              }
+
+              Alert.alert('Success', 'Order marked as claimed');
+              loadCustomerOrders(); // Refresh the orders
+            }
+          }
+        ]
+      );
+    } catch (error) {
+      console.error('Error claiming order:', error);
+      Alert.alert('Error', 'An error occurred while updating order status');
+    }
+  };
+
   const getStatusColor = (status: string) => {
     switch (status?.toLowerCase()) {
       case 'pending':
@@ -735,6 +890,10 @@ export default function SellersProfileScreen() {
         return '#F44336';
       case 'pending_cancellation':
         return '#FF5722';
+      case 'claimed':
+        return '#4CAF50';
+      case 'expired':
+        return '#9E9E9E';
       default:
         return '#666';
     }
@@ -754,28 +913,38 @@ export default function SellersProfileScreen() {
         return 'times-circle';
       case 'pending_cancellation':
         return 'exclamation-triangle';
+      case 'claimed':
+        return 'hand-holding';
+      case 'expired':
+        return 'clock-o';
       default:
         return 'question-circle';
     }
   };
 
-  const renderOrderItem = ({ item }: { item: CustomerOrder }) => (
-    <TouchableOpacity style={styles.orderItem}>
-      <View style={styles.orderHeader}>
-        <View style={styles.orderIdContainer}>
-          <Text style={styles.orderIdLabel}>Order #</Text>
-          <Text style={styles.orderId}>{item.id.slice(-8).toUpperCase()}</Text>
+  const renderOrderItem = ({ item }: { item: CustomerOrder }) => {
+    const displayStatus = getPickupStatus(item);
+    const isExpired = item.payment_method === 'pickup' && displayStatus === 'expired';
+    
+    return (
+      <TouchableOpacity style={styles.orderItem}>
+        <View style={styles.orderHeader}>
+          <View style={styles.orderIdContainer}>
+            <Text style={styles.orderIdLabel}>Order #</Text>
+            <Text style={styles.orderId}>{item.id.slice(-8).toUpperCase()}</Text>
+          </View>
+          <View style={[styles.statusBadge, { backgroundColor: getStatusColor(displayStatus) }]}>
+            <FontAwesome5 
+              name={getStatusIcon(displayStatus)} 
+              size={10} 
+              color="#fff" 
+              style={{ marginRight: 4 }} 
+            />
+            <Text style={styles.orderStatusText}>
+              {displayStatus?.toUpperCase() || 'PENDING'}
+            </Text>
+          </View>
         </View>
-        <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
-          <FontAwesome5 
-            name={getStatusIcon(item.status)} 
-            size={10} 
-            color="#fff" 
-            style={{ marginRight: 4 }} 
-          />
-          <Text style={styles.orderStatusText}>{item.status?.toUpperCase() || 'PENDING'}</Text>
-        </View>
-      </View>
 
       {/* Store Information */}
       {storeData?.store_name && (
@@ -858,6 +1027,27 @@ export default function SellersProfileScreen() {
         </Text>
       </View>
 
+      {/* Pickup expiration warning */}
+      {item.payment_method === 'pickup' && (item.status === 'pending' || item.status === 'confirmed') && (
+        <View style={styles.pickupInfoContainer}>
+          {isExpired ? (
+            <View style={styles.expiredWarning}>
+              <FontAwesome5 name="exclamation-triangle" size={12} color="#F44336" style={{ marginRight: 6 }} />
+              <Text style={styles.expiredText}>
+                This pickup order has expired (7+ days old)
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.pickupReminder}>
+              <FontAwesome5 name="clock" size={12} color="#FF9800" style={{ marginRight: 6 }} />
+              <Text style={styles.pickupReminderText}>
+                Customer has {7 - Math.floor((new Date().getTime() - new Date(item.created_at).getTime()) / (1000 * 3600 * 24))} days left to pick up
+              </Text>
+            </View>
+          )}
+        </View>
+      )}
+
       {/* Rider Information */}
       {item.rider ? (
         <View style={styles.deliveryPersonContainer}>
@@ -936,7 +1126,10 @@ export default function SellersProfileScreen() {
       )}
 
       {/* Action Buttons */}
-      {item.status === 'pending' && (
+
+      {/* Action Buttons for Delivery and Pickup */}
+      {/* For pending orders (delivery) */}
+      {item.status === 'pending' && item.payment_method !== 'pickup' && (
         <View style={styles.actionButtonsContainer}>
           <TouchableOpacity 
             style={[styles.orderActionButton, styles.declineButton]}
@@ -945,7 +1138,6 @@ export default function SellersProfileScreen() {
             <FontAwesome5 name="times" size={14} color="#fff" style={{ marginRight: 6 }} />
             <Text style={styles.orderActionButtonText}>Decline</Text>
           </TouchableOpacity>
-          
           <TouchableOpacity 
             style={[styles.orderActionButton, styles.shipButton]}
             onPress={() => handleShipOrder(item.id)}
@@ -956,8 +1148,47 @@ export default function SellersProfileScreen() {
         </View>
       )}
 
-      {/* Delivered Button for Shipped Orders */}
-      {item.status === 'shipped' && (
+      {/* For pickup orders (pending or confirmed, not yet picked up, not expired) */}
+      {item.payment_method === 'pickup' && (item.status === 'pending' || item.status === 'confirmed') && !isExpired && (
+        <View style={styles.actionButtonsContainer}>
+          <TouchableOpacity
+            style={[styles.orderActionButton, styles.shipButton]}
+            onPress={() => handleClaimOrder(item.id)}
+          >
+            <FontAwesome5 name="hand-holding" size={14} color="#fff" style={{ marginRight: 6 }} />
+            <Text style={styles.orderActionButtonText}>Mark as Claimed</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* For pickup orders (already claimed) */}
+      {item.payment_method === 'pickup' && displayStatus === 'claimed' && (
+        <View style={styles.actionButtonsContainer}>
+          <TouchableOpacity
+            style={[styles.orderActionButton, styles.deliveredButton]}
+            disabled
+          >
+            <FontAwesome5 name="check-double" size={14} color="#fff" style={{ marginRight: 6 }} />
+            <Text style={styles.orderActionButtonText}>Claimed</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* For pickup orders (expired) */}
+      {item.payment_method === 'pickup' && isExpired && (
+        <View style={styles.actionButtonsContainer}>
+          <TouchableOpacity
+            style={[styles.orderActionButton, { backgroundColor: '#9E9E9E' }]}
+            disabled
+          >
+            <FontAwesome5 name="clock-o" size={14} color="#fff" style={{ marginRight: 6 }} />
+            <Text style={styles.orderActionButtonText}>Expired (7+ days)</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Delivered Button for Shipped Orders (delivery) */}
+      {item.status === 'shipped' && item.payment_method !== 'pickup' && (
         <View style={styles.actionButtonsContainer}>
           <TouchableOpacity 
             style={[styles.orderActionButton, styles.deliveredButton]}
@@ -1005,6 +1236,7 @@ export default function SellersProfileScreen() {
       )}
     </TouchableOpacity>
   );
+};
 
   return (
     <SellerProtectedScreen>
@@ -2485,5 +2717,140 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 14,
     borderRadius: 8,
+  },
+  // Product recommendation styles (copied from manage-products.tsx)
+  recommendationProductItem: {
+    flex: 1,
+    backgroundColor: '#f9f9f9',
+    borderRadius: 8,
+    padding: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  recommendationProductImageContainer: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#fff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
+    overflow: 'hidden',
+  },
+  recommendationProductImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 30,
+  },
+  recommendationProductName: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#333',
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  recommendationProductPrice: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#4CAF50',
+    marginBottom: 4,
+  },
+  recommendationProductRating: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  recommendationRatingText: {
+    fontSize: 10,
+    color: '#666',
+    marginLeft: 4,
+    fontWeight: '500',
+  },
+  recommendationProductImagePlaceholder: {
+    fontSize: 12,
+    color: '#666',
+    fontWeight: 'bold',
+  },
+  recommendationAddToCartButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f0f9f0',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    marginTop: 4,
+    borderWidth: 1,
+    borderColor: '#4CAF50',
+  },
+  recommendationAddToCartText: {
+    fontSize: 12,
+    color: '#4CAF50',
+    marginLeft: 8,
+    fontWeight: '500',
+  },
+  productsScroll: {
+    marginTop: 10,
+    marginBottom: 10,
+  },
+  productsScrollContent: {
+    gap: 12,
+    paddingHorizontal: 2,
+  },
+  noProductsContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+    minWidth: 200,
+  },
+  noProductsText: {
+    fontSize: 14,
+    color: '#666',
+    marginTop: 8,
+    textAlign: 'center',
+  },
+  // Pickup-related styles
+  pickupInfoContainer: {
+    marginTop: 8,
+    padding: 10,
+    borderRadius: 8,
+  },
+  expiredWarning: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFEBEE',
+    padding: 8,
+    borderRadius: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#F44336',
+  },
+  expiredText: {
+    fontSize: 12,
+    color: '#D32F2F',
+    fontWeight: '500',
+  },
+  pickupReminder: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF3E0',
+    padding: 8,
+    borderRadius: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#FF9800',
+  },
+  pickupReminderText: {
+    fontSize: 12,
+    color: '#F57C00',
+    fontWeight: '500',
   },
 });

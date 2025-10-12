@@ -27,10 +27,13 @@ interface Product {
   image: string;
   isFavorite: boolean;
   category?: string;
-  price?: string;
+  price?: string | number;
   quantity?: string;
   description?: string;
   discount?: string;
+  image_url?: string;
+  rating?: number;
+  reviewCount?: number;
 }
 
 interface ProductDetail {
@@ -168,6 +171,64 @@ export default function HomeScreen() {
   const [selectedProduct, setSelectedProduct] = useState<ProductDetail | null>(null);
   const [showQuantityModal, setShowQuantityModal] = useState(false);
   const [selectedQuantity, setSelectedQuantity] = useState(1);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [recommendedProducts, setRecommendedProducts] = useState<Product[]>([]);
+  const [similarProducts, setSimilarProducts] = useState<Product[]>([]);
+
+  // Check for persistent authentication on app startup
+  useEffect(() => {
+    const checkAuthStatus = async () => {
+      try {
+        setIsCheckingAuth(true);
+        const currentUserString = await AsyncStorage.getItem('currentUser');
+        
+        if (!currentUserString) {
+          // No user data found, redirect to login
+          console.log('🔐 No saved user data found, redirecting to login...');
+          setIsLoggedIn(false);
+          setIsCheckingAuth(false);
+          router.replace('/login');
+          return;
+        }
+
+        const currentUser = JSON.parse(currentUserString);
+        console.log('✅ Found saved user data:', currentUser.email);
+
+        // Verify user still exists in database
+        const { data, error } = await supabase
+          .from('users')
+          .select('id, email, full_name')
+          .eq('email', currentUser.email)
+          .single();
+
+        if (error || !data) {
+          // User no longer exists, clear storage and redirect to login
+          console.log('❌ User not found in database, clearing storage...');
+          await AsyncStorage.removeItem('currentUser');
+          setIsLoggedIn(false);
+          setIsCheckingAuth(false);
+          router.replace('/login');
+          return;
+        }
+
+        // User is authenticated, set up the session
+        console.log('🎉 User authenticated, setting up session for:', data.full_name);
+        setUserId(data.id);
+        setIsLoggedIn(true);
+        setIsCheckingAuth(false);
+
+      } catch (error) {
+        console.error('Error checking auth status:', error);
+        // On error, redirect to login
+        setIsLoggedIn(false);
+        setIsCheckingAuth(false);
+        router.replace('/login');
+      }
+    };
+
+    checkAuthStatus();
+  }, []);
 
   useEffect(() => {
     const fetchUserId = async () => {
@@ -243,6 +304,227 @@ export default function HomeScreen() {
     }
   }, [searchText, allProducts]);
 
+  const loadRecommendations = async () => {
+    try {
+      const { data: allProducts, error } = await supabase
+        .from('my_products')
+        .select('id, name, price, image_url, description, category')
+        .limit(20);
+
+      if (error) {
+        console.error('Error loading products:', error);
+        return;
+      }
+
+      if (allProducts && allProducts.length > 0) {
+        // Get product ratings
+        const productsWithRatings = await Promise.all(
+          allProducts.map(async (product) => {
+            try {
+              const { data: reviews, error: reviewError } = await supabase
+                .from('reviews')
+                .select('rating')
+                .eq('product_id', product.id);
+
+              if (reviewError) {
+                return {
+                  id: product.id,
+                  name: product.name,
+                  price: typeof product.price === 'number' ? product.price : parseFloat(product.price) || 0,
+                  image_url: product.image_url,
+                  image: product.image_url,
+                  description: product.description,
+                  category: product.category,
+                  rating: 4.0,
+                  reviewCount: 0,
+                  isFavorite: false
+                };
+              }
+
+              const allRatings = reviews || [];
+              const averageRating = allRatings.length > 0 
+                ? allRatings.reduce((acc, review) => acc + review.rating, 0) / allRatings.length 
+                : 4.0;
+
+              return {
+                id: product.id,
+                name: product.name,
+                price: typeof product.price === 'number' ? product.price : parseFloat(product.price) || 0,
+                image_url: product.image_url,
+                image: product.image_url,
+                description: product.description,
+                category: product.category,
+                rating: averageRating,
+                reviewCount: allRatings.length,
+                isFavorite: false
+              };
+            } catch (err) {
+              console.error('Error getting reviews for product:', product.id, err);
+              return {
+                id: product.id,
+                name: product.name,
+                price: typeof product.price === 'number' ? product.price : parseFloat(product.price) || 0,
+                image_url: product.image_url,
+                image: product.image_url,
+                description: product.description,
+                category: product.category,
+                rating: 4.0,
+                reviewCount: 0,
+                isFavorite: false
+              };
+            }
+          })
+        );
+
+        // Sort by rating (highest first) for recommendations
+        const sortedByRating = [...productsWithRatings].sort((a, b) => b.rating - a.rating);
+        
+        // Get top-rated products for recommendations
+        setRecommendedProducts(sortedByRating.slice(0, 3));
+        
+        // Get a mix of remaining products for "You May Also Like"
+        const remaining = sortedByRating.slice(3);
+        const shuffledRemaining = remaining.sort(() => 0.5 - Math.random());
+        setSimilarProducts(shuffledRemaining.slice(0, 3));
+      }
+    } catch (error) {
+      console.error('Error loading recommendations:', error);
+    }
+  };
+
+  useEffect(() => {
+    if (isLoggedIn && userId) {
+      loadRecommendations();
+    }
+  }, [isLoggedIn, userId]);
+
+  const handleRecommendationProductPress = (productId: string) => {
+    // Navigate to product details or show product info
+    fetchProductDetail(productId);
+  };
+
+  const addToCart = async (productId: string) => {
+    try {
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      if (!currentUserString) {
+        Alert.alert('Error', 'Please login to add items to cart');
+        return;
+      }
+
+      const currentUser = JSON.parse(currentUserString);
+
+      // Get product details first
+      const { data: product, error: productError } = await supabase
+        .from('my_products')
+        .select('name, price, category, description, discount, image_url')
+        .eq('id', productId)
+        .single();
+
+      if (productError) {
+        console.error('Error fetching product:', productError);
+        Alert.alert('Error', 'Product not found');
+        return;
+      }
+
+      // Check if item already exists in cart
+      const { data: existingItem, error: checkError } = await supabase
+        .from('add_to_cart')
+        .select('id, quantity')
+        .eq('product_id', productId)
+        .eq('user_email', currentUser.email)
+        .single();
+
+      if (checkError && checkError.code !== 'PGRST116') {
+        console.error('Error checking cart:', checkError);
+        Alert.alert('Error', 'Failed to add to cart');
+        return;
+      }
+
+      if (existingItem) {
+        // Update quantity
+        const { error: updateError } = await supabase
+          .from('add_to_cart')
+          .update({ quantity: existingItem.quantity + 1 })
+          .eq('id', existingItem.id);
+
+        if (updateError) {
+          console.error('Error updating cart:', updateError);
+          Alert.alert('Error', 'Failed to update cart');
+          return;
+        }
+      } else {
+        // Add new item
+        const { error: insertError } = await supabase
+          .from('add_to_cart')
+          .insert([{
+            product_id: productId,
+            user_email: currentUser.email,
+            quantity: 1,
+            price: typeof product.price === 'number' ? product.price : parseFloat(product.price) || 0,
+            discount: product.discount || 0,
+            total: (typeof product.price === 'number' ? product.price : parseFloat(product.price) || 0) - (product.discount || 0)
+          }]);
+
+        if (insertError) {
+          console.error('Error adding to cart:', insertError);
+          Alert.alert('Error', 'Failed to add to cart');
+          return;
+        }
+      }
+
+      Alert.alert('Success', `${product.name} added to cart!`);
+    } catch (error) {
+      console.error('Error adding to cart:', error);
+      Alert.alert('Error', 'An unexpected error occurred');
+    }
+  };
+
+  const renderProductItem = (product: Product) => (
+    <TouchableOpacity 
+      key={product.id} 
+      style={styles.recommendationProductItem}
+      onPress={() => handleRecommendationProductPress(product.id)}
+    >
+      <View style={styles.recommendationProductImageContainer}>
+        {product.image_url || product.image ? (
+          <Image 
+            source={{ uri: product.image_url || product.image }} 
+            style={styles.recommendationProductImage}
+            resizeMode="cover"
+          />
+        ) : (
+          <FontAwesome5 name="seedling" size={24} color="#8BC34A" />
+        )}
+      </View>
+      <Text style={styles.recommendationProductName} numberOfLines={2}>{product.name}</Text>
+      <Text style={styles.recommendationProductPrice}>
+        ₱{product.price ? Number(product.price).toFixed(2) : '0.00'}
+      </Text>
+      <View style={styles.recommendationProductRating}>
+        {[1, 2, 3, 4, 5].map((star) => (
+          <FontAwesome5 
+            key={star}
+            name="star" 
+            size={10} 
+            color={star <= (product.rating || 4) ? "#FFD700" : "#E0E0E0"} 
+            solid 
+          />
+        ))}
+        <Text style={styles.recommendationRatingText}>
+          {product.rating ? Number(product.rating).toFixed(1) : '4.0'}
+          {product.reviewCount ? ` (${product.reviewCount})` : ''}
+        </Text>
+      </View>
+      <TouchableOpacity 
+        style={styles.recommendationAddToCartButton}
+        onPress={() => addToCart(product.id)}
+      >
+        <FontAwesome5 name="cart-plus" size={12} color="#4CAF50" />
+        <Text style={styles.recommendationAddToCartText}>Add to Cart</Text>
+      </TouchableOpacity>
+    </TouchableOpacity>
+  );
+
   const navigation = useNavigation();
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -274,6 +556,30 @@ export default function HomeScreen() {
       router.push('/user-journal');
     }
   };
+
+  // Show loading screen while checking authentication
+  if (isCheckingAuth) {
+    return (
+      <View style={styles.authLoadingContainer}>
+        <Image 
+          source={require('../assets/images/anihanlogo.png')} 
+          style={styles.authLoadingLogo}
+          resizeMode="contain"
+        />
+        <Text style={styles.authLoadingText}>Loading...</Text>
+        <View style={styles.authLoadingDots}>
+          <View style={[styles.authLoadingDot, { animationDelay: '0ms' }]} />
+          <View style={[styles.authLoadingDot, { animationDelay: '150ms' }]} />
+          <View style={[styles.authLoadingDot, { animationDelay: '300ms' }]} />
+        </View>
+      </View>
+    );
+  }
+
+  // Don't render home content if not logged in (will redirect to login)
+  if (!isLoggedIn) {
+    return null;
+  }
 
   return (
     <View style={styles.container}>
@@ -495,6 +801,34 @@ export default function HomeScreen() {
             </View>
           </ScrollView>
         </View>
+
+        {/* You May Also Like Section */}
+        {similarProducts.length > 0 && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>You May Also Like</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.recommendationScrollContainer}>
+              <View style={styles.recommendationProductsContainer}>
+                {similarProducts.map(renderProductItem)}
+              </View>
+            </ScrollView>
+          </View>
+        )}
+
+        {/* Recommended Products Section */}
+        {recommendedProducts.length > 0 && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Recommended Products</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.recommendationScrollContainer}>
+              <View style={styles.recommendationProductsContainer}>
+                {recommendedProducts.map(renderProductItem)}
+              </View>
+            </ScrollView>
+          </View>
+        )}
 
         <View style={{ height: 100 }} />
       </ScrollView>
@@ -1318,6 +1652,117 @@ const styles = StyleSheet.create({
   proceedButtonText: {
     color: '#fff',
     fontSize: 16,
+    fontWeight: '600',
+  },
+  authLoadingContainer: {
+    flex: 1,
+    backgroundColor: '#4CAF50',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 40,
+  },
+  authLoadingLogo: {
+    width: 120,
+    height: 120,
+    marginBottom: 30,
+  },
+  authLoadingText: {
+    fontSize: 18,
+    color: '#fff',
+    fontWeight: '600',
+    marginBottom: 20,
+  },
+  authLoadingDots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  authLoadingDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#fff',
+    marginHorizontal: 4,
+    opacity: 0.6,
+  },
+  // Recommendation Styles
+  recommendationScrollContainer: {
+    paddingHorizontal: 16,
+  },
+  recommendationProductsContainer: {
+    flexDirection: 'row',
+    gap: 16,
+    paddingRight: 16,
+  },
+  recommendationProductItem: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 12,
+    width: 140,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  recommendationProductImageContainer: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#f5f5f5',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+    overflow: 'hidden',
+  },
+  recommendationProductImage: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+  },
+  recommendationProductName: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#333',
+    textAlign: 'center',
+    marginBottom: 4,
+    minHeight: 32,
+  },
+  recommendationProductPrice: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#4CAF50',
+    marginBottom: 4,
+  },
+  recommendationProductRating: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+    gap: 2,
+  },
+  recommendationRatingText: {
+    fontSize: 10,
+    color: '#666',
+    marginLeft: 4,
+  },
+  recommendationAddToCartButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#4CAF50',
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    gap: 4,
+  },
+  recommendationAddToCartText: {
+    fontSize: 10,
+    color: '#4CAF50',
     fontWeight: '600',
   },
 });
