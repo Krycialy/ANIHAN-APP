@@ -2,8 +2,10 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useNavigation } from '@react-navigation/native';
+import * as Location from 'expo-location';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Alert, Dimensions, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Animated, Dimensions, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { WebView } from 'react-native-webview';
 import { supabase } from '../lib/supabase';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
@@ -45,11 +47,193 @@ export default function StoreRegistrationScreen() {
   const [soilType, setSoilType] = useState('');
   const [showSoilDropdown, setShowSoilDropdown] = useState(false);
   const [recommendedPlants, setRecommendedPlants] = useState<string[]>([]);
+  const [isLoadingRecommendations, setIsLoadingRecommendations] = useState(false);
+  const [showLocationPickerModal, setShowLocationPickerModal] = useState(false);
+  const [mapUrl, setMapUrl] = useState<string>('');
+  const [selectedLocation, setSelectedLocation] = useState<{latitude: number, longitude: number} | null>(null);
+  const [currentLocation, setCurrentLocation] = useState<{latitude: number, longitude: number} | null>(null);
+  const [dot1Anim] = useState(new Animated.Value(0.4));
+  const [dot2Anim] = useState(new Animated.Value(0.7));
+  const [dot3Anim] = useState(new Animated.Value(1));
+  useEffect(() => {
+    if (showLocationPickerModal) {
+      createInteractiveMap();
+    }
+  }, [showLocationPickerModal]);
+
+  const createInteractiveMap = async () => {
+    // Get current location as default center
+    let coords = { latitude: 14.0894, longitude: 121.1150 }; // Default to Santo Tomas
+    
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status === 'granted') {
+        const location = await Location.getCurrentPositionAsync({});
+        coords = {
+          latitude: location.coords.latitude,
+          longitude: location.coords.longitude
+        };
+        setCurrentLocation(coords);
+      }
+    } catch (error) {
+      console.log('Location permission denied or error:', error);
+    }
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css"/>
+  <style>
+    body { margin: 0; padding: 0; font-family: Arial, sans-serif; }
+    #map { height: 100vh; width: 100vw; }
+    .selected-marker {
+      background: #4CAF50;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 4px solid white;
+      box-shadow: 0 3px 6px rgba(0,0,0,0.3);
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+      100% { transform: scale(1); }
+    }
+    .instruction-banner {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      background: rgba(76, 175, 80, 0.95);
+      color: white;
+      padding: 12px;
+      border-radius: 8px;
+      text-align: center;
+      z-index: 1000;
+      font-weight: bold;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    }
+  </style>
+</head>
+<body>
+  <div class="instruction-banner">📍 Tap anywhere on the map to select your store location</div>
+  <div id="map"></div>
+  <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+  <script>
+    console.log('Initializing location picker map...');
+    
+    var map = L.map('map').setView([${coords.latitude}, ${coords.longitude}], 15);
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: 'OpenStreetMap'
+    }).addTo(map);
+
+    var selectedMarker = null;
+
+    // Add current location marker if available
+    ${currentLocation ? `
+    var currentLocationIcon = L.divIcon({
+      html: '<div style="background:#2196F3;width:20px;height:20px;border-radius:50%;border:3px solid white;box-shadow:0 2px 4px rgba(0,0,0,0.3);"></div>',
+      iconSize: [20, 20],
+      iconAnchor: [10, 10]
+    });
+    L.marker([${currentLocation.latitude}, ${currentLocation.longitude}], {icon: currentLocationIcon})
+      .addTo(map)
+      .bindPopup('Your current location');
+    ` : ''}
+
+    // Handle map clicks
+    map.on('click', function(e) {
+      var lat = e.latlng.lat;
+      var lng = e.latlng.lng;
+      
+      console.log('Location selected:', lat, lng);
+      
+      // Remove previous marker
+      if (selectedMarker) {
+        map.removeLayer(selectedMarker);
+      }
+      
+      // Add new marker
+      var icon = L.divIcon({
+        html: '<div class="selected-marker"></div>',
+        iconSize: [30, 30],
+        iconAnchor: [15, 15]
+      });
+      
+      selectedMarker = L.marker([lat, lng], {icon: icon}).addTo(map);
+      selectedMarker.bindPopup('Selected Location<br>' + lat.toFixed(6) + ', ' + lng.toFixed(6)).openPopup();
+      
+      // Send location to React Native
+      if (window.ReactNativeWebView) {
+        window.ReactNativeWebView.postMessage(JSON.stringify({
+          type: 'LOCATION_SELECTED',
+          latitude: lat,
+          longitude: lng
+        }));
+      }
+    });
+
+    console.log('Location picker map ready');
+  </script>
+</body>
+</html>`;
+
+    const dataUrl = 'data:text/html;charset=utf-8,' + encodeURIComponent(html);
+    setMapUrl(dataUrl);
+  };
+
   useEffect(() => {
     if (soilType) {
-      setRecommendedPlants(SOIL_RECOMMENDATIONS[soilType] || []);
+      setIsLoadingRecommendations(true);
+      setRecommendedPlants([]);
+      
+      // Start loading animation
+      let animationRunning = true;
+      
+      const animateDots = () => {
+        if (!animationRunning) return;
+        
+        const animations = [
+          Animated.sequence([
+            Animated.timing(dot1Anim, { toValue: 1, duration: 400, useNativeDriver: true }),
+            Animated.timing(dot1Anim, { toValue: 0.4, duration: 400, useNativeDriver: true })
+          ]),
+          Animated.sequence([
+            Animated.timing(dot2Anim, { toValue: 1, duration: 400, useNativeDriver: true }),
+            Animated.timing(dot2Anim, { toValue: 0.7, duration: 400, useNativeDriver: true })
+          ]),
+          Animated.sequence([
+            Animated.timing(dot3Anim, { toValue: 0.4, duration: 400, useNativeDriver: true }),
+            Animated.timing(dot3Anim, { toValue: 1, duration: 400, useNativeDriver: true })
+          ])
+        ];
+        
+        Animated.stagger(200, animations).start(() => {
+          if (animationRunning) {
+            animateDots();
+          }
+        });
+      };
+      
+      animateDots();
+      
+      // Simulate API call with 1.5 second delay
+      const timer = setTimeout(() => {
+        animationRunning = false;
+        setRecommendedPlants(SOIL_RECOMMENDATIONS[soilType] || []);
+        setIsLoadingRecommendations(false);
+      }, 1500);
+
+      return () => {
+        animationRunning = false;
+        clearTimeout(timer);
+      };
     } else {
       setRecommendedPlants([]);
+      setIsLoadingRecommendations(false);
     }
   }, [soilType]);
 
@@ -76,12 +260,14 @@ export default function StoreRegistrationScreen() {
   };
 
   const handleLocationSubmit = () => {
-    if (latitude && longitude) {
-      const locationString = `${parseFloat(latitude).toFixed(6)}, ${parseFloat(longitude).toFixed(6)}`;
+    if (selectedLocation) {
+      const locationString = `${selectedLocation.latitude.toFixed(6)}, ${selectedLocation.longitude.toFixed(6)}`;
       setStoreLocation(locationString);
+      setLatitude(selectedLocation.latitude.toString());
+      setLongitude(selectedLocation.longitude.toString());
       setShowLocationInput(false);
     } else {
-      Alert.alert('Error', 'Please enter both latitude and longitude');
+      Alert.alert('Error', 'Please select a location on the map');
     }
   };
 
@@ -96,8 +282,8 @@ export default function StoreRegistrationScreen() {
       return;
     }
     
-    if (!storeLocation || !latitude || !longitude) {
-      Alert.alert('Error', 'Please enter store location coordinates');
+    if (!storeLocation || !selectedLocation) {
+      Alert.alert('Error', 'Please select your store location on the map');
       return;
     }
 
@@ -147,8 +333,8 @@ export default function StoreRegistrationScreen() {
         user_id: userData.id, 
         store_name: storeName.trim(),
         operation_time: operationTime,
-        latitude: parseFloat(latitude),
-        longitude: parseFloat(longitude),
+        latitude: selectedLocation.latitude,
+        longitude: selectedLocation.longitude,
         crops_type: cropsType.trim(),
         land_size: parseFloat(landSize),
         soil_type: soilType,
@@ -302,12 +488,28 @@ export default function StoreRegistrationScreen() {
               ))}
             </View>
           )}
-          {soilType && recommendedPlants.length > 0 && (
-            <View style={{ backgroundColor: '#f8f9ff', borderRadius: 8, padding: 16, marginBottom: 16, borderLeftWidth: 4, borderLeftColor: '#219653' }}>
-              <Text style={{ fontWeight: 'bold', color: '#219653', marginBottom: 8 }}>Recommended for {soilType}:</Text>
-              {recommendedPlants.map((plant) => (
-                <Text key={plant} style={{ color: '#333', fontSize: 15, marginBottom: 2 }}>• {plant}</Text>
-              ))}
+          {soilType && (isLoadingRecommendations || recommendedPlants.length > 0) && (
+            <View style={styles.recommendationCard}>
+              <Text style={styles.recommendationTitle}>
+                {isLoadingRecommendations ? 'Loading recommendations...' : `Recommended for ${soilType}:`}
+              </Text>
+              {isLoadingRecommendations ? (
+                <View style={styles.loadingContainer}>
+                  <View style={styles.loadingDots}>
+                    <Animated.View style={[styles.loadingDot, { opacity: dot1Anim }]} />
+                    <Animated.View style={[styles.loadingDot, { opacity: dot2Anim }]} />
+                    <Animated.View style={[styles.loadingDot, { opacity: dot3Anim }]} />
+                  </View>
+                  <Text style={styles.loadingText}>Analyzing soil compatibility...</Text>
+                </View>
+              ) : (
+                recommendedPlants.map((plant) => (
+                  <View key={plant} style={styles.plantItem}>
+                    <FontAwesome5 name="seedling" size={14} color="#219653" />
+                    <Text style={styles.plantText}>{plant}</Text>
+                  </View>
+                ))
+              )}
             </View>
           )}
           <TextInput 
@@ -365,51 +567,113 @@ export default function StoreRegistrationScreen() {
               <View style={styles.instructionCard}>
                 <FontAwesome5 name="info-circle" size={16} color="#4CAF50" style={styles.infoIcon} />
                 <Text style={styles.instructionText}>
-                  Enter your store's exact coordinates. You can find these by searching for your location on Google Maps and copying the coordinates.
+                  Tap on the map to select your store's exact location. You can zoom and pan to find the precise spot.
                 </Text>
               </View>
 
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Latitude</Text>
-                <View style={styles.coordinateInputWrapper}>
-                  <FontAwesome5 name="map-marker-alt" size={16} color="#666" style={styles.coordinateIcon} />
-                  <TextInput
-                    style={styles.coordinateInput}
-                    placeholder="13.756331"
-                    placeholderTextColor="#000"
-                    value={latitude}
-                    onChangeText={setLatitude}
-                    keyboardType="decimal-pad"
-                  />
-                </View>
-              </View>
-              
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Longitude</Text>
-                <View style={styles.coordinateInputWrapper}>
-                  <FontAwesome5 name="map-marker-alt" size={16} color="#666" style={styles.coordinateIcon} />
-                  <TextInput
-                    style={styles.coordinateInput}
-                    placeholder="121.058336"
-                    placeholderTextColor="#000"
-                    value={longitude}
-                    onChangeText={setLongitude}
-                    keyboardType="decimal-pad"
-                  />
-                </View>
-              </View>
-              
-              <View style={styles.previewCard}>
-                <Text style={styles.previewLabel}>Preview Location</Text>
-                <Text style={styles.previewText}>
-                  {latitude && longitude 
-                    ? `${parseFloat(latitude || '0').toFixed(6)}, ${parseFloat(longitude || '0').toFixed(6)}`
-                    : 'Enter coordinates to see preview'
-                  }
+              <TouchableOpacity 
+                style={styles.locationPickerButton}
+                onPress={() => setShowLocationPickerModal(true)}
+              >
+                <FontAwesome5 name="map-marked-alt" size={20} color="#4CAF50" />
+                <Text style={styles.locationPickerButtonText}>
+                  {selectedLocation ? 'Change Location' : 'Pick Location on Map'}
                 </Text>
-              </View>
+                <FontAwesome5 name="chevron-right" size={16} color="#666" />
+              </TouchableOpacity>
+              
+              {selectedLocation && (
+                <View style={styles.previewCard}>
+                  <Text style={styles.previewLabel}>Selected Location</Text>
+                  <Text style={styles.previewText}>
+                    {selectedLocation.latitude.toFixed(6)}, {selectedLocation.longitude.toFixed(6)}
+                  </Text>
+                </View>
+              )}
             </View>
           </View>
+        </View>
+      </Modal>
+
+      {/* Location Picker Modal */}
+      <Modal
+        visible={showLocationPickerModal}
+        animationType="slide"
+        transparent={false}
+        statusBarTranslucent={true}
+      >
+        <View style={styles.locationPickerModal}>
+          <View style={styles.locationPickerHeader}>
+            <TouchableOpacity 
+              onPress={() => setShowLocationPickerModal(false)}
+              style={styles.locationPickerBackButton}
+            >
+              <FontAwesome5 name="arrow-left" size={20} color="#4CAF50" />
+            </TouchableOpacity>
+            <Text style={styles.locationPickerTitle}>Select Store Location</Text>
+            <TouchableOpacity 
+              onPress={() => {
+                if (selectedLocation) {
+                  setLatitude(selectedLocation.latitude.toString());
+                  setLongitude(selectedLocation.longitude.toString());
+                  setShowLocationPickerModal(false);
+                }
+              }}
+              style={[
+                styles.locationPickerDoneButton,
+                !selectedLocation && styles.locationPickerDoneButtonDisabled
+              ]}
+              disabled={!selectedLocation}
+            >
+              <Text style={[
+                styles.locationPickerDoneText,
+                !selectedLocation && styles.locationPickerDoneTextDisabled
+              ]}>Done</Text>
+            </TouchableOpacity>
+          </View>
+          
+          <View style={styles.locationPickerInstructions}>
+            <FontAwesome5 name="hand-pointer" size={16} color="#4CAF50" />
+            <Text style={styles.locationPickerInstructionText}>
+              Tap anywhere on the map to select your store location
+            </Text>
+          </View>
+
+          {mapUrl ? (
+            <WebView
+              source={{ uri: mapUrl }}
+              style={styles.locationPickerWebView}
+              onMessage={(event) => {
+                try {
+                  const data = JSON.parse(event.nativeEvent.data);
+                  if (data.type === 'LOCATION_SELECTED') {
+                    setSelectedLocation({
+                      latitude: data.latitude,
+                      longitude: data.longitude
+                    });
+                  }
+                } catch (error) {
+                  console.error('Error parsing message:', error);
+                }
+              }}
+              javaScriptEnabled={true}
+              domStorageEnabled={true}
+            />
+          ) : (
+            <View style={styles.locationPickerLoading}>
+              <FontAwesome5 name="spinner" size={30} color="#4CAF50" />
+              <Text style={styles.locationPickerLoadingText}>Loading map...</Text>
+            </View>
+          )}
+
+          {selectedLocation && (
+            <View style={styles.locationPickerSelectedInfo}>
+              <FontAwesome5 name="map-pin" size={16} color="#4CAF50" />
+              <Text style={styles.locationPickerSelectedText}>
+                Selected: {selectedLocation.latitude.toFixed(6)}, {selectedLocation.longitude.toFixed(6)}
+              </Text>
+            </View>
+          )}
         </View>
       </Modal>
     </KeyboardAvoidingView>
@@ -734,5 +998,159 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     textAlign: 'center',
+  },
+  locationPickerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#f8f9fa',
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#4CAF50',
+    marginVertical: 10,
+  },
+  locationPickerButtonText: {
+    fontSize: 16,
+    color: '#4CAF50',
+    fontWeight: '600',
+    flex: 1,
+    marginLeft: 12,
+  },
+  locationPickerModal: {
+    flex: 1,
+    backgroundColor: '#fff',
+  },
+  locationPickerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: Platform.OS === 'ios' ? 60 : 40,
+    paddingBottom: 15,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
+  },
+  locationPickerBackButton: {
+    padding: 5,
+  },
+  locationPickerTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#2E3A59',
+    flex: 1,
+    textAlign: 'center',
+  },
+  locationPickerDoneButton: {
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    backgroundColor: '#4CAF50',
+    borderRadius: 8,
+  },
+  locationPickerDoneButtonDisabled: {
+    backgroundColor: '#ccc',
+  },
+  locationPickerDoneText: {
+    color: '#fff',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  locationPickerDoneTextDisabled: {
+    color: '#ccc',
+  },
+  locationPickerInstructions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 15,
+    backgroundColor: '#f0f8f0',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
+  },
+  locationPickerInstructionText: {
+    marginLeft: 10,
+    fontSize: 14,
+    color: '#4CAF50',
+    flex: 1,
+  },
+  locationPickerWebView: {
+    flex: 1,
+  },
+  locationPickerLoading: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+  },
+  locationPickerLoadingText: {
+    marginTop: 10,
+    fontSize: 16,
+    color: '#666',
+  },
+  locationPickerSelectedInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 15,
+    backgroundColor: '#e8f5e9',
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  locationPickerSelectedText: {
+    marginLeft: 10,
+    fontSize: 14,
+    color: '#2E7D32',
+    fontWeight: '500',
+  },
+  recommendationCard: {
+    backgroundColor: '#f8f9ff',
+    borderRadius: 8,
+    padding: 16,
+    marginBottom: 16,
+    borderLeftWidth: 4,
+    borderLeftColor: '#219653',
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+  },
+  recommendationTitle: {
+    fontWeight: 'bold',
+    color: '#219653',
+    marginBottom: 12,
+    fontSize: 16,
+  },
+  loadingContainer: {
+    alignItems: 'center',
+    paddingVertical: 10,
+  },
+  loadingDots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  loadingDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#219653',
+    marginHorizontal: 4,
+  },
+  loadingText: {
+    color: '#666',
+    fontSize: 14,
+    fontStyle: 'italic',
+  },
+  plantItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+    paddingVertical: 2,
+  },
+  plantText: {
+    color: '#333',
+    fontSize: 15,
+    marginLeft: 8,
+    flex: 1,
   },
 });

@@ -4,7 +4,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import * as FileSystem from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { useDailyCoins } from '../hooks/useDailyCoins';
@@ -343,9 +343,14 @@ const CheckoutScreen = () => {
   // Calculate subtotal based on scenario
   const subtotal = isBuyNow ? parseFloat(buyNowSubtotal) : total;
   
-  // Calculate shipping fee - free if Free Shipping voucher is applied
+  // Calculate shipping fee - free if Pick Up or Free Shipping voucher is applied
   const baseShippingFee = 55.0;
-  const shipping = selectedVoucher?.voucher.voucher_type?.toLowerCase().includes('free shipping') ? 0 : baseShippingFee;
+  const shipping = useMemo(() => {
+    const calculatedShipping = paymentMethod === 'pickup' || selectedVoucher?.voucher.voucher_type?.toLowerCase().includes('free shipping') ? 0 : baseShippingFee;
+    console.log('Payment method:', paymentMethod);
+    console.log('Calculated shipping fee:', calculatedShipping);
+    return calculatedShipping;
+  }, [paymentMethod, selectedVoucher]);
   
   // Calculate initial bag total (subtotal + shipping)
   const initialBagTotal = subtotal + shipping;
@@ -807,7 +812,12 @@ const CheckoutScreen = () => {
           <View style={styles.summaryRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Text style={styles.summaryLabel}>Shipping</Text>
-              {selectedVoucher?.voucher.voucher_type?.toLowerCase().includes('free shipping') && (
+              {paymentMethod === 'pickup' && (
+                <View style={styles.pickupBadge}>
+                  <Text style={styles.pickupText}>PICK UP</Text>
+                </View>
+              )}
+              {selectedVoucher?.voucher.voucher_type?.toLowerCase().includes('free shipping') && paymentMethod !== 'pickup' && (
                 <View style={styles.freeShippingBadge}>
                   <Text style={styles.freeShippingText}>FREE</Text>
                 </View>
@@ -1477,6 +1487,18 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   freeShippingText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: 'bold',
+  },
+  pickupBadge: {
+    backgroundColor: '#FF9800',
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    marginLeft: 8,
+  },
+  pickupText: {
     color: '#fff',
     fontSize: 10,
     fontWeight: 'bold',

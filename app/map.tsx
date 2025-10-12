@@ -3,7 +3,7 @@ import { useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Dimensions, Linking, StyleSheet, Text, TouchableOpacity, View, ActivityIndicator } from 'react-native';
+import { ActivityIndicator, Dimensions, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -83,11 +83,13 @@ export default function MapScreen() {
     try {
       setLoadingStores(true);
       
+      // Only fetch stores that have been accepted and have valid coordinates
       const { data: storeOwnersData, error } = await supabase
         .from('store-owner')
         .select('*')
         .not('latitude', 'is', null)
-        .not('longitude', 'is', null);
+        .not('longitude', 'is', null)
+        .eq('status', 'accepted');
 
       if (error) {
         console.error('Error fetching store owners:', error);
