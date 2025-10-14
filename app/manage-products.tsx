@@ -477,8 +477,14 @@ export default function ManageProductsScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>My Orders</Text>
-            <TouchableOpacity>
-              <Text style={styles.seeAllText}>See all ›</Text>
+            <TouchableOpacity onPress={() => {
+              Alert.alert(
+                'Order History',
+                `View your complete order history and purchase records here.`,
+                [{ text: 'OK' }]
+              );
+            }}>
+              <Text style={styles.seeAllText}>View History ›</Text>
             </TouchableOpacity>
           </View>
           <View style={styles.ordersContainer}>

@@ -1283,8 +1283,15 @@ export default function SellersProfileScreen() {
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>My Orders</Text>
-              <TouchableOpacity>
-                <Text style={styles.seeAllText}>See all ›</Text>
+              <TouchableOpacity onPress={() => {
+                // Scroll to customer orders section or show customer purchase history
+                Alert.alert(
+                  'Customer Purchase History',
+                  `Total Customer Orders: ${customerOrders.length}\nCompleted Orders: ${customerOrders.filter(order => order.status === 'delivered').length}\nTotal Revenue: ₱${customerOrders.filter(order => order.status === 'delivered').reduce((sum, order) => sum + order.total, 0).toFixed(2)}`,
+                  [{ text: 'OK' }]
+                );
+              }}>
+                <Text style={styles.seeAllText}>View History ›</Text>
               </TouchableOpacity>
             </View>
             <View style={styles.ordersContainer}>

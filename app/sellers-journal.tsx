@@ -19,6 +19,21 @@ interface WeatherData {
   location: string;
 }
 
+interface DailyForecast {
+  date: string;
+  temperature: { min: number; max: number };
+  description: string;
+  icon: string;
+  humidity: number;
+  precipitation: number;
+  windSpeed: number;
+}
+
+interface WeatherForecast {
+  current: WeatherData;
+  forecast: DailyForecast[];
+}
+
 interface Field {
   id: string;
   name: string;
@@ -40,14 +55,17 @@ export default function JournalScreen() {
     "July", "August", "September", "October", "November", "December"];
   const currentMonth = monthNames[displayedDate.getMonth()] + " " + displayedDate.getFullYear();
 
-  const [weatherData, setWeatherData] = useState<WeatherData>({
-    temperature: 24,
-    description: 'Loading weather...',
-    humidity: 0,
-    precipitation: 0,
-    windSpeed: 0,
-    icon: '☀️',
-    location: 'Getting location...'
+  const [weatherForecast, setWeatherForecast] = useState<WeatherForecast>({
+    current: {
+      temperature: 24,
+      description: 'Loading weather...',
+      humidity: 0,
+      precipitation: 0,
+      windSpeed: 0,
+      icon: '☀️',
+      location: 'Getting location...'
+    },
+    forecast: []
   });
   const [isLoadingWeather, setIsLoadingWeather] = useState(true);
   const [fields, setFields] = useState<Field[]>([]);
@@ -176,10 +194,13 @@ export default function JournalScreen() {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
         Alert.alert('Permission denied', 'Location permission is required for weather data');
-        setWeatherData(prev => ({
-          ...prev,
-          description: 'Location permission denied',
-          location: 'Unknown location'
+        setWeatherForecast(prev => ({
+          current: {
+            ...prev.current,
+            description: 'Location permission denied',
+            location: 'Unknown location'
+          },
+          forecast: []
         }));
         setIsLoadingWeather(false);
         return;
@@ -200,37 +221,22 @@ export default function JournalScreen() {
         `${reverseGeocode[0].city || reverseGeocode[0].district || 'Unknown'}, ${reverseGeocode[0].region || reverseGeocode[0].country || ''}` 
         : 'Current location';
 
-      const API_KEY = 'your_openweathermap_api_key'; 
-      const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${latitude}&lon=${longitude}&appid=${API_KEY}&units=metric`;
-
-      const response = await fetch(weatherUrl);
-      const data = await response.json();
-
-      if (response.ok) {
-        const weatherCode = getWeatherCodeFromOpenWeather(data.weather[0].main, data.weather[0].description);
-        const temp = Math.round(data.main.temp);
-        
-        setWeatherData({
-          temperature: temp,
-          description: getWeatherDescription(weatherCode, temp),
-          humidity: data.main.humidity,
-          precipitation: data.rain ? data.rain['1h'] || 0 : 0,
-          windSpeed: Math.round(data.wind.speed * 2.237), 
-          icon: getWeatherIcon(weatherCode, isDay()),
+      // For demo purposes, we'll use simulated 7-day forecast data
+      // In production, you would use a real weather API like OpenWeatherMap OneCall API
+      const currentWeather = getSimulatedWeather(latitude, longitude);
+      const forecastData = generateSevenDayForecast(latitude, longitude);
+      
+      setWeatherForecast({
+        current: {
+          ...currentWeather,
           location: locationName
-        });
-      } else {
-
-        const simulatedWeather = getSimulatedWeather(latitude, longitude);
-        setWeatherData({
-          ...simulatedWeather,
-          location: locationName
-        });
-      }
+        },
+        forecast: forecastData
+      });
     } catch (error) {
       console.error('Weather fetch error:', error);
     
-      setWeatherData({
+      const fallbackWeather = {
         temperature: Math.round(26 + Math.random() * 8), 
         description: 'Tropical climate with high humidity',
         humidity: Math.round(70 + Math.random() * 20), 
@@ -238,6 +244,11 @@ export default function JournalScreen() {
         windSpeed: Math.round(5 + Math.random() * 10), 
         icon: '🌤️',
         location: 'Batangas, Philippines'
+      };
+      
+      setWeatherForecast({
+        current: fallbackWeather,
+        forecast: generateSevenDayForecast(14.2456, 121.0317) // Batangas coordinates
       });
     } finally {
       setIsLoadingWeather(false);
@@ -287,6 +298,65 @@ export default function JournalScreen() {
       windSpeed: Math.round(8 + Math.random() * 7),
       icon: isRainySeason ? '🌦️' : (isDay() ? '☀️' : '🌙')
     };
+  };
+
+  const generateSevenDayForecast = (lat: number, lon: number): DailyForecast[] => {
+    const forecast: DailyForecast[] = [];
+    const today = new Date();
+    const month = today.getMonth();
+    const isRainySeason = month >= 5 && month <= 10;
+    
+    const weatherPatterns = ['clear', 'partly-cloudy', 'cloudy', 'drizzle', 'rain', 'thunderstorm'];
+    const descriptions = {
+      'clear': 'Sunny and clear',
+      'partly-cloudy': 'Partly cloudy',
+      'cloudy': 'Mostly cloudy',
+      'drizzle': 'Light drizzle',
+      'rain': 'Moderate rain',
+      'thunderstorm': 'Thunderstorms'
+    };
+    
+    for (let i = 1; i <= 7; i++) {
+      const forecastDate = new Date(today);
+      forecastDate.setDate(today.getDate() + i);
+      
+      // Simulate weather variation
+      const baseTemp = 28 + (Math.random() - 0.5) * 8;
+      const tempVariation = Math.random() * 6;
+      
+      let weatherPattern;
+      if (isRainySeason) {
+        weatherPattern = weatherPatterns[Math.floor(Math.random() * weatherPatterns.length)];
+      } else {
+        // Dry season - less rain
+        const dryPatterns = ['clear', 'partly-cloudy', 'cloudy'];
+        weatherPattern = dryPatterns[Math.floor(Math.random() * dryPatterns.length)];
+      }
+      
+      const precipitation = weatherPattern === 'thunderstorm' ? Math.random() * 25 + 10 :
+                          weatherPattern === 'rain' ? Math.random() * 15 + 5 :
+                          weatherPattern === 'drizzle' ? Math.random() * 5 + 1 : 
+                          Math.random() * 2;
+      
+      forecast.push({
+        date: forecastDate.toISOString().split('T')[0],
+        temperature: {
+          min: Math.round(baseTemp - tempVariation),
+          max: Math.round(baseTemp + tempVariation)
+        },
+        description: descriptions[weatherPattern as keyof typeof descriptions],
+        icon: getWeatherIcon(weatherPattern),
+        humidity: Math.round(60 + Math.random() * 30),
+        precipitation: Math.round(precipitation * 10) / 10,
+        windSpeed: Math.round(5 + Math.random() * 15)
+      });
+    }
+    
+    return forecast;
+  };
+
+  const showCropRecommendations = () => {
+    router.push('/crop-recommendations');
   };
 
   const daysOfWeek = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -365,19 +435,19 @@ export default function JournalScreen() {
       
         <View style={styles.weatherSection}>
           <View style={styles.locationContainer}>
-            <Text style={styles.locationText}>{weatherData.location}</Text>
+            <Text style={styles.locationText}>{weatherForecast.current.location}</Text>
           </View>
           
           <View style={styles.weatherIconContainer}>
             <View style={styles.sunIconBackground}>
               <View style={styles.sunIcon}>
-                <Text style={styles.sunEmoji}>{weatherData.icon}</Text>
+                <Text style={styles.sunEmoji}>{weatherForecast.current.icon}</Text>
               </View>
             </View>
           </View>
           
-          <Text style={styles.temperature}>{weatherData.temperature}°C</Text>
-          <Text style={styles.weatherDescription}>{weatherData.description}</Text>
+          <Text style={styles.temperature}>{weatherForecast.current.temperature}°C</Text>
+          <Text style={styles.weatherDescription}>{weatherForecast.current.description}</Text>
           
           {isLoadingWeather && (
             <Text style={styles.loadingText}>Updating weather...</Text>
@@ -385,27 +455,60 @@ export default function JournalScreen() {
           
           <View style={styles.weatherStatsContainer}>
             <View style={styles.statItem}>
-              <Text style={styles.statValue}>{weatherData.humidity}%</Text>
+              <Text style={styles.statValue}>{weatherForecast.current.humidity}%</Text>
               <Text style={styles.statLabel}>Humidity</Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statItem}>
               <Text style={styles.statValue}>
-                {weatherData.precipitation < 0.1 ? '< 0.1 mm' : `${weatherData.precipitation.toFixed(1)} mm`}
+                {weatherForecast.current.precipitation < 0.1 ? '< 0.1 mm' : `${weatherForecast.current.precipitation.toFixed(1)} mm`}
               </Text>
               <Text style={styles.statLabel}>Precipitation</Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statItem}>
-              <Text style={styles.statValue}>{weatherData.windSpeed} mph</Text>
+              <Text style={styles.statValue}>{weatherForecast.current.windSpeed} mph</Text>
               <Text style={styles.statLabel}>Wind speed</Text>
             </View>
           </View>
           
-          <TouchableOpacity style={styles.refreshButton} onPress={fetchWeatherData}>
-            <Ionicons name="refresh" size={16} color="#4CAF50" />
-            <Text style={styles.refreshText}>Refresh</Text>
-          </TouchableOpacity>
+          <View style={styles.weatherActionsContainer}>
+            <TouchableOpacity style={styles.cropRecommendationButton} onPress={showCropRecommendations}>
+              <Ionicons name="leaf" size={16} color="#FFF" />
+              <Text style={styles.cropRecommendationText}>Best Crops to Plant</Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity style={styles.refreshButton} onPress={fetchWeatherData}>
+              <Ionicons name="refresh" size={16} color="#4CAF50" />
+              <Text style={styles.refreshText}>Refresh</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* 7-Day Forecast Section */}
+        <View style={styles.forecastSection}>
+          <Text style={styles.forecastTitle}>7-Day Forecast</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.forecastScroll}>
+            {weatherForecast.forecast.map((day, index) => {
+              const date = new Date(day.date);
+              const dayName = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][date.getDay()];
+              const dayMonth = `${date.getDate()}/${date.getMonth() + 1}`;
+              
+              return (
+                <View key={index} style={styles.forecastDay}>
+                  <Text style={styles.forecastDayName}>{dayName}</Text>
+                  <Text style={styles.forecastDayDate}>{dayMonth}</Text>
+                  <Text style={styles.forecastIcon}>{day.icon}</Text>
+                  <Text style={styles.forecastTemp}>{day.temperature.max}°</Text>
+                  <Text style={styles.forecastTempMin}>{day.temperature.min}°</Text>
+                  <View style={styles.forecastStats}>
+                    <Text style={styles.forecastRain}>{day.precipitation}mm</Text>
+                    <Text style={styles.forecastHumidity}>{day.humidity}%</Text>
+                  </View>
+                </View>
+              );
+            })}
+          </ScrollView>
         </View>
 
         <View style={styles.calendarSection}>
@@ -477,7 +580,7 @@ export default function JournalScreen() {
                   <FontAwesome5 name="leaf" size={12} color="#4CAF50" />
                 </View>
               </TouchableOpacity>
-              <TouchableOpacity>
+              <TouchableOpacity onPress={() => router.push('/my-journal')}>
                 <Text style={styles.seeAllText}>See All</Text>
               </TouchableOpacity>
             </View>
@@ -754,21 +857,27 @@ const styles = StyleSheet.create({
     marginTop: 5,
   },
   refreshButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 15,
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    backgroundColor: 'rgba(76, 175, 80, 0.1)',
-    borderRadius: 20,
-    borderWidth: 1,
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    borderWidth: 1.5,
     borderColor: '#4CAF50',
+    gap: 6,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
   },
   refreshText: {
     fontSize: 14,
     color: '#4CAF50',
-    marginLeft: 5,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   fieldsSection: {
     backgroundColor: '#fff',
@@ -974,5 +1083,106 @@ const styles = StyleSheet.create({
     color: '#4CAF50',
     fontWeight: '600',
     marginTop: 2,
+  },
+  // Weather Actions and Forecast Styles
+  weatherActionsContainer: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 16,
+    paddingHorizontal: 4,
+  },
+  cropRecommendationButton: {
+    flex: 2,
+    backgroundColor: '#4CAF50',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+  },
+  cropRecommendationText: {
+    color: '#FFF',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  forecastSection: {
+    backgroundColor: '#fff',
+    marginHorizontal: 20,
+    marginTop: 20,
+    borderRadius: 16,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  forecastTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 16,
+  },
+  forecastScroll: {
+    marginHorizontal: -20,
+    paddingHorizontal: 20,
+  },
+  forecastDay: {
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    padding: 12,
+    marginRight: 12,
+    alignItems: 'center',
+    minWidth: 80,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  forecastDayName: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 2,
+  },
+  forecastDayDate: {
+    fontSize: 10,
+    color: '#666',
+    marginBottom: 8,
+  },
+  forecastIcon: {
+    fontSize: 24,
+    marginBottom: 6,
+  },
+  forecastTemp: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  forecastTempMin: {
+    fontSize: 12,
+    color: '#666',
+    marginBottom: 8,
+  },
+  forecastStats: {
+    alignItems: 'center',
+    gap: 2,
+  },
+  forecastRain: {
+    fontSize: 10,
+    color: '#4CAF50',
+    fontWeight: '600',
+  },
+  forecastHumidity: {
+    fontSize: 10,
+    color: '#666',
   },
 });
