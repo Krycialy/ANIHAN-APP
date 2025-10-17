@@ -1,38 +1,18 @@
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, ImageBackground, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ImageBackground, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { checkStoreStatus } from '../lib/storeUtils';
 import { supabase } from '../lib/supabase';
+import {
+    fetchWeatherData as fetchWeatherFromService,
+    WeatherForecast
+} from '../lib/weatherService';
 
-interface WeatherData {
-  temperature: number;
-  description: string;
-  humidity: number;
-  precipitation: number;
-  windSpeed: number;
-  icon: string;
-  location: string;
-}
 
-interface DailyForecast {
-  date: string;
-  temperature: { min: number; max: number };
-  description: string;
-  icon: string;
-  humidity: number;
-  precipitation: number;
-  windSpeed: number;
-}
-
-interface WeatherForecast {
-  current: WeatherData;
-  forecast: DailyForecast[];
-}
 
 interface Field {
   id: string;
@@ -149,210 +129,22 @@ export default function JournalScreen() {
     return '🌱'; // Default plant emoji
   };
 
-  const getWeatherIcon = (weatherCode: string, isDay: boolean = true) => {
-    const weatherIcons: { [key: string]: string } = {
-      'clear': isDay ? '☀️' : '🌙',
-      'partly-cloudy': isDay ? '⛅' : '☁️',
-      'cloudy': '☁️',
-      'overcast': '☁️',
-      'rain': '🌧️',
-      'heavy-rain': '⛈️',
-      'snow': '❄️',
-      'fog': '🌫️',
-      'thunderstorm': '⛈️',
-      'drizzle': '🌦️'
-    };
-    return weatherIcons[weatherCode] || '☀️';
-  };
-
-  const getWeatherDescription = (weatherCode: string, temp: number) => {
-    const descriptions: { [key: string]: string } = {
-      'clear': 'Clear and sunny',
-      'partly-cloudy': 'Partly cloudy',
-      'cloudy': 'Cloudy',
-      'overcast': 'Overcast',
-      'rain': 'Rainy',
-      'heavy-rain': 'Heavy rain',
-      'snow': 'Snowy',
-      'fog': 'Foggy',
-      'thunderstorm': 'Thunderstorm',
-      'drizzle': 'Light drizzle'
-    };
-    const baseDescription = descriptions[weatherCode] || 'Partly sunny';
-    
-    if (temp > 30) return `${baseDescription} and hot`;
-    if (temp > 25) return `${baseDescription} and warm`;
-    if (temp > 15) return `${baseDescription} and pleasant`;
-    if (temp > 5) return `${baseDescription} and cool`;
-    return `${baseDescription} and cold`;
-  };
-
   const fetchWeatherData = async () => {
     try {
       setIsLoadingWeather(true);
       
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission denied', 'Location permission is required for weather data');
-        setWeatherForecast(prev => ({
-          current: {
-            ...prev.current,
-            description: 'Location permission denied',
-            location: 'Unknown location'
-          },
-          forecast: []
-        }));
-        setIsLoadingWeather(false);
-        return;
-      }
+      const weatherData = await fetchWeatherFromService();
+      setWeatherForecast(weatherData);
 
-      const location = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-
-      const { latitude, longitude } = location.coords;
-
-      const reverseGeocode = await Location.reverseGeocodeAsync({
-        latitude,
-        longitude,
-      });
-
-      const locationName = reverseGeocode[0] ? 
-        `${reverseGeocode[0].city || reverseGeocode[0].district || 'Unknown'}, ${reverseGeocode[0].region || reverseGeocode[0].country || ''}` 
-        : 'Current location';
-
-      // For demo purposes, we'll use simulated 7-day forecast data
-      // In production, you would use a real weather API like OpenWeatherMap OneCall API
-      const currentWeather = getSimulatedWeather(latitude, longitude);
-      const forecastData = generateSevenDayForecast(latitude, longitude);
-      
-      setWeatherForecast({
-        current: {
-          ...currentWeather,
-          location: locationName
-        },
-        forecast: forecastData
-      });
     } catch (error) {
       console.error('Weather fetch error:', error);
-    
-      const fallbackWeather = {
-        temperature: Math.round(26 + Math.random() * 8), 
-        description: 'Tropical climate with high humidity',
-        humidity: Math.round(70 + Math.random() * 20), 
-        precipitation: Math.random() * 5, 
-        windSpeed: Math.round(5 + Math.random() * 10), 
-        icon: '🌤️',
-        location: 'Batangas, Philippines'
-      };
       
-      setWeatherForecast({
-        current: fallbackWeather,
-        forecast: generateSevenDayForecast(14.2456, 121.0317) // Batangas coordinates
-      });
+      // The shared service already handles fallbacks
+      const fallbackWeatherData = await fetchWeatherFromService();
+      setWeatherForecast(fallbackWeatherData);
     } finally {
       setIsLoadingWeather(false);
     }
-  };
-
-  const isDay = () => {
-    const hour = new Date().getHours();
-    return hour >= 6 && hour < 18;
-  };
-
-  const getWeatherCodeFromOpenWeather = (main: string, description: string) => {
-    const mainLower = main.toLowerCase();
-    const descLower = description.toLowerCase();
-    
-    if (mainLower.includes('clear')) return 'clear';
-    if (mainLower.includes('cloud')) {
-      if (descLower.includes('few') || descLower.includes('scattered')) return 'partly-cloudy';
-      if (descLower.includes('broken') || descLower.includes('overcast')) return 'overcast';
-      return 'cloudy';
-    }
-    if (mainLower.includes('rain')) {
-      if (descLower.includes('heavy') || descLower.includes('extreme')) return 'heavy-rain';
-      if (descLower.includes('light') || descLower.includes('drizzle')) return 'drizzle';
-      return 'rain';
-    }
-    if (mainLower.includes('thunderstorm')) return 'thunderstorm';
-    if (mainLower.includes('snow')) return 'snow';
-    if (mainLower.includes('mist') || mainLower.includes('fog')) return 'fog';
-    
-    return 'clear';
-  };
-
-  const getSimulatedWeather = (lat: number, lon: number) => {
-    
-    const hour = new Date().getHours();
-    const month = new Date().getMonth();
-    
-    const isRainySeason = month >= 5 && month <= 10; 
-    const baseTemp = 28 + Math.sin((hour - 6) / 12 * Math.PI) * 4; 
-    
-    return {
-      temperature: Math.round(baseTemp + (Math.random() - 0.5) * 4),
-      description: isRainySeason ? 'Warm and humid with possible rain' : 'Warm and sunny tropical weather',
-      humidity: Math.round(75 + Math.random() * 15),
-      precipitation: isRainySeason ? Math.random() * 10 : Math.random() * 2,
-      windSpeed: Math.round(8 + Math.random() * 7),
-      icon: isRainySeason ? '🌦️' : (isDay() ? '☀️' : '🌙')
-    };
-  };
-
-  const generateSevenDayForecast = (lat: number, lon: number): DailyForecast[] => {
-    const forecast: DailyForecast[] = [];
-    const today = new Date();
-    const month = today.getMonth();
-    const isRainySeason = month >= 5 && month <= 10;
-    
-    const weatherPatterns = ['clear', 'partly-cloudy', 'cloudy', 'drizzle', 'rain', 'thunderstorm'];
-    const descriptions = {
-      'clear': 'Sunny and clear',
-      'partly-cloudy': 'Partly cloudy',
-      'cloudy': 'Mostly cloudy',
-      'drizzle': 'Light drizzle',
-      'rain': 'Moderate rain',
-      'thunderstorm': 'Thunderstorms'
-    };
-    
-    for (let i = 1; i <= 7; i++) {
-      const forecastDate = new Date(today);
-      forecastDate.setDate(today.getDate() + i);
-      
-      // Simulate weather variation
-      const baseTemp = 28 + (Math.random() - 0.5) * 8;
-      const tempVariation = Math.random() * 6;
-      
-      let weatherPattern;
-      if (isRainySeason) {
-        weatherPattern = weatherPatterns[Math.floor(Math.random() * weatherPatterns.length)];
-      } else {
-        // Dry season - less rain
-        const dryPatterns = ['clear', 'partly-cloudy', 'cloudy'];
-        weatherPattern = dryPatterns[Math.floor(Math.random() * dryPatterns.length)];
-      }
-      
-      const precipitation = weatherPattern === 'thunderstorm' ? Math.random() * 25 + 10 :
-                          weatherPattern === 'rain' ? Math.random() * 15 + 5 :
-                          weatherPattern === 'drizzle' ? Math.random() * 5 + 1 : 
-                          Math.random() * 2;
-      
-      forecast.push({
-        date: forecastDate.toISOString().split('T')[0],
-        temperature: {
-          min: Math.round(baseTemp - tempVariation),
-          max: Math.round(baseTemp + tempVariation)
-        },
-        description: descriptions[weatherPattern as keyof typeof descriptions],
-        icon: getWeatherIcon(weatherPattern),
-        humidity: Math.round(60 + Math.random() * 30),
-        precipitation: Math.round(precipitation * 10) / 10,
-        windSpeed: Math.round(5 + Math.random() * 15)
-      });
-    }
-    
-    return forecast;
   };
 
   const showCropRecommendations = () => {

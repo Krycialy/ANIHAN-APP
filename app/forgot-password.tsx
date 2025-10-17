@@ -1,4 +1,4 @@
-import { emailService, generateSecureCode } from '@/lib/emailService';
+﻿import { emailService, generateSecureCode } from '@/lib/emailService';
 import { supabase } from '@/lib/supabase';
 import { FontAwesome, MaterialIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';

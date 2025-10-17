@@ -3,13 +3,17 @@ import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
+import {
+  fetchWeatherData as fetchWeatherFromService,
+  WeatherForecast
+} from '../lib/weatherService';
 
 interface CropRecommendation {
   id: string;
@@ -26,21 +30,12 @@ interface CropRecommendation {
   advantages: string[];
 }
 
-interface WeatherCondition {
-  avgTemp: number;
-  rainfall: number;
-  humidity: number;
-}
-
 export default function CropRecommendationsScreen() {
   const navigation = useNavigation();
   const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth());
   const [selectedSeason, setSelectedSeason] = useState<string>('all');
-  const [weatherConditions, setWeatherConditions] = useState<WeatherCondition>({
-    avgTemp: 28,
-    rainfall: 150,
-    humidity: 75
-  });
+  const [weatherForecast, setWeatherForecast] = useState<WeatherForecast | null>(null);
+  const [isLoadingWeather, setIsLoadingWeather] = useState(true);
 
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -50,6 +45,28 @@ export default function CropRecommendationsScreen() {
     }
   }, [navigation]);
 
+  useEffect(() => {
+    fetchWeatherData();
+  }, []);
+
+  const fetchWeatherData = async () => {
+    try {
+      setIsLoadingWeather(true);
+      
+      const forecast = await fetchWeatherFromService();
+      setWeatherForecast(forecast);
+
+    } catch (error) {
+      console.error('Weather fetch error:', error);
+      
+      // Fallback weather data - use the shared service fallback
+      const fallbackForecast = await fetchWeatherFromService();
+      setWeatherForecast(fallbackForecast);
+    } finally {
+      setIsLoadingWeather(false);
+    }
+  };
+
   const months = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
@@ -57,9 +74,9 @@ export default function CropRecommendationsScreen() {
 
   const seasons = [
     { id: 'all', name: 'All Seasons', icon: 'calendar' },
-    { id: 'dry', name: 'Dry Season', icon: 'sun' },
-    { id: 'wet', name: 'Wet Season', icon: 'cloud-rain' },
-    { id: 'cool-dry', name: 'Cool Dry', icon: 'wind' }
+    { id: 'dry', name: 'Dry Season', icon: 'sunny' },
+    { id: 'wet', name: 'Wet Season', icon: 'rainy' },
+    { id: 'cool-dry', name: 'Cool Dry', icon: 'partly-sunny' }
   ];
 
   const cropData: CropRecommendation[] = [
@@ -408,15 +425,24 @@ export default function CropRecommendationsScreen() {
       const monthMatch = crop.plantingMonths.includes(selectedMonth);
       const seasonMatch = selectedSeason === 'all' || crop.season === selectedSeason || crop.season === 'all';
       
-      // Weather condition matching
-      const tempMatch = weatherConditions.avgTemp >= crop.temperature.min && 
-                       weatherConditions.avgTemp <= crop.temperature.max;
+      // Weather forecast matching - use average temperature from forecast
+      let tempMatch = true;
+      if (weatherForecast && weatherForecast.forecast.length > 0) {
+        const avgTemp = weatherForecast.forecast.reduce((sum, day) => 
+          sum + (day.temperature.min + day.temperature.max) / 2, 0) / weatherForecast.forecast.length;
+        tempMatch = avgTemp >= crop.temperature.min && avgTemp <= crop.temperature.max;
+      }
       
       return monthMatch && seasonMatch && tempMatch;
     }).sort((a, b) => {
-      // Prioritize crops that match current weather conditions better
-      const aScore = Math.abs(weatherConditions.avgTemp - ((a.temperature.min + a.temperature.max) / 2));
-      const bScore = Math.abs(weatherConditions.avgTemp - ((b.temperature.min + b.temperature.max) / 2));
+      // Prioritize crops that match forecast conditions better
+      if (!weatherForecast || weatherForecast.forecast.length === 0) return 0;
+      
+      const avgTemp = weatherForecast.forecast.reduce((sum, day) => 
+        sum + (day.temperature.min + day.temperature.max) / 2, 0) / weatherForecast.forecast.length;
+      
+      const aScore = Math.abs(avgTemp - ((a.temperature.min + a.temperature.max) / 2));
+      const bScore = Math.abs(avgTemp - ((b.temperature.min + b.temperature.max) / 2));
       return aScore - bScore;
     });
   };
@@ -509,24 +535,7 @@ export default function CropRecommendationsScreen() {
           </View>
         </View>
 
-        {/* Weather Summary */}
-        <View style={styles.weatherSummary}>
-          <Text style={styles.weatherTitle}>Current Weather Conditions</Text>
-          <View style={styles.weatherStats}>
-            <View style={styles.weatherStat}>
-              <Ionicons name="thermometer" size={16} color="#FF6347" />
-              <Text style={styles.weatherStatText}>{weatherConditions.avgTemp}°C</Text>
-            </View>
-            <View style={styles.weatherStat}>
-              <Ionicons name="water" size={16} color="#4169E1" />
-              <Text style={styles.weatherStatText}>{weatherConditions.rainfall}mm</Text>
-            </View>
-            <View style={styles.weatherStat}>
-              <Ionicons name="cloud" size={16} color="#87CEEB" />
-              <Text style={styles.weatherStatText}>{weatherConditions.humidity}%</Text>
-            </View>
-          </View>
-        </View>
+
 
         {/* Recommendations */}
         <View style={styles.recommendationsSection}>
@@ -534,8 +543,13 @@ export default function CropRecommendationsScreen() {
             Recommended Crops for {months[selectedMonth]}
           </Text>
           <Text style={styles.recommendationsSubtitle}>
-            {filteredCrops.length} crop{filteredCrops.length !== 1 ? 's' : ''} suitable for current conditions
+            {filteredCrops.length} crop{filteredCrops.length !== 1 ? 's' : ''} suitable for forecast conditions
           </Text>
+          {weatherForecast && (
+            <Text style={styles.forecastNote}>
+              Based on 7-day weather forecast from your location
+            </Text>
+          )}
 
           {filteredCrops.length === 0 ? (
             <View style={styles.noCropsContainer}>
@@ -695,36 +709,23 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '600',
   },
-  weatherSummary: {
-    backgroundColor: '#fff',
-    margin: 20,
-    padding: 16,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+  weatherHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  refreshButton: {
+    padding: 4,
+    backgroundColor: 'white',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#C8E6C9',
   },
   weatherTitle: {
     fontSize: 16,
     fontWeight: 'bold',
     color: '#333',
-    marginBottom: 12,
-  },
-  weatherStats: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-  },
-  weatherStat: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  weatherStatText: {
-    fontSize: 14,
-    color: '#666',
-    fontWeight: '600',
   },
   recommendationsSection: {
     marginHorizontal: 20,
@@ -738,7 +739,13 @@ const styles = StyleSheet.create({
   recommendationsSubtitle: {
     fontSize: 14,
     color: '#666',
-    marginBottom: 20,
+    marginBottom: 8,
+  },
+  forecastNote: {
+    fontSize: 12,
+    color: '#999',
+    fontStyle: 'italic',
+    marginBottom: 16,
   },
   noCropsContainer: {
     backgroundColor: '#fff',
@@ -833,4 +840,5 @@ const styles = StyleSheet.create({
     color: '#666',
     flex: 1,
   },
+
 });
