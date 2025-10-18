@@ -3,18 +3,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import React, { useLayoutEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Animated,
-  Dimensions,
-  FlatList,
-  Image,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Animated,
+    Dimensions,
+    FlatList,
+    Image,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -64,6 +64,19 @@ const CategoryScreen: React.FC = () => {
   const [cartSuccessFadeAnim] = useState(new Animated.Value(0));
   const [cartSuccessMessage, setCartSuccessMessage] = useState('');
   const [productReviews, setProductReviews] = useState<any[]>([]);
+
+  // Helper function to get price unit based on category
+  const getPriceUnit = (category?: string) => {
+    if (!category) return '';
+    if (category === 'Vegetable' || category === 'Fruits') {
+      return '/kilo';
+    } else if (category === 'Sapling' || category === 'Farming tools') {
+      return '/piece';
+    } else if (category === 'Seeds' || category === 'Fertilizer') {
+      return '/sack';
+    }
+    return '';
+  };
 
 
   React.useEffect(() => {
@@ -304,7 +317,7 @@ const CategoryScreen: React.FC = () => {
                       <Text numberOfLines={1} style={styles.productName}>
                         {product.name}
                       </Text>
-                      <Text style={styles.productPrice}>₱{product.price}</Text>
+                      <Text style={styles.productPrice}>₱{product.price}{getPriceUnit(product.category)}</Text>
                       
                       <Text style={styles.productMeta}>
                         Qty: <Text style={styles.boldText}>{product.quantity}</Text>
@@ -384,7 +397,7 @@ const CategoryScreen: React.FC = () => {
                     <Text
                       style={{ color: '#FF5722', fontWeight: 'bold', fontSize: 22, marginLeft: 4, marginTop: 2 }}
                     >
-                      ₱{selectedProduct.price}
+                      ₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}
                     </Text>
                   </View>
 

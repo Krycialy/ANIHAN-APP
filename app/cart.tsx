@@ -54,6 +54,19 @@ const CartScreen: React.FC = () => {
   const [selectedProduct, setSelectedProduct] = useState<ProductDetail | null>(null);
   const [productReviews, setProductReviews] = useState<any[]>([]);
 
+  // Helper function to get price unit based on category
+  const getPriceUnit = (category?: string) => {
+    if (!category) return '';
+    if (category === 'Vegetable' || category === 'Fruits') {
+      return '/kilo';
+    } else if (category === 'Sapling' || category === 'Farming tools') {
+      return '/piece';
+    } else if (category === 'Seeds' || category === 'Fertilizer') {
+      return '/sack';
+    }
+    return '';
+  };
+
   useEffect(() => {
     const fetchCartAndAddress = async () => {
       setLoading(true);
@@ -250,7 +263,7 @@ const CartScreen: React.FC = () => {
           {item.discount !== null && item.discount !== undefined && item.discount !== 0 ? (
             <Text style={styles.cartDesc}>Discount: {item.discount}%</Text>
           ) : null}
-          <Text style={styles.cartPrice}>₱{item.price.toFixed(2)}</Text>
+          <Text style={styles.cartPrice}>₱{item.price.toFixed(2)}{getPriceUnit(item.category)}</Text>
         </View>
       </TouchableOpacity>
       <TouchableOpacity onPress={() => handleDecrease(item.id, item.quantity)} style={styles.qtyBtn}>
@@ -455,7 +468,7 @@ const CartScreen: React.FC = () => {
                   <Text style={styles.productDetailName}>{selectedProduct.name}</Text>
                   <View style={styles.productDetailRow}>
                     <Text style={styles.productDetailLabel}>Price:</Text>
-                    <Text style={styles.productDetailPrice}>₱{selectedProduct.price}</Text>
+                    <Text style={styles.productDetailPrice}>₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}</Text>
                   </View>
                   <View style={styles.productDetailRow}>
                     <Text style={styles.productDetailLabel}>Category:</Text>

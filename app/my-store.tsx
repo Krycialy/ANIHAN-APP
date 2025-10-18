@@ -510,10 +510,13 @@ export default function MyStoreScreen() {
                 
                 <Text style={styles.inputLabel}>Description</Text>
                 <TextInput
-                  style={styles.inputField}
+                  style={[styles.inputField, styles.descriptionField]}
                   placeholder="Description"
                   value={productDescription}
                   onChangeText={setProductDescription}
+                  multiline={true}
+                  numberOfLines={4}
+                  textAlignVertical="top"
                 />
                 <Text style={styles.inputLabel}>Discount</Text>
                 <TextInput
@@ -572,6 +575,7 @@ const styles = StyleSheet.create({
     top: '4%',
     left: 0,
     right: 0,
+    bottom: '4%',
     marginHorizontal: 1,
     backgroundColor: '#f8f9fa',
     borderRadius: 12,
@@ -844,6 +848,10 @@ const styles = StyleSheet.create({
     padding: 10,
     marginBottom: 8,
     backgroundColor: '#fff',
+  },
+  descriptionField: {
+    height: 100,
+    paddingTop: 10,
   },
   pickerContainer: {
     borderWidth: 1,

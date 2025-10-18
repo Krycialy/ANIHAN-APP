@@ -235,6 +235,19 @@ export default function HomeScreen() {
   const [similarProducts, setSimilarProducts] = useState<Product[]>([]);
   const [productReviews, setProductReviews] = useState<any[]>([]);
 
+  // Helper function to get price unit based on category
+  const getPriceUnit = (category?: string) => {
+    if (!category) return '';
+    if (category === 'Vegetable' || category === 'Fruits') {
+      return '/kilo';
+    } else if (category === 'Sapling' || category === 'Farming tools') {
+      return '/piece';
+    } else if (category === 'Seeds' || category === 'Fertilizer') {
+      return '/sack';
+    }
+    return '';
+  };
+
   // Check for persistent authentication on app startup
   useEffect(() => {
     const checkAuthStatus = async () => {
@@ -395,7 +408,7 @@ export default function HomeScreen() {
                   image: product.image_url,
                   description: product.description,
                   category: product.category,
-                  rating: 4.0,
+                  rating: undefined,
                   reviewCount: 0,
                   isFavorite: false
                 };
@@ -419,7 +432,7 @@ export default function HomeScreen() {
                   image: product.image_url,
                   description: product.description,
                   category: product.category,
-                  rating: 4.0,
+                  rating: undefined,
                   reviewCount: 0,
                   isFavorite: false
                 };
@@ -427,7 +440,7 @@ export default function HomeScreen() {
               
               const averageRating = reviews.length > 0 
                 ? reviews.reduce((acc, review) => acc + review.rating, 0) / reviews.length 
-                : 4.0;
+                : undefined;
 
               return {
                 id: product.id,
@@ -451,7 +464,7 @@ export default function HomeScreen() {
                 image: product.image_url,
                 description: product.description,
                 category: product.category,
-                rating: 4.0,
+                rating: undefined,
                 reviewCount: 0,
                 isFavorite: false
               };
@@ -460,7 +473,7 @@ export default function HomeScreen() {
         );
 
         // Sort by rating (highest first) for recommendations
-        const sortedByRating = [...productsWithRatings].sort((a, b) => b.rating - a.rating);
+        const sortedByRating = [...productsWithRatings].sort((a, b) => (b.rating || 0) - (a.rating || 0));
         
         // Get top-rated products for recommendations
         setRecommendedProducts(sortedByRating.slice(0, 3));
@@ -584,23 +597,27 @@ export default function HomeScreen() {
         </View>
         <Text style={styles.recommendationProductName} numberOfLines={2}>{product.name}</Text>
         <Text style={styles.recommendationProductPrice}>
-          ₱{product.price ? Number(product.price).toFixed(2) : '0.00'}
+          ₱{product.price ? Number(product.price).toFixed(2) : '0.00'}{getPriceUnit(product.category)}
         </Text>
-        <View style={styles.recommendationProductRating}>
-          {[1, 2, 3, 4, 5].map((star) => (
-            <FontAwesome5 
-              key={star}
-              name="star" 
-              size={10} 
-              color={star <= (product.rating || 4) ? "#FFD700" : "#E0E0E0"} 
-              solid 
-            />
-          ))}
-          <Text style={styles.recommendationRatingText}>
-            {product.rating ? Number(product.rating).toFixed(1) : '4.0'}
-            {product.reviewCount ? ` (${product.reviewCount})` : ''}
-          </Text>
-        </View>
+        {product.rating && product.rating > 0 ? (
+          <View style={styles.recommendationProductRating}>
+            {[1, 2, 3, 4, 5].map((star) => (
+              <FontAwesome5 
+                key={star}
+                name="star" 
+                size={10} 
+                color={star <= Math.round(product.rating || 0) ? "#FFD700" : "#E0E0E0"} 
+                solid 
+              />
+            ))}
+            <Text style={styles.recommendationRatingText}>
+              {product.rating ? Number(product.rating).toFixed(1) : '0.0'}
+              {product.reviewCount ? ` (${product.reviewCount})` : ''}
+            </Text>
+          </View>
+        ) : (
+          <Text style={styles.noRatingText}>No reviews yet</Text>
+        )}
       </TouchableOpacity>
       <TouchableOpacity 
         style={styles.recommendationAddToCartButton}
@@ -961,7 +978,7 @@ export default function HomeScreen() {
                     <Text
                       style={{ color: '#FF5722', fontWeight: 'bold', fontSize: 22, marginLeft: 4, marginTop: 2 }}
                     >
-                      ₱{selectedProduct.price}
+                      ₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}
                     </Text>
                   </View>
 
@@ -1137,7 +1154,7 @@ export default function HomeScreen() {
             {selectedProduct && (
               <View style={styles.productSummary}>
                 <Text style={styles.productSummaryName}>{selectedProduct.name}</Text>
-                <Text style={styles.productSummaryPrice}>₱{selectedProduct.price}</Text>
+                <Text style={styles.productSummaryPrice}>₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}</Text>
               </View>
             )}
             
@@ -1865,6 +1882,13 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#666',
     marginLeft: 4,
+    fontWeight: '500',
+  },
+  noRatingText: {
+    fontSize: 10,
+    color: '#999',
+    marginBottom: 8,
+    fontStyle: 'italic',
   },
   recommendationAddToCartButton: {
     flexDirection: 'row',

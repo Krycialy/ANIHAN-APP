@@ -242,7 +242,7 @@ export default function ManageProductsScreen() {
               // Calculate average rating
               const averageRating = allRatings.length > 0 
                 ? allRatings.reduce((sum, rating) => sum + rating, 0) / allRatings.length
-                : 4.0; // Default rating if no reviews
+                : undefined; // No rating if no reviews
 
               return {
                 id: product.id,
@@ -263,7 +263,7 @@ export default function ManageProductsScreen() {
                 image_url: product.image_url,
                 description: product.description,
                 category: product.category,
-                rating: 4.0,
+                rating: undefined,
                 reviewCount: 0
               };
             }
@@ -271,7 +271,7 @@ export default function ManageProductsScreen() {
         );
 
         // Sort by rating (highest first) for recommendations
-        const sortedByRating = [...productsWithRatings].sort((a, b) => b.rating - a.rating);
+        const sortedByRating = [...productsWithRatings].sort((a, b) => (b.rating || 0) - (a.rating || 0));
         
         // Get top-rated products for recommendations
         setRecommendedProducts(sortedByRating.slice(0, 3));
@@ -292,8 +292,8 @@ export default function ManageProductsScreen() {
 
         if (!basicError && basicProducts) {
           const shuffled = [...basicProducts].sort(() => 0.5 - Math.random());
-          setRecommendedProducts(shuffled.slice(0, 3).map(p => ({ ...p, rating: 4.0, reviewCount: 0 })));
-          setSimilarProducts(shuffled.slice(3, 6).map(p => ({ ...p, rating: 4.0, reviewCount: 0 })));
+          setRecommendedProducts(shuffled.slice(0, 3).map(p => ({ ...p, rating: undefined, reviewCount: 0 })));
+          setSimilarProducts(shuffled.slice(3, 6).map(p => ({ ...p, rating: undefined, reviewCount: 0 })));
         }
       } catch (fallbackError) {
         console.error('Fallback error:', fallbackError);
@@ -410,21 +410,25 @@ export default function ManageProductsScreen() {
       <Text style={styles.productPrice}>
         ₱{product.price ? Number(product.price).toFixed(2) : '0.00'}
       </Text>
-      <View style={styles.productRating}>
-        {[1, 2, 3, 4, 5].map((star) => (
-          <FontAwesome5 
-            key={star}
-            name="star" 
-            size={10} 
-            color={star <= (product.rating || 4) ? "#FFD700" : "#E0E0E0"} 
-            solid 
-          />
-        ))}
-        <Text style={styles.ratingText}>
-          {product.rating ? Number(product.rating).toFixed(1) : '4.0'}
-          {product.reviewCount ? ` (${product.reviewCount})` : ''}
-        </Text>
-      </View>
+      {product.rating && product.rating > 0 ? (
+        <View style={styles.productRating}>
+          {[1, 2, 3, 4, 5].map((star) => (
+            <FontAwesome5 
+              key={star}
+              name="star" 
+              size={10} 
+              color={star <= Math.round(product.rating || 0) ? "#FFD700" : "#E0E0E0"} 
+              solid 
+            />
+          ))}
+          <Text style={styles.ratingText}>
+            {product.rating ? Number(product.rating).toFixed(1) : '0.0'}
+            {product.reviewCount ? ` (${product.reviewCount})` : ''}
+          </Text>
+        </View>
+      ) : (
+        <Text style={styles.noRatingText}>No reviews yet</Text>
+      )}
       <TouchableOpacity 
         style={styles.addToCartButton}
         onPress={() => addToCart(product.id)}
@@ -886,6 +890,12 @@ const styles = StyleSheet.create({
     color: '#666',
     marginLeft: 4,
     fontWeight: '500',
+  },
+  noRatingText: {
+    fontSize: 10,
+    color: '#999',
+    marginBottom: 4,
+    fontStyle: 'italic',
   },
   productImagePlaceholder: {
     fontSize: 12,
