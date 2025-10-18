@@ -87,10 +87,10 @@ export default function RegisterScreen() {
       return false;
     }
 
-    // Only validate email format if email is provided
-    if (emailAddress.trim()) {
+    // Only validate email format if email is provided and not empty
+    if (emailAddress.trim() !== '') {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(emailAddress)) {
+      if (!emailRegex.test(emailAddress.trim())) {
         Alert.alert('Error', 'Please enter a valid email address');
         return false;
       }
@@ -110,8 +110,8 @@ export default function RegisterScreen() {
     setIsLoading(true);
     
     try {
-      // Only check for existing email if email is provided
-      if (emailAddress.trim()) {
+      // Only check for existing email if email is provided and not empty
+      if (emailAddress.trim() !== '') {
         const { data: existingUserByEmail, error: emailCheckError } = await supabase
           .from('users')
           .select('email')
@@ -158,7 +158,7 @@ export default function RegisterScreen() {
             municipality: municipality,
             address: address.trim(),
             phone_number: phoneNumber.trim(),
-            email: emailAddress.trim() || null,
+            email: emailAddress.trim() === '' ? '' : emailAddress.trim(),
             password_hash: hashedPassword,
             created_at: new Date().toISOString(),
           }

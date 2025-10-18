@@ -63,6 +63,7 @@ const CategoryScreen: React.FC = () => {
   const [showCartSuccessModal, setShowCartSuccessModal] = useState(false);
   const [cartSuccessFadeAnim] = useState(new Animated.Value(0));
   const [cartSuccessMessage, setCartSuccessMessage] = useState('');
+  const [productReviews, setProductReviews] = useState<any[]>([]);
 
 
   React.useEffect(() => {
@@ -123,10 +124,13 @@ const CategoryScreen: React.FC = () => {
     setModalVisible(true);
     let query = supabase.from('my_products').select('*');
 
-    if (category.toLowerCase().startsWith('vegetable')) {
-      query = query.ilike('category', '%vegetable%');
-    } else {
-      query = query.eq('category', category);
+    // Handle "All" category to fetch all products
+    if (category !== 'All') {
+      if (category.toLowerCase().startsWith('vegetable')) {
+        query = query.ilike('category', '%vegetable%');
+      } else {
+        query = query.eq('category', category);
+      }
     }
 
     const params = (route?.params || {}) as any;
@@ -167,6 +171,59 @@ const CategoryScreen: React.FC = () => {
     setLoading(false);
   };
 
+  const fetchProductReviews = async (productId: string) => {
+    try {
+      // Get all order items for this specific product
+      const { data: orderItems, error: orderItemsError } = await supabase
+        .from('order_items')
+        .select('order_id, my_products!inner(id, name)')
+        .eq('product_id', productId);
+
+      if (orderItemsError || !orderItems || orderItems.length === 0) {
+        setProductReviews([]);
+        return;
+      }
+
+      // Get unique order IDs
+      const orderIds = [...new Set(orderItems.map((item: any) => item.order_id))];
+
+      // Get reviews for these orders
+      const { data: reviewsData, error: reviewsError } = await supabase
+        .from('reviews')
+        .select(`
+          *,
+          users!reviews_user_id_fkey (
+            full_name,
+            email
+          ),
+          orders!reviews_order_id_fkey (
+            id,
+            created_at
+          )
+        `)
+        .in('order_id', orderIds)
+        .order('created_at', { ascending: false });
+      
+      if (reviewsError) {
+        console.error('Error loading reviews:', reviewsError);
+        setProductReviews([]);
+      } else {
+        // Add product information to reviews
+        const reviewsWithProducts = (reviewsData || []).map((review: any) => {
+          const relatedOrderItems = orderItems.filter((item: any) => item.order_id === review.order_id);
+          return {
+            ...review,
+            order_items: relatedOrderItems
+          };
+        });
+        setProductReviews(reviewsWithProducts);
+      }
+    } catch (error) {
+      console.error('Error in fetchProductReviews:', error);
+      setProductReviews([]);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <AppHeader
@@ -202,7 +259,10 @@ const CategoryScreen: React.FC = () => {
         <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <TouchableOpacity
-              onPress={() => setModalVisible(false)}
+              onPress={() => {
+                setModalVisible(false);
+                navigation.goBack();
+              }}
               style={styles.backButton}
             >
               <FontAwesome5 name="arrow-left" size={22} color="#fff" />
@@ -223,7 +283,10 @@ const CategoryScreen: React.FC = () => {
                 columnWrapperStyle={styles.productRow}
                 renderItem={({ item: product }) => (
                   <TouchableOpacity
-                    onPress={() => setSelectedProduct(product)}
+                    onPress={() => {
+                      setSelectedProduct(product);
+                      fetchProductReviews(product.id);
+                    }}
                     style={styles.productCard}
                   >
                     {product.image_url ? (
@@ -254,27 +317,23 @@ const CategoryScreen: React.FC = () => {
                           <Text style={styles.discountText}>-{product.discount}%</Text>
                         </View>
                       )}
-                      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
-                        {[1,2,3,4,5].map((star) => (
-                          <FontAwesome5
-                            key={star}
-                            name="star"
-                            size={13}
-                            color={
-                              product.ratings && product.ratings >= star
-                                ? '#FFD600'
-                                : '#e0e0e0'
-                            }
-                            solid
-                            style={{ marginRight: 1 }}
-                          />
-                        ))}
-                        <Text style={{ marginLeft: 6, fontSize: 13, color: '#888', fontWeight: 'bold' }}>
-                          {typeof product.ratings === 'number' && !isNaN(product.ratings)
-                            ? product.ratings.toFixed(1)
-                            : '0.0'}
-                        </Text>
-                      </View>
+                      {typeof product.ratings === 'number' && !isNaN(product.ratings) && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
+                          {[1,2,3,4,5].map((star) => (
+                            <FontAwesome5
+                              key={star}
+                              name="star"
+                              size={13}
+                              color={star <= Math.round(product.ratings!) ? '#FFD700' : '#E0E0E0'}
+                              solid
+                              style={{ marginRight: 1 }}
+                            />
+                          ))}
+                          <Text style={{ marginLeft: 6, fontSize: 13, color: '#FF9800', fontWeight: 'bold' }}>
+                            {product.ratings.toFixed(1)}
+                          </Text>
+                        </View>
+                      )}
                     </View>
                     
                   </TouchableOpacity>
@@ -290,7 +349,11 @@ const CategoryScreen: React.FC = () => {
           <View style={{ flex: 1, backgroundColor: '#fff' }}>
             <View style={styles.detailsHeader}>
               <TouchableOpacity
-                onPress={() => setSelectedProduct(null)}
+                onPress={() => {
+                  setSelectedProduct(null);
+                  setModalVisible(false);
+                  navigation.goBack();
+                }}
                 style={styles.backButton}
               >
                 <FontAwesome5 name="arrow-left" size={22} color="#fff" />
@@ -346,6 +409,65 @@ const CategoryScreen: React.FC = () => {
                   </Text>
                   <Text style={{ fontSize: 15, color: '#444' }}>{selectedProduct.description}</Text>
                 </View>
+
+                {/* Reviews Section */}
+                <View style={styles.reviewsSection}>
+                  <View style={styles.reviewsHeader}>
+                    <Text style={styles.reviewsTitle}>Customer Reviews</Text>
+                    <Text style={styles.reviewsCount}>
+                      ({productReviews.length} {productReviews.length === 1 ? 'review' : 'reviews'})
+                    </Text>
+                  </View>
+                  
+                  {productReviews.length > 0 ? (
+                    <View style={styles.reviewsList}>
+                      {productReviews.map((review, index) => (
+                        <View key={review.id || index} style={styles.reviewItem}>
+                          <View style={styles.reviewHeader}>
+                            <View style={styles.reviewUserInfo}>
+                              <View style={styles.reviewAvatar}>
+                                <FontAwesome5 name="user" size={16} color="#fff" />
+                              </View>
+                              <View>
+                                <Text style={styles.reviewUserName}>
+                                  {review.users?.full_name || 'Anonymous User'}
+                                </Text>
+                                <View style={styles.reviewRating}>
+                                  {[1, 2, 3, 4, 5].map((star) => (
+                                    <FontAwesome5
+                                      key={star}
+                                      name="star"
+                                      size={12}
+                                      color={star <= review.rating ? "#FFD700" : "#E0E0E0"}
+                                      solid
+                                      style={{ marginRight: 2 }}
+                                    />
+                                  ))}
+                                </View>
+                              </View>
+                            </View>
+                            <Text style={styles.reviewDate}>
+                              {new Date(review.created_at).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric'
+                              })}
+                            </Text>
+                          </View>
+                          {review.comment && (
+                            <Text style={styles.reviewComment}>{review.comment}</Text>
+                          )}
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <View style={styles.noReviewsContainer}>
+                      <FontAwesome5 name="star-half-alt" size={40} color="#E0E0E0" />
+                      <Text style={styles.noReviewsText}>No reviews yet</Text>
+                      <Text style={styles.noReviewsSubtext}>Be the first to review this product!</Text>
+                    </View>
+                  )}
+                </View>
                 
               </ScrollView>
               <View
@@ -362,167 +484,6 @@ const CategoryScreen: React.FC = () => {
                   <FontAwesome5 name="shopping-cart" size={18} color="#fff" style={{ marginRight: 8 }} />
                   <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 }}>Add to Cart</Text>
                 </TouchableOpacity>
-                <Modal visible={!!quantityModalVisible} transparent animationType="fade">
-                  <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center' }}>
-                    <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 24, width: 300, alignItems: 'center' }}>
-                      <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 12 }}>Enter Quantity</Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}>
-                        <TouchableOpacity
-                          style={{ backgroundColor: '#eee', borderRadius: 8, padding: 8, marginRight: 8, width: 36, alignItems: 'center' }}
-                          onPress={() => {
-                            const newQty = Math.max(1, Number(cartQuantity) - 1);
-                            setCartQuantity(String(newQty));
-                          }}
-                        >
-                          <Text style={{ fontSize: 22, color: '#4CAF50', fontWeight: 'bold' }}>-</Text>
-                        </TouchableOpacity>
-                        <TextInput
-                          style={{ borderWidth: 1, borderColor: '#8BC17C', borderRadius: 8, width: 60, textAlign: 'center', fontSize: 18, color: '#222' }}
-                          keyboardType="numeric"
-                          value={cartQuantity}
-                          onChangeText={text => {
-                            const cleaned = text.replace(/[^0-9]/g, '').replace(/^0+/, '');
-                            setCartQuantity(cleaned === '' ? '1' : cleaned);
-                          }}
-                          maxLength={5}
-                        />
-                        <TouchableOpacity
-                          style={{ backgroundColor: '#eee', borderRadius: 8, padding: 8, marginLeft: 8, width: 36, alignItems: 'center' }}
-                          onPress={() => {
-                            const newQty = Number(cartQuantity) + 1;
-                            setCartQuantity(String(newQty));
-                          }}
-                        >
-                          <Text style={{ fontSize: 22, color: '#4CAF50', fontWeight: 'bold' }}>+</Text>
-                        </TouchableOpacity>
-                      </View>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%' }}>
-                        <TouchableOpacity
-                          style={{ flex: 1, backgroundColor: '#eee', borderRadius: 8, padding: 10, marginRight: 8, alignItems: 'center' }}
-                          onPress={() => setQuantityModalVisible(false)}
-                        >
-                          <Text style={{ color: '#888', fontWeight: 'bold' }}>Cancel</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={{ flex: 1, backgroundColor: '#4CAF50', borderRadius: 8, padding: 10, marginLeft: 8, alignItems: 'center' }}
-                          onPress={async () => {
-                            if (!cartQuantity || isNaN(Number(cartQuantity)) || Number(cartQuantity) <= 0) {
-                              alert('Please enter a valid quantity.');
-                              return;
-                            }
-                            if (quantityModalVisible === 'buyNow') {
-                              setQuantityModalVisible(false);
-                             
-                              let address = '';
-                              let fullName = '';
-                              let phone = '';
-                              try {
-                                if (userEmail) {
-                                  const { data: userData, error } = await supabase
-                                    .from('users')
-                                    .select('address, full_name, phone_number')
-                                    .eq('email', userEmail)
-                                    .maybeSingle();
-                                  if (!error && userData) {
-                                    address = userData.address || '';
-                                    fullName = userData.full_name || '';
-                                    phone = userData.phone_number || '';
-                                  }
-                                }
-                              } catch (e) {}
-                              // @ts-expect-error: navigation params type mismatch
-                              navigation.navigate('checkout', {
-                                items: [{
-                                  id: selectedProduct.id, 
-                                  product_id: selectedProduct.id, 
-                                  name: selectedProduct.name,
-                                  price: Number(selectedProduct.price),
-                                  quantity: Number(cartQuantity),
-                                  description: selectedProduct.description,
-                                  discount: selectedProduct.discount ? Number(selectedProduct.discount) : null,
-                                  image_url: selectedProduct.image_url,
-                                }],
-                                total: Number(selectedProduct.price) * Number(cartQuantity),
-                                address,
-                                fullName,
-                                phone,
-                              });
-                              return;
-                            }
-                            let emailToUse = userEmail;
-                            if (!emailToUse) {
-                              try {
-                                const userStr = await AsyncStorage.getItem('currentUser');
-                                if (userStr) {
-                                  const userObj = JSON.parse(userStr);
-                                  if (userObj && userObj.email) {
-                                    emailToUse = userObj.email;
-                                    setUserEmail(userObj.email);
-                                  }
-                                }
-                              } catch (e) {}
-                            }
-                            if (!emailToUse) {
-                              setCartSuccessMessage('User not logged in.');
-                              setShowCartSuccessModal(true);
-                              cartSuccessFadeAnim.setValue(0);
-                              Animated.timing(cartSuccessFadeAnim, {
-                                toValue: 1,
-                                duration: 300,
-                                useNativeDriver: true,
-                              }).start();
-                              setTimeout(() => {
-                                Animated.timing(cartSuccessFadeAnim, {
-                                  toValue: 0,
-                                  duration: 200,
-                                  useNativeDriver: true,
-                                }).start(() => setShowCartSuccessModal(false));
-                              }, 2000);
-                              return;
-                            }
-                            const { error: insertError } = await supabase
-                              .from('add_to_cart')
-                              .insert([
-                                {
-                                  product_id: selectedProduct.id,
-                                  name: selectedProduct.name,
-                                  price: Number(selectedProduct.price),
-                                  quantity: Number(cartQuantity),
-                                  category: selectedProduct.category,
-                                  description: selectedProduct.description,
-                                  discount: selectedProduct.discount ? Number(selectedProduct.discount) : null,
-                                  image_url: selectedProduct.image_url,
-                                  user_email: emailToUse,
-                                },
-                              ]);
-                            setQuantityModalVisible(false);
-                            if (insertError) {
-                              setCartSuccessMessage('Failed to add to cart.');
-                            } else {
-                              setCartSuccessMessage('Added to cart!');
-                            }
-                            setShowCartSuccessModal(true);
-                            cartSuccessFadeAnim.setValue(0);
-                            Animated.timing(cartSuccessFadeAnim, {
-                              toValue: 1,
-                              duration: 300,
-                              useNativeDriver: true,
-                            }).start();
-                            setTimeout(() => {
-                              Animated.timing(cartSuccessFadeAnim, {
-                                toValue: 0,
-                                duration: 200,
-                                useNativeDriver: true,
-                              }).start(() => setShowCartSuccessModal(false));
-                            }, 2000);
-                          }}
-                        >
-                          <Text style={{ color: '#fff', fontWeight: 'bold' }}>Confirm</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  </View>
-                </Modal>
                 <TouchableOpacity
                   style={styles.buyNowButton}
                   activeOpacity={0.8}
@@ -537,6 +498,169 @@ const CategoryScreen: React.FC = () => {
             </View>
           </View>
         )}
+      </Modal>
+
+      {/* Quantity Modal */}
+      <Modal visible={!!quantityModalVisible} transparent animationType="fade">
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center' }}>
+          <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 24, width: 300, alignItems: 'center' }}>
+            <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 12 }}>Enter Quantity</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}>
+              <TouchableOpacity
+                style={{ backgroundColor: '#eee', borderRadius: 8, padding: 8, marginRight: 8, width: 36, alignItems: 'center' }}
+                onPress={() => {
+                  const newQty = Math.max(1, Number(cartQuantity) - 1);
+                  setCartQuantity(String(newQty));
+                }}
+              >
+                <Text style={{ fontSize: 22, color: '#4CAF50', fontWeight: 'bold' }}>-</Text>
+              </TouchableOpacity>
+              <TextInput
+                style={{ borderWidth: 1, borderColor: '#8BC17C', borderRadius: 8, width: 60, textAlign: 'center', fontSize: 18, color: '#222' }}
+                keyboardType="numeric"
+                value={cartQuantity}
+                onChangeText={text => {
+                  const cleaned = text.replace(/[^0-9]/g, '').replace(/^0+/, '');
+                  setCartQuantity(cleaned === '' ? '1' : cleaned);
+                }}
+                maxLength={5}
+              />
+              <TouchableOpacity
+                style={{ backgroundColor: '#eee', borderRadius: 8, padding: 8, marginLeft: 8, width: 36, alignItems: 'center' }}
+                onPress={() => {
+                  const newQty = Number(cartQuantity) + 1;
+                  setCartQuantity(String(newQty));
+                }}
+              >
+                <Text style={{ fontSize: 22, color: '#4CAF50', fontWeight: 'bold' }}>+</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%' }}>
+              <TouchableOpacity
+                style={{ flex: 1, backgroundColor: '#eee', borderRadius: 8, padding: 10, marginRight: 8, alignItems: 'center' }}
+                onPress={() => setQuantityModalVisible(false)}
+              >
+                <Text style={{ color: '#888', fontWeight: 'bold' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ flex: 1, backgroundColor: '#4CAF50', borderRadius: 8, padding: 10, marginLeft: 8, alignItems: 'center' }}
+                onPress={async () => {
+                  if (!cartQuantity || isNaN(Number(cartQuantity)) || Number(cartQuantity) <= 0) {
+                    alert('Please enter a valid quantity.');
+                    return;
+                  }
+                  if (quantityModalVisible === 'buyNow') {
+                    setQuantityModalVisible(false);
+                   
+                    let address = '';
+                    let fullName = '';
+                    let phone = '';
+                    try {
+                      if (userEmail) {
+                        const { data: userData, error } = await supabase
+                          .from('users')
+                          .select('address, full_name, phone_number')
+                          .eq('email', userEmail)
+                          .maybeSingle();
+                        if (!error && userData) {
+                          address = userData.address || '';
+                          fullName = userData.full_name || '';
+                          phone = userData.phone_number || '';
+                        }
+                      }
+                    } catch (e) {}
+                    // @ts-expect-error: navigation params type mismatch
+                    navigation.navigate('checkout', {
+                      items: [{
+                        id: selectedProduct!.id, 
+                        product_id: selectedProduct!.id, 
+                        name: selectedProduct!.name,
+                        price: Number(selectedProduct!.price),
+                        quantity: Number(cartQuantity),
+                        description: selectedProduct!.description,
+                        discount: selectedProduct!.discount ? Number(selectedProduct!.discount) : null,
+                        image_url: selectedProduct!.image_url,
+                      }],
+                      total: Number(selectedProduct!.price) * Number(cartQuantity),
+                      address,
+                      fullName,
+                      phone,
+                    });
+                    return;
+                  }
+                  let emailToUse = userEmail;
+                  if (!emailToUse) {
+                    try {
+                      const userStr = await AsyncStorage.getItem('currentUser');
+                      if (userStr) {
+                        const userObj = JSON.parse(userStr);
+                        if (userObj && userObj.email) {
+                          emailToUse = userObj.email;
+                          setUserEmail(userObj.email);
+                        }
+                      }
+                    } catch (e) {}
+                  }
+                  if (!emailToUse) {
+                    setCartSuccessMessage('User not logged in.');
+                    setShowCartSuccessModal(true);
+                    cartSuccessFadeAnim.setValue(0);
+                    Animated.timing(cartSuccessFadeAnim, {
+                      toValue: 1,
+                      duration: 300,
+                      useNativeDriver: true,
+                    }).start();
+                    setTimeout(() => {
+                      Animated.timing(cartSuccessFadeAnim, {
+                        toValue: 0,
+                        duration: 200,
+                        useNativeDriver: true,
+                      }).start(() => setShowCartSuccessModal(false));
+                    }, 2000);
+                    return;
+                  }
+                  const { error: insertError } = await supabase
+                    .from('add_to_cart')
+                    .insert([
+                      {
+                        product_id: selectedProduct!.id,
+                        name: selectedProduct!.name,
+                        price: Number(selectedProduct!.price),
+                        quantity: Number(cartQuantity),
+                        category: selectedProduct!.category,
+                        description: selectedProduct!.description,
+                        discount: selectedProduct!.discount ? Number(selectedProduct!.discount) : null,
+                        image_url: selectedProduct!.image_url,
+                        user_email: emailToUse,
+                      },
+                    ]);
+                  setQuantityModalVisible(false);
+                  if (insertError) {
+                    setCartSuccessMessage('Failed to add to cart.');
+                  } else {
+                    setCartSuccessMessage('Added to cart!');
+                  }
+                  setShowCartSuccessModal(true);
+                  cartSuccessFadeAnim.setValue(0);
+                  Animated.timing(cartSuccessFadeAnim, {
+                    toValue: 1,
+                    duration: 300,
+                    useNativeDriver: true,
+                  }).start();
+                  setTimeout(() => {
+                    Animated.timing(cartSuccessFadeAnim, {
+                      toValue: 0,
+                      duration: 200,
+                      useNativeDriver: true,
+                    }).start(() => setShowCartSuccessModal(false));
+                  }, 2000);
+                }}
+              >
+                <Text style={{ color: '#fff', fontWeight: 'bold' }}>Confirm</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
       </Modal>
 
       <BottomNavigation activeTab="home" />
@@ -959,6 +1083,97 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 24,
     marginBottom: 5,
+  },
+  reviewsSection: {
+    backgroundColor: '#fff',
+    marginTop: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    borderTopWidth: 1,
+    borderColor: '#f0f0f0',
+    marginBottom: 80,
+  },
+  reviewsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  reviewsTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#222',
+  },
+  reviewsCount: {
+    fontSize: 14,
+    color: '#888',
+  },
+  reviewsList: {
+    gap: 16,
+  },
+  reviewItem: {
+    backgroundColor: '#F8F8F8',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#E8E8E8',
+  },
+  reviewHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  reviewUserInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  reviewAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#4CAF50',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
+  reviewUserName: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    color: '#222',
+    marginBottom: 4,
+  },
+  reviewRating: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  reviewDate: {
+    fontSize: 12,
+    color: '#999',
+    marginLeft: 8,
+  },
+  reviewComment: {
+    fontSize: 14,
+    color: '#444',
+    lineHeight: 20,
+    marginTop: 4,
+  },
+  noReviewsContainer: {
+    alignItems: 'center',
+    paddingVertical: 40,
+  },
+  noReviewsText: {
+    fontSize: 16,
+    color: '#999',
+    marginTop: 12,
+    fontWeight: '600',
+  },
+  noReviewsSubtext: {
+    fontSize: 14,
+    color: '#BBB',
+    marginTop: 4,
   },
 });
 

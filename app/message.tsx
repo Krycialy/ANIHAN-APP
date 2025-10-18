@@ -2,9 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import * as Crypto from 'expo-crypto';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Dimensions, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export default function MessageScreen() {
   const navigation = useNavigation();
@@ -18,10 +21,31 @@ export default function MessageScreen() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState<any>({});
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useLayoutEffect(() => {
     navigation.setOptions?.({ headerShown: false });
   }, [navigation]);
+
+  useEffect(() => {
+    const keyboardWillShowListener = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      (e) => {
+        setKeyboardHeight(e.endCoordinates.height);
+      }
+    );
+    const keyboardWillHideListener = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => {
+        setKeyboardHeight(0);
+      }
+    );
+
+    return () => {
+      keyboardWillShowListener.remove();
+      keyboardWillHideListener.remove();
+    };
+  }, []);
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -111,104 +135,184 @@ export default function MessageScreen() {
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color="#222" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>{friendName}</Text>
+    <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+      <View style={styles.headerSafeArea}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+            <Ionicons name="arrow-back" size={24} color="#fff" />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>{friendName}</Text>
+        </View>
       </View>
-      <ScrollView
-        ref={scrollViewRef}
-        style={styles.messagesContainer}
-        contentContainerStyle={{ padding: 16 }}
-        onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
+      <KeyboardAvoidingView 
+        style={styles.container}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={0}
       >
-        {loading ? (
-          <Text>Loading...</Text>
-        ) : messages.length === 0 ? (
-          <Text>No messages yet.</Text>
-        ) : (
-          messages.map((msg, idx) => (
-            <View
-              key={idx}
-              style={[
-                styles.messageBubble,
-                msg.sender_email === currentUser.email || msg.sender_name === currentUser.fullName
-                  ? styles.myMessage
-                  : styles.theirMessage,
-              ]}
-            >
-              <Text style={styles.messageText}>{decryptMessage(msg.content)}</Text>
-            </View>
-          ))
-        )}
-      </ScrollView>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={80}
-        style={styles.inputContainer}
-      >
-        <TextInput
-          style={styles.input}
-          value={input}
-          onChangeText={setInput}
-          placeholder="Type a message"
-          placeholderTextColor="#888"
-        />
-        <TouchableOpacity style={styles.sendButton} onPress={sendMessage}>
-          <Ionicons name="send" size={24} color="#fff" />
-        </TouchableOpacity>
+        <ScrollView
+          ref={scrollViewRef}
+          style={styles.messagesContainer}
+          contentContainerStyle={styles.messagesContent}
+          onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+        >
+          {loading ? (
+            <Text style={styles.loadingText}>Loading...</Text>
+          ) : messages.length === 0 ? (
+            <Text style={styles.emptyText}>No messages yet.</Text>
+          ) : (
+            messages.map((msg, idx) => (
+              <View
+                key={idx}
+                style={[
+                  styles.messageBubble,
+                  msg.sender_email === currentUser.email || msg.sender_name === currentUser.fullName
+                    ? styles.myMessage
+                    : styles.theirMessage,
+                ]}
+              >
+                <Text style={styles.messageText}>{decryptMessage(msg.content)}</Text>
+              </View>
+            ))
+          )}
+        </ScrollView>
+        <View style={styles.inputContainer}>
+          <TextInput
+            style={styles.input}
+            value={input}
+            onChangeText={setInput}
+            placeholder="Type a message"
+            placeholderTextColor="#888"
+            multiline
+            maxLength={500}
+          />
+          <TouchableOpacity style={styles.sendButton} onPress={sendMessage}>
+            <Ionicons name="send" size={24} color="#fff" />
+          </TouchableOpacity>
+        </View>
       </KeyboardAvoidingView>
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8f9fa' },
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#4CAF50',
+  },
+  headerSafeArea: {
+    backgroundColor: '#4CAF50',
+    paddingTop: Platform.OS === 'android' ? 40 : 0,
+  },
+  container: { 
+    flex: 1, 
+    backgroundColor: '#f8f9fa',
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#4CAF50',
-    paddingTop: 40,
+    paddingTop: 10,
     paddingBottom: 16,
     paddingHorizontal: 16,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 3,
+      },
+      android: {
+        elevation: 4,
+      },
+    }),
   },
-  backButton: { marginRight: 12 },
-  headerTitle: { color: '#fff', fontSize: 20, fontWeight: 'bold' },
-  messagesContainer: { flex: 1 },
+  backButton: { 
+    marginRight: 12,
+    padding: 4,
+  },
+  headerTitle: { 
+    color: '#fff', 
+    fontSize: 20, 
+    fontWeight: 'bold',
+    flex: 1,
+  },
+  messagesContainer: { 
+    flex: 1,
+  },
+  messagesContent: {
+    padding: 16,
+    paddingBottom: 20,
+    flexGrow: 1,
+  },
+  loadingText: {
+    textAlign: 'center',
+    color: '#666',
+    fontSize: 15,
+    marginTop: 20,
+  },
+  emptyText: {
+    textAlign: 'center',
+    color: '#666',
+    fontSize: 15,
+    marginTop: 20,
+  },
   messageBubble: {
     maxWidth: '80%',
     borderRadius: 16,
     padding: 12,
     marginBottom: 10,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.1,
+        shadowRadius: 2,
+      },
+      android: {
+        elevation: 2,
+      },
+    }),
   },
   myMessage: {
     backgroundColor: '#E8F5E9',
     alignSelf: 'flex-end',
+    borderBottomRightRadius: 4,
   },
   theirMessage: {
     backgroundColor: '#fff',
     alignSelf: 'flex-start',
+    borderBottomLeftRadius: 4,
   },
-  messageText: { fontSize: 15, color: '#222' },
+  messageText: { 
+    fontSize: 15, 
+    color: '#222',
+    lineHeight: 20,
+  },
   inputContainer: {
     flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
+    alignItems: 'flex-end',
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 8,
     backgroundColor: '#fff',
     borderTopWidth: 1,
     borderTopColor: '#eee',
+    minHeight: 60,
   },
   input: {
     flex: 1,
-    height: 44,
+    minHeight: 44,
+    maxHeight: 100,
     borderRadius: 22,
     backgroundColor: '#f0f0f0',
     paddingHorizontal: 16,
+    paddingVertical: 12,
     fontSize: 15,
     marginRight: 8,
     color: '#222',
+    textAlignVertical: 'center',
   },
   sendButton: {
     backgroundColor: '#4CAF50',
@@ -217,5 +321,6 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 0,
   },
 });

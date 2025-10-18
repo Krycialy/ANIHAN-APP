@@ -156,8 +156,66 @@ export default function HomeScreen() {
       }
       
       setSelectedProduct(data);
+      
+      // Get all order items for this specific product
+      const { data: orderItems, error: orderItemsError } = await supabase
+        .from('order_items')
+        .select('order_id, my_products!inner(id, name)')
+        .eq('product_id', productId);
+
+      console.log('🔍 Reviews Debug - Product ID:', productId);
+      console.log('🔍 Reviews Debug - Order Items:', JSON.stringify(orderItems, null, 2));
+
+      if (orderItemsError || !orderItems || orderItems.length === 0) {
+        console.log('❌ No order items found for this product');
+        setProductReviews([]);
+        setShowProductDetail(true);
+        return;
+      }
+
+      // Get unique order IDs
+      const orderIds = [...new Set(orderItems.map((item: any) => item.order_id))];
+      console.log('🔍 Reviews Debug - Order IDs:', orderIds);
+
+      // Get reviews for these orders
+      const { data: reviewsData, error: reviewsError } = await supabase
+        .from('reviews')
+        .select(`
+          *,
+          users!reviews_user_id_fkey (
+            full_name,
+            email
+          ),
+          orders!reviews_order_id_fkey (
+            id,
+            created_at
+          )
+        `)
+        .in('order_id', orderIds)
+        .order('created_at', { ascending: false });
+      
+      console.log('🔍 Reviews Debug - Reviews Data:', JSON.stringify(reviewsData, null, 2));
+      console.log('🔍 Reviews Debug - Reviews Error:', reviewsError);
+      
+      if (reviewsError) {
+        console.error('❌ Error loading reviews:', reviewsError);
+        setProductReviews([]);
+      } else {
+        // Add product information to reviews
+        const reviewsWithProducts = (reviewsData || []).map((review: any) => {
+          const relatedOrderItems = orderItems.filter((item: any) => item.order_id === review.order_id);
+          return {
+            ...review,
+            order_items: relatedOrderItems
+          };
+        });
+        console.log('✅ Reviews with products:', JSON.stringify(reviewsWithProducts, null, 2));
+        setProductReviews(reviewsWithProducts);
+      }
+      
       setShowProductDetail(true);
     } catch (error) {
+      console.error('❌ Error in fetchProductDetail:', error);
       Alert.alert('Error', 'Failed to load product details');
     }
   };
@@ -175,6 +233,7 @@ export default function HomeScreen() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [recommendedProducts, setRecommendedProducts] = useState<Product[]>([]);
   const [similarProducts, setSimilarProducts] = useState<Product[]>([]);
+  const [productReviews, setProductReviews] = useState<any[]>([]);
 
   // Check for persistent authentication on app startup
   useEffect(() => {
@@ -321,12 +380,13 @@ export default function HomeScreen() {
         const productsWithRatings = await Promise.all(
           allProducts.map(async (product) => {
             try {
-              const { data: reviews, error: reviewError } = await supabase
-                .from('reviews')
-                .select('rating')
+              // Get all order items for this product
+              const { data: orderItems, error: orderItemsError } = await supabase
+                .from('order_items')
+                .select('order_id')
                 .eq('product_id', product.id);
 
-              if (reviewError) {
+              if (orderItemsError || !orderItems || orderItems.length === 0) {
                 return {
                   id: product.id,
                   name: product.name,
@@ -341,9 +401,32 @@ export default function HomeScreen() {
                 };
               }
 
-              const allRatings = reviews || [];
-              const averageRating = allRatings.length > 0 
-                ? allRatings.reduce((acc, review) => acc + review.rating, 0) / allRatings.length 
+              // Get unique order IDs for this product
+              const orderIds = [...new Set(orderItems.map((item: any) => item.order_id))];
+
+              // Fetch reviews for these orders
+              const { data: reviews, error: reviewError } = await supabase
+                .from('reviews')
+                .select('rating')
+                .in('order_id', orderIds);
+
+              if (reviewError || !reviews || reviews.length === 0) {
+                return {
+                  id: product.id,
+                  name: product.name,
+                  price: typeof product.price === 'number' ? product.price : parseFloat(product.price) || 0,
+                  image_url: product.image_url,
+                  image: product.image_url,
+                  description: product.description,
+                  category: product.category,
+                  rating: 4.0,
+                  reviewCount: 0,
+                  isFavorite: false
+                };
+              }
+              
+              const averageRating = reviews.length > 0 
+                ? reviews.reduce((acc, review) => acc + review.rating, 0) / reviews.length 
                 : 4.0;
 
               return {
@@ -355,7 +438,7 @@ export default function HomeScreen() {
                 description: product.description,
                 category: product.category,
                 rating: averageRating,
-                reviewCount: allRatings.length,
+                reviewCount: reviews.length,
                 isFavorite: false
               };
             } catch (err) {
@@ -452,17 +535,21 @@ export default function HomeScreen() {
           Alert.alert('Error', 'Failed to update cart');
           return;
         }
+        Alert.alert('Success', `${product.name} quantity updated in cart!`);
       } else {
         // Add new item
         const { error: insertError } = await supabase
           .from('add_to_cart')
           .insert([{
             product_id: productId,
-            user_email: currentUser.email,
-            quantity: 1,
+            name: product.name,
             price: typeof product.price === 'number' ? product.price : parseFloat(product.price) || 0,
-            discount: product.discount || 0,
-            total: (typeof product.price === 'number' ? product.price : parseFloat(product.price) || 0) - (product.discount || 0)
+            quantity: 1,
+            category: product.category || '',
+            description: product.description || '',
+            discount: product.discount ? parseFloat(product.discount.toString()) : null,
+            image_url: product.image_url || '',
+            user_email: currentUser.email
           }]);
 
         if (insertError) {
@@ -470,9 +557,8 @@ export default function HomeScreen() {
           Alert.alert('Error', 'Failed to add to cart');
           return;
         }
+        Alert.alert('Success', `${product.name} added to cart!`);
       }
-
-      Alert.alert('Success', `${product.name} added to cart!`);
     } catch (error) {
       console.error('Error adding to cart:', error);
       Alert.alert('Error', 'An unexpected error occurred');
@@ -480,41 +566,42 @@ export default function HomeScreen() {
   };
 
   const renderProductItem = (product: Product) => (
-    <TouchableOpacity 
-      key={product.id} 
-      style={styles.recommendationProductItem}
-      onPress={() => handleRecommendationProductPress(product.id)}
-    >
-      <View style={styles.recommendationProductImageContainer}>
-        {product.image_url || product.image ? (
-          <Image 
-            source={{ uri: product.image_url || product.image }} 
-            style={styles.recommendationProductImage}
-            resizeMode="cover"
-          />
-        ) : (
-          <FontAwesome5 name="seedling" size={24} color="#8BC34A" />
-        )}
-      </View>
-      <Text style={styles.recommendationProductName} numberOfLines={2}>{product.name}</Text>
-      <Text style={styles.recommendationProductPrice}>
-        ₱{product.price ? Number(product.price).toFixed(2) : '0.00'}
-      </Text>
-      <View style={styles.recommendationProductRating}>
-        {[1, 2, 3, 4, 5].map((star) => (
-          <FontAwesome5 
-            key={star}
-            name="star" 
-            size={10} 
-            color={star <= (product.rating || 4) ? "#FFD700" : "#E0E0E0"} 
-            solid 
-          />
-        ))}
-        <Text style={styles.recommendationRatingText}>
-          {product.rating ? Number(product.rating).toFixed(1) : '4.0'}
-          {product.reviewCount ? ` (${product.reviewCount})` : ''}
+    <View style={styles.recommendationProductItem}>
+      <TouchableOpacity 
+        onPress={() => handleRecommendationProductPress(product.id)}
+        style={{ width: '100%', alignItems: 'center' }}
+      >
+        <View style={styles.recommendationProductImageContainer}>
+          {product.image_url || product.image ? (
+            <Image 
+              source={{ uri: product.image_url || product.image }} 
+              style={styles.recommendationProductImage}
+              resizeMode="cover"
+            />
+          ) : (
+            <FontAwesome5 name="seedling" size={24} color="#8BC34A" />
+          )}
+        </View>
+        <Text style={styles.recommendationProductName} numberOfLines={2}>{product.name}</Text>
+        <Text style={styles.recommendationProductPrice}>
+          ₱{product.price ? Number(product.price).toFixed(2) : '0.00'}
         </Text>
-      </View>
+        <View style={styles.recommendationProductRating}>
+          {[1, 2, 3, 4, 5].map((star) => (
+            <FontAwesome5 
+              key={star}
+              name="star" 
+              size={10} 
+              color={star <= (product.rating || 4) ? "#FFD700" : "#E0E0E0"} 
+              solid 
+            />
+          ))}
+          <Text style={styles.recommendationRatingText}>
+            {product.rating ? Number(product.rating).toFixed(1) : '4.0'}
+            {product.reviewCount ? ` (${product.reviewCount})` : ''}
+          </Text>
+        </View>
+      </TouchableOpacity>
       <TouchableOpacity 
         style={styles.recommendationAddToCartButton}
         onPress={() => addToCart(product.id)}
@@ -522,7 +609,7 @@ export default function HomeScreen() {
         <FontAwesome5 name="cart-plus" size={12} color="#4CAF50" />
         <Text style={styles.recommendationAddToCartText}>Add to Cart</Text>
       </TouchableOpacity>
-    </TouchableOpacity>
+    </View>
   );
 
   const navigation = useNavigation();
@@ -810,7 +897,11 @@ export default function HomeScreen() {
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.recommendationScrollContainer}>
               <View style={styles.recommendationProductsContainer}>
-                {similarProducts.map(renderProductItem)}
+                {similarProducts.map(product => (
+                  <View key={product.id}>
+                    {renderProductItem(product)}
+                  </View>
+                ))}
               </View>
             </ScrollView>
           </View>
@@ -824,7 +915,11 @@ export default function HomeScreen() {
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.recommendationScrollContainer}>
               <View style={styles.recommendationProductsContainer}>
-                {recommendedProducts.map(renderProductItem)}
+                {recommendedProducts.map(product => (
+                  <View key={product.id}>
+                    {renderProductItem(product)}
+                  </View>
+                ))}
               </View>
             </ScrollView>
           </View>
@@ -834,176 +929,198 @@ export default function HomeScreen() {
       </ScrollView>
 
       {/* Product Detail Modal */}
-      <Modal
-        visible={showProductDetail}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setShowProductDetail(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            {selectedProduct && (
-              <ScrollView showsVerticalScrollIndicator={false}>
-                {/* Modal Header */}
-                <View style={styles.modalHeader}>
-                  <Text style={styles.modalTitle}>Product Details</Text>
-                  <TouchableOpacity 
-                    style={styles.closeButton}
-                    onPress={() => setShowProductDetail(false)}
-                  >
-                    <FontAwesome5 name="times" size={20} color="#666" />
-                  </TouchableOpacity>
+      <Modal visible={showProductDetail} animationType="slide" transparent={false}>
+        {selectedProduct && (
+          <View style={{ flex: 1, backgroundColor: '#fff' }}>
+            <View style={styles.detailsHeader}>
+              <TouchableOpacity
+                onPress={() => setShowProductDetail(false)}
+                style={styles.backButton}
+              >
+                <FontAwesome5 name="arrow-left" size={22} color="#fff" />
+              </TouchableOpacity>
+              <Text style={styles.detailsHeaderText}>Product Details</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
+                <View style={{ backgroundColor: '#fff', alignItems: 'center', paddingBottom: 8 }}>
+                  <Image
+                    source={{ uri: selectedProduct.image_url }}
+                    style={{ width: 400, height: 300, backgroundColor: '#fff' }}
+                    resizeMode="contain"
+                  />
                 </View>
+                <View style={styles.detailsCardShopee}>
+                  <View style={styles.detailsRowShopee}>
+                    <Text
+                      numberOfLines={2}
+                      style={{ fontSize: 20, fontWeight: 'bold', color: '#222', flex: 1, marginRight: 8 }}
+                    >
+                      {selectedProduct.name}
+                    </Text>
+                    <Text
+                      style={{ color: '#FF5722', fontWeight: 'bold', fontSize: 22, marginLeft: 4, marginTop: 2 }}
+                    >
+                      ₱{selectedProduct.price}
+                    </Text>
+                  </View>
 
-                {/* Product Image */}
-                <View style={styles.productDetailImageContainer}>
-                  {selectedProduct.image_url ? (
-                    <Image 
-                      source={{ uri: selectedProduct.image_url }} 
-                      style={styles.productDetailImage}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <View style={styles.placeholderImage}>
-                      <FontAwesome5 name="image" size={50} color="#ccc" />
-                      <Text style={styles.placeholderText}>No Image</Text>
+                  {selectedProduct.discount && selectedProduct.discount !== '0' && (
+                    <View style={styles.detailsDiscount}>
+                      <Text style={styles.detailsDiscountText}>Discount: {selectedProduct.discount}%</Text>
                     </View>
                   )}
                 </View>
-
-                {/* Product Info */}
-                <View style={styles.productDetailInfo}>
-                  <Text style={styles.productDetailName}>{selectedProduct.name}</Text>
-                  <View style={styles.productDetailRow}>
-                    <Text style={styles.productDetailLabel}>Price:</Text>
-                    <Text style={styles.productDetailPrice}>₱{selectedProduct.price}</Text>
-                  </View>
-                  <View style={styles.productDetailRow}>
-                    <Text style={styles.productDetailLabel}>Category:</Text>
-                    <Text style={styles.productDetailValue}>{selectedProduct.category}</Text>
-                  </View>
-                  <View style={styles.productDetailRow}>
-                    <Text style={styles.productDetailLabel}>Quantity:</Text>
-                    <Text style={styles.productDetailValue}>{selectedProduct.quantity}</Text>
-                  </View>
-                  {selectedProduct.discount && (
-                    <View style={styles.productDetailRow}>
-                      <Text style={styles.productDetailLabel}>Discount:</Text>
-                      <Text style={styles.productDetailDiscount}>{selectedProduct.discount}%</Text>
-                    </View>
-                  )}
-                  {selectedProduct.description && (
-                    <View style={styles.descriptionContainer}>
-                      <Text style={styles.productDetailLabel}>Description:</Text>
-                      <Text style={styles.productDescription}>{selectedProduct.description}</Text>
-                    </View>
-                  )}
+                <View
+                  style={{
+                    backgroundColor: '#fff',
+                    marginTop: 10,
+                    paddingHorizontal: 18,
+                    paddingVertical: 10,
+                    borderTopWidth: 1,
+                    borderColor: '#f0f0f0',
+                  }}
+                >
+                  <Text style={{ fontWeight: 'bold', fontSize: 15, color: '#222', marginBottom: 6 }}>
+                    Product Description
+                  </Text>
+                  <Text style={{ fontSize: 15, color: '#444' }}>{selectedProduct.description}</Text>
                 </View>
 
-                {/* Action Buttons */}
-                <View style={styles.modalActions}>
-                  <TouchableOpacity 
-                    style={styles.addToCartButton}
-                    onPress={async () => {
-                      if (!userId) {
-                        Alert.alert('Error', 'Please login to add items to cart');
-                        return;
-                      }
-                      
-                      try {
-                        // Get current user email
-                        const currentUserString = await AsyncStorage.getItem('currentUser');
-                        if (!currentUserString) {
-                          Alert.alert('Error', 'User session not found');
-                          return;
-                        }
-                        const currentUser = JSON.parse(currentUserString);
-                        
-                        // Add to cart in database
-                        const { error } = await supabase
-                          .from('add_to_cart')
-                          .insert([{
-                            product_id: selectedProduct.id,
-                            name: selectedProduct.name,
-                            price: parseFloat(selectedProduct.price),
-                            quantity: 1,
-                            category: selectedProduct.category,
-                            description: selectedProduct.description || '',
-                            discount: selectedProduct.discount ? parseFloat(selectedProduct.discount) : null,
-                            image_url: selectedProduct.image_url,
-                            user_email: currentUser.email,
-                          }]);
-
-                        if (error) {
-                          console.error('Error adding to cart:', error);
-                          Alert.alert('Error', 'Failed to add item to cart');
-                          return;
-                        }
-
-                        Alert.alert(
-                          'Added to Cart', 
-                          `${selectedProduct.name} has been added to your cart!`,
-                          [
-                            { text: 'Continue Shopping', style: 'cancel' },
-                            { 
-                              text: 'Go to Cart', 
-                              onPress: () => {
-                                setShowProductDetail(false);
-                                (navigation as any).navigate('cart');
-                              }
-                            }
-                          ]
-                        );
-                        setShowProductDetail(false);
-                      } catch (error) {
-                        console.error('Error:', error);
-                        Alert.alert('Error', 'An unexpected error occurred');
-                      }
-                    }}
-                  >
-                    <FontAwesome5 name="shopping-cart" size={16} color="#fff" />
-                    <Text style={styles.addToCartText}>Add to Cart</Text>
-                  </TouchableOpacity>
+                {/* Reviews Section */}
+                <View style={styles.reviewsSection}>
+                  <View style={styles.reviewsHeader}>
+                    <Text style={styles.reviewsTitle}>Customer Reviews</Text>
+                    <Text style={styles.reviewsCount}>
+                      ({productReviews.length} {productReviews.length === 1 ? 'review' : 'reviews'})
+                    </Text>
+                  </View>
                   
-                  <TouchableOpacity 
-                    style={styles.favoriteButton}
-                    onPress={async () => {
-                      if (!userId) {
-                        Alert.alert('Error', 'Please login to add to favorites');
-                        return;
-                      }
-                      
-                      try {
-                        await supabase
-                          .from('my_favorite')
-                          .insert([{
-                            user_id: userId,
-                            product_id: selectedProduct.id,
-                          }]);
-                        Alert.alert('Added to Favorites', `${selectedProduct.name} has been added to your favorites!`);
-                      } catch (error) {
-                        Alert.alert('Error', 'Failed to add to favorites');
-                      }
-                    }}
-                  >
-                    <FontAwesome5 name="heart" size={16} color="#4CAF50" />
-                    <Text style={styles.favoriteButtonText}>Add to Favorites</Text>
-                  </TouchableOpacity>
+                  {productReviews.length > 0 ? (
+                    <View style={styles.reviewsList}>
+                      {productReviews.map((review, index) => (
+                        <View key={review.id || index} style={styles.reviewItem}>
+                          <View style={styles.reviewHeader}>
+                            <View style={styles.reviewUserInfo}>
+                              <View style={styles.reviewAvatar}>
+                                <FontAwesome5 name="user" size={16} color="#fff" />
+                              </View>
+                              <View>
+                                <Text style={styles.reviewUserName}>
+                                  {review.users?.full_name || 'Anonymous User'}
+                                </Text>
+                                <View style={styles.reviewRating}>
+                                  {[1, 2, 3, 4, 5].map((star) => (
+                                    <FontAwesome5
+                                      key={star}
+                                      name="star"
+                                      size={12}
+                                      color={star <= review.rating ? "#FFD700" : "#E0E0E0"}
+                                      solid
+                                      style={{ marginRight: 2 }}
+                                    />
+                                  ))}
+                                </View>
+                              </View>
+                            </View>
+                            <Text style={styles.reviewDate}>
+                              {new Date(review.created_at).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric'
+                              })}
+                            </Text>
+                          </View>
+                          {review.comment && (
+                            <Text style={styles.reviewComment}>{review.comment}</Text>
+                          )}
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <View style={styles.noReviewsContainer}>
+                      <FontAwesome5 name="star-half-alt" size={40} color="#E0E0E0" />
+                      <Text style={styles.noReviewsText}>No reviews yet</Text>
+                      <Text style={styles.noReviewsSubtext}>Be the first to review this product!</Text>
+                    </View>
+                  )}
                 </View>
                 
-                <TouchableOpacity 
-                  style={styles.buyNowButton}
+              </ScrollView>
+              <View style={styles.detailsActionBar}>
+                <TouchableOpacity
+                  style={styles.addCartButton}
+                  activeOpacity={0.8}
+                  onPress={async () => {
+                    if (!userId) {
+                      Alert.alert('Error', 'Please login to add items to cart');
+                      return;
+                    }
+                    
+                    try {
+                      const currentUserString = await AsyncStorage.getItem('currentUser');
+                      if (!currentUserString) {
+                        Alert.alert('Error', 'User session not found');
+                        return;
+                      }
+                      const currentUser = JSON.parse(currentUserString);
+                      
+                      const { error } = await supabase
+                        .from('add_to_cart')
+                        .insert([{
+                          product_id: selectedProduct.id,
+                          name: selectedProduct.name,
+                          price: parseFloat(selectedProduct.price),
+                          quantity: 1,
+                          category: selectedProduct.category,
+                          description: selectedProduct.description || '',
+                          discount: selectedProduct.discount ? parseFloat(selectedProduct.discount) : null,
+                          image_url: selectedProduct.image_url,
+                          user_email: currentUser.email,
+                        }]);
+
+                      if (error) {
+                        console.error('Error adding to cart:', error);
+                        Alert.alert('Error', 'Failed to add item to cart');
+                        return;
+                      }
+
+                      Alert.alert(
+                        'Added to Cart', 
+                        `${selectedProduct.name} has been added to your cart!`,
+                        [
+                          { text: 'Continue Shopping', style: 'cancel' },
+                          { 
+                            text: 'Go to Cart', 
+                            onPress: () => {
+                              setShowProductDetail(false);
+                              (navigation as any).navigate('cart');
+                            }
+                          }
+                        ]
+                      );
+                    } catch (error) {
+                      console.error('Error:', error);
+                      Alert.alert('Error', 'An unexpected error occurred');
+                    }
+                  }}
+                >
+                  <FontAwesome5 name="shopping-cart" size={18} color="#fff" style={{ marginRight: 8 }} />
+                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 }}>Add to Cart</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.buyNowBtn}
+                  activeOpacity={0.8}
                   onPress={() => {
                     setShowQuantityModal(true);
                   }}
                 >
-                  <FontAwesome5 name="credit-card" size={16} color="#fff" />
-                  <Text style={styles.buyNowText}>Buy Now</Text>
+                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 }}>Buy Now</Text>
                 </TouchableOpacity>
-              </ScrollView>
-            )}
+              </View>
+            </View>
           </View>
-        </View>
+        )}
       </Modal>
 
       {/* Quantity Selection Modal */}
@@ -1764,5 +1881,178 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#4CAF50',
     fontWeight: '600',
+  },
+  // Reviews Section Styles
+  reviewsSection: {
+    marginTop: 20,
+    paddingTop: 20,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+  },
+  reviewsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  reviewsTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginRight: 8,
+  },
+  reviewsCount: {
+    fontSize: 14,
+    color: '#666',
+  },
+  reviewsList: {
+    gap: 16,
+  },
+  reviewItem: {
+    backgroundColor: '#f8f9fa',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  reviewHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
+  reviewUserInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  reviewAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#4CAF50',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  reviewUserName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 4,
+  },
+  reviewRating: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  reviewDate: {
+    fontSize: 12,
+    color: '#999',
+  },
+  reviewComment: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
+  noReviewsContainer: {
+    alignItems: 'center',
+    paddingVertical: 40,
+  },
+  noReviewsText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#999',
+    marginTop: 12,
+  },
+  noReviewsSubtext: {
+    fontSize: 14,
+    color: '#ccc',
+    marginTop: 4,
+  },
+  detailsHeader: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    backgroundColor: '#4CAF50', 
+    paddingTop: 8, 
+    paddingBottom: 12, 
+    paddingHorizontal: 12, 
+    elevation: 4, 
+    shadowColor: '#000', 
+    shadowOpacity: 0.1, 
+    shadowRadius: 6, 
+    shadowOffset: { width: 0, height: 2 } 
+  },
+  detailsHeaderText: { 
+    fontSize: 22, 
+    fontWeight: 'bold', 
+    color: '#fff', 
+    flex: 1, 
+    textAlign: 'center', 
+    marginRight: 32 
+  },
+  backButton: { 
+    padding: 8, 
+    marginRight: 8 
+  },
+  detailsCardShopee: {
+    backgroundColor: '#fff',
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderColor: '#f0f0f0',
+  },
+  detailsRowShopee: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  detailsDiscount: { 
+    backgroundColor: '#FFF3E0', 
+    borderRadius: 6, 
+    alignSelf: 'flex-start', 
+    paddingHorizontal: 10, 
+    paddingVertical: 2, 
+    marginBottom: 8 
+  },
+  detailsDiscountText: { 
+    color: '#FF9800', 
+    fontWeight: 'bold', 
+    fontSize: 14 
+  },
+  detailsActionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 65,
+    backgroundColor: '#fff',
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopWidth: 1,
+    borderColor: '#eee',
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  addCartButton: {
+    flex: 1,
+    backgroundColor: '#4CAF50',
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 48,
+    marginRight: 6,
+    flexDirection: 'row',
+  },
+  buyNowBtn: {
+    flex: 1,
+    backgroundColor: '#FF5722',
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 48,
+    marginLeft: 6,
+    flexDirection: 'row',
   },
 });

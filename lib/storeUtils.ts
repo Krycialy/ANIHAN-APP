@@ -25,8 +25,7 @@ export const checkStoreStatus = async (): Promise<StoreStatus> => {
       .single();
 
     if (error) {
-      console.log('No store found for user:', error.message);
-      // Update local storage to remove hasStore if no store exists in DB
+      // Silently handle case where no store exists for user
       const updatedUser = {
         ...currentUser,
         hasStore: false,
@@ -39,8 +38,6 @@ export const checkStoreStatus = async (): Promise<StoreStatus> => {
     if (!storeData) {
       return { hasStore: false, status: null };
     }
-
-    console.log('Store data found:', storeData);
 
     // Update user data in AsyncStorage with current store status
     const updatedUser = {

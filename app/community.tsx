@@ -2,13 +2,14 @@ import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { Buffer } from 'buffer';
-import * as FileSystem from 'expo-file-system';
+// Keep FileSystem import for potential future use, using legacy API for now
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import {
   Alert,
   Image,
   Modal,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -36,8 +37,19 @@ interface CommunityPost {
   user_name: string;
   content: string;
   created_at: string;
+  updated_at?: string;
   likes_count?: number;
   is_liked?: boolean;
+  comments_count?: number;
+}
+
+interface PostComment {
+  id: string;
+  post_id: string;
+  user_id: string;
+  user_name: string;
+  content: string;
+  created_at: string;
 }
 
 interface BarterMessage {
@@ -58,8 +70,10 @@ export default function CommunityScreen() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showBarterModal, setShowBarterModal] = useState(false);
   const [showBarterMessagesModal, setShowBarterMessagesModal] = useState(false);
+  const [showCommentsModal, setShowCommentsModal] = useState(false);
   const [selectedPost, setSelectedPost] = useState<CommunityPost | null>(null);
   const [barterMessages, setBarterMessages] = useState<BarterMessage[]>([]);
+  const [postComments, setPostComments] = useState<PostComment[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [userName, setUserName] = useState<string>('');
   const [isSeller, setIsSeller] = useState(false);
@@ -73,6 +87,12 @@ export default function CommunityScreen() {
   
   // Barter states
   const [barterMessage, setBarterMessage] = useState('');
+  
+  // Comment states
+  const [commentContent, setCommentContent] = useState('');
+  
+  // Refresh states
+  const [refreshing, setRefreshing] = useState(false);
 
   useLayoutEffect(() => {
     navigation.setOptions?.({ headerShown: false });
@@ -152,6 +172,35 @@ export default function CommunityScreen() {
     if (name.includes('aqua') || name.includes('water')) return 'water';
     if (name.includes('organic')) return 'earth';
     return 'people'; // default icon
+  };
+
+  // Refresh function for pull-to-refresh
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      // Refresh all data
+      await Promise.all([
+        fetchCommunities(),
+        userId ? fetchUserCommunities() : Promise.resolve()
+      ]);
+    } catch (error) {
+      console.error('Error refreshing data:', error);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  // Refresh function for community posts
+  const onRefreshCommunityPosts = async () => {
+    if (!selectedCommunity) return;
+    setRefreshing(true);
+    try {
+      await fetchCommunityPosts(selectedCommunity.id);
+    } catch (error) {
+      console.error('Error refreshing community posts:', error);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const fetchCommunities = async () => {
@@ -237,7 +286,9 @@ export default function CommunityScreen() {
 
   const convertToBase64 = async (uri: string): Promise<string> => {
     try {
-      const base64 = await FileSystem.readAsStringAsync(uri, {
+      // Import the legacy API to avoid deprecation warnings
+      const { readAsStringAsync } = require('expo-file-system/legacy');
+      const base64 = await readAsStringAsync(uri, {
         encoding: 'base64',
       });
       return `data:image/jpeg;base64,${base64}`;
@@ -392,8 +443,8 @@ export default function CommunityScreen() {
           }
         }
 
-        // Fetch likes data for each post
-        const postsWithLikes = await Promise.all(
+        // Fetch likes and comments data for each post
+        const postsWithLikesAndComments = await Promise.all(
           postsWithUpdatedNames.map(async (post) => {
             // Get total likes count
             const { data: likesData, error: likesError } = await supabase
@@ -409,15 +460,22 @@ export default function CommunityScreen() {
               .eq('user_id', userId)
               .single();
 
+            // Get total comments count
+            const { data: commentsData, error: commentsError } = await supabase
+              .from('post_comments')
+              .select('id')
+              .eq('post_id', post.id);
+
             return {
               ...post,
               likes_count: likesData ? likesData.length : 0,
-              is_liked: !!userLikeData && !userLikeError
+              is_liked: !!userLikeData && !userLikeError,
+              comments_count: commentsData ? commentsData.length : 0
             };
           })
         );
 
-        setCommunityPosts(postsWithLikes);
+        setCommunityPosts(postsWithLikesAndComments);
       } else {
         setCommunityPosts([]);
       }
@@ -649,6 +707,107 @@ export default function CommunityScreen() {
     setShowBarterModal(true);
   };
 
+  // Comment functions
+  const fetchPostComments = async (postId: string) => {
+    try {
+      console.log('Fetching comments for post:', postId);
+      
+      const { data: comments, error: commentsError } = await supabase
+        .from('post_comments')
+        .select('*')
+        .eq('post_id', postId)
+        .order('created_at', { ascending: true });
+
+      console.log('Comments result:', { comments, commentsError });
+
+      if (commentsError) {
+        console.error('Error fetching comments:', commentsError);
+        return;
+      }
+
+      if (comments && comments.length > 0) {
+        // Get unique user IDs
+        const userIds = [...new Set(comments.map(comment => comment.user_id).filter(Boolean))];
+        
+        if (userIds.length > 0) {
+          // Fetch user names for all comment authors
+          const { data: users, error: usersError } = await supabase
+            .from('users')
+            .select('id, full_name')
+            .in('id', userIds);
+
+          console.log('Users data for comments:', { users, usersError });
+
+          if (!usersError && users) {
+            // Update comments with current user names
+            const updatedComments = comments.map(comment => {
+              const user = users.find(u => u.id === comment.user_id);
+              return {
+                ...comment,
+                user_name: user?.full_name || comment.user_name || 'Unknown User'
+              };
+            });
+            setPostComments(updatedComments);
+          } else {
+            setPostComments(comments);
+          }
+        } else {
+          setPostComments(comments);
+        }
+      } else {
+        setPostComments([]);
+      }
+    } catch (error) {
+      console.error('Error fetching comments:', error);
+    }
+  };
+
+  const addComment = async () => {
+    if (!commentContent.trim() || !selectedPost) {
+      Alert.alert('Error', 'Please enter a comment');
+      return;
+    }
+
+    try {
+      // Auto-join community if not already a member
+      if (selectedCommunity) {
+        await joinCommunityIfNotMember(selectedCommunity.id);
+      }
+
+      const { error } = await supabase
+        .from('post_comments')
+        .insert([{
+          post_id: selectedPost.id,
+          user_id: userId,
+          user_name: userName,
+          content: commentContent.trim(),
+        }]);
+
+      if (error) {
+        Alert.alert('Error', 'Failed to add comment');
+        console.error('Error adding comment:', error);
+        return;
+      }
+
+      // Refresh comments and posts to update comment count
+      fetchPostComments(selectedPost.id);
+      if (selectedCommunity) {
+        fetchCommunityPosts(selectedCommunity.id);
+      }
+      
+      setCommentContent('');
+    } catch (error) {
+      Alert.alert('Error', 'An unexpected error occurred');
+      console.error('Error:', error);
+    }
+  };
+
+  const openCommentsModal = (post: CommunityPost) => {
+    setSelectedPost(post);
+    fetchPostComments(post.id);
+    setShowCommentsModal(true);
+  };
+
   const renderCommunityView = () => {
     if (!selectedCommunity) return null;
 
@@ -662,11 +821,14 @@ export default function CommunityScreen() {
               setShowBarterModal(false);
               setShowCreateModal(false);
               setShowBarterMessagesModal(false);
+              setShowCommentsModal(false);
               setSelectedPost(null);
               setBarterMessage('');
+              setCommentContent('');
               setPostContent('');
               setSelectedCommunity(null);
               setCommunityPosts([]);
+              setPostComments([]);
             }}
           >
             <Ionicons name="arrow-back" size={24} color="#fff" />
@@ -674,7 +836,17 @@ export default function CommunityScreen() {
           <Text style={styles.communityTitle}>{selectedCommunity.name}</Text>
         </View>
 
-        <ScrollView style={styles.communityContent}>
+        <ScrollView 
+          style={styles.communityContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefreshCommunityPosts}
+              colors={['#4CAF50']} // Android
+              tintColor="#4CAF50" // iOS
+            />
+          }
+        >
           {/* Post Creation */}
           <View style={styles.postCreationCard}>
             <TextInput
@@ -723,6 +895,20 @@ export default function CommunityScreen() {
                   />
                   <Text style={styles.likeText}>
                     {post.likes_count || 0} {(post.likes_count || 0) === 1 ? 'Like' : 'Likes'}
+                  </Text>
+                </TouchableOpacity>
+                
+                <TouchableOpacity 
+                  style={styles.commentButton}
+                  onPress={() => openCommentsModal(post)}
+                >
+                  <FontAwesome5 
+                    name="comment" 
+                    size={16} 
+                    color="#666" 
+                  />
+                  <Text style={styles.commentText}>
+                    {post.comments_count || 0} {(post.comments_count || 0) === 1 ? 'Comment' : 'Comments'}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -788,6 +974,62 @@ export default function CommunityScreen() {
             </View>
           </View>
         </Modal>
+
+        {/* Comments Modal */}
+        <Modal
+          visible={showCommentsModal}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => setShowCommentsModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>Comments</Text>
+              
+              {/* Display existing comments */}
+              {postComments.length > 0 && (
+                <View style={styles.messagesContainer}>
+                  <ScrollView style={styles.messagesList} nestedScrollEnabled={true}>
+                    {postComments.map((comment, index) => (
+                      <View key={index} style={styles.messageItem}>
+                        <Text style={styles.messageSender}>{comment.user_name}:</Text>
+                        <Text style={styles.messageText}>{comment.content}</Text>
+                        <Text style={styles.messageDate}>
+                          {new Date(comment.created_at).toLocaleDateString()}
+                        </Text>
+                      </View>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
+              
+              <TextInput
+                style={[styles.modalInput, { height: 80, textAlignVertical: 'top' }]}
+                placeholder="Write a comment..."
+                value={commentContent}
+                onChangeText={setCommentContent}
+                multiline
+              />
+              
+              <View style={styles.modalActions}>
+                <TouchableOpacity 
+                  style={styles.cancelButton}
+                  onPress={() => {
+                    setShowCommentsModal(false);
+                    setCommentContent('');
+                    setSelectedPost(null);
+                  }}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                
+                <TouchableOpacity style={styles.createButton} onPress={addComment}>
+                  <Text style={styles.createButtonText}>Add Comment</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
       </View>
     );
   };
@@ -809,7 +1051,17 @@ export default function CommunityScreen() {
         )}
       </View>
       
-      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView 
+        contentContainerStyle={{ paddingBottom: 24 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={['#4CAF50']} // Android
+            tintColor="#4CAF50" // iOS
+          />
+        }
+      >
         <Text style={styles.sectionTitle}>All Communities</Text>
         <ScrollView 
           horizontal 
@@ -1267,6 +1519,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   likeText: {
+    marginLeft: 6,
+    fontSize: 14,
+    color: '#666',
+  },
+  commentButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 20,
+  },
+  commentText: {
     marginLeft: 6,
     fontSize: 14,
     color: '#666',

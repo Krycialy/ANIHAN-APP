@@ -3,8 +3,8 @@ import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import AboutUs from '../components/settings-components/AboutUs';
@@ -17,6 +17,7 @@ export default function ProfileScreen() {
   const [showProfileForm, setShowProfileForm] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [currentView, setCurrentView] = useState<string>('main');
+  const [refreshing, setRefreshing] = useState(false);
   const [formData, setFormData] = useState({
     email: '',
     password: '••••••••',
@@ -66,6 +67,12 @@ export default function ProfileScreen() {
     } catch (error) {
       console.error('Error loading current user:', error);
     }
+  };
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadCurrentUser();
+    setRefreshing(false);
   };
 
   const handleLogout = async () => {
@@ -153,13 +160,27 @@ export default function ProfileScreen() {
         onBackPress={() => setShowProfileForm(false)}
       />
 
-      <ScrollView style={styles.profileContent} showsVerticalScrollIndicator={false}>
+      <ScrollView 
+        style={styles.profileContent} 
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={['#4CAF50']}
+            tintColor="#4CAF50"
+          />
+        }
+      >
         <View style={styles.profilePictureSection}>
           <View style={styles.profileImageContainer}>
             <View style={styles.profileImage}>
               <FontAwesome5 name="user" size={40} color="#fff" />
             </View>
-            <TouchableOpacity style={styles.editIconContainer}>
+            <TouchableOpacity 
+              style={styles.editIconContainer}
+              onPress={() => router.push('/profile-editfarmers')}
+            >
               <Ionicons name="pencil" size={16} color="#4CAF50" />
             </TouchableOpacity>
           </View>

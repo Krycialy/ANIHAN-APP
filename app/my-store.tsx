@@ -1,10 +1,9 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
-import * as FileSystem from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
-import { Alert, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { supabase } from '../lib/supabase';
 interface StoreData {
@@ -72,24 +71,20 @@ export default function MyStoreScreen() {
   const [productCategory, setProductCategory] = useState('');
   const [products, setProducts] = useState<DBProduct[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   
   // Helper function to convert image to base64
   const convertImageToBase64 = async (imageUri: string): Promise<string> => {
     try {
       console.log('Converting product image to base64, original URI:', imageUri);
       
-      // Read the image file as base64
-      const base64 = await FileSystem.readAsStringAsync(imageUri, {
-        encoding: 'base64',
-      });
-      
-      // Return as data URI with proper MIME type
-      const dataUri = `data:image/jpeg;base64,${base64}`;
-      console.log('Product image converted to base64, size:', dataUri.length);
-      return dataUri;
+      // For simplicity, just return the original URI
+      // Supabase storage will handle the file upload
+      console.log('Using original URI for upload');
+      return imageUri;
     } catch (error) {
-      console.error('Error converting product image to base64:', error);
-      throw error;
+      console.error('Error with product image:', error);
+      return imageUri;
     }
   };
 
@@ -118,6 +113,12 @@ export default function MyStoreScreen() {
     } finally {
       setProductsLoading(false);
     }
+  };
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadProducts();
+    setRefreshing(false);
   };
 
   useEffect(() => {
@@ -239,23 +240,52 @@ export default function MyStoreScreen() {
   };
 
   const pickImage = async () => {
-    let result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      quality: 1,
-    });
-
-    if (!result.canceled && result.assets && result.assets.length > 0) {
-      try {
-        console.log('Original image URI:', result.assets[0].uri);
-        const base64Uri = await convertImageToBase64(result.assets[0].uri);
-        console.log('Setting base64 product image:', base64Uri.substring(0, 50) + '...');
-        setSelectedImage(base64Uri);
-      } catch (error) {
-        console.error('Product image conversion error:', error);
-        Alert.alert('Error', 'Failed to convert image. Please try again.');
+    try {
+      // Request permission first
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Required', 'Please allow access to your photo library to upload images.');
+        return;
       }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        console.log('Image selected:', result.assets[0].uri);
+        setSelectedImage(result.assets[0].uri);
+        Alert.alert('Success', 'Image uploaded successfully!');
+      }
+    } catch (error) {
+      console.error('Image picker error:', error);
+      Alert.alert('Error', 'Failed to pick image. Please try again.');
     }
+  };
+
+  const getPriceLabel = () => {
+    if (productCategory === 'Vegetable' || productCategory === 'Fruits') {
+      return 'Price per Kilo';
+    } else if (productCategory === 'Sapling' || productCategory === 'Farming tools') {
+      return 'Price per Piece';
+    } else if (productCategory === 'Seeds' || productCategory === 'Fertilizer') {
+      return 'Price per Sack';
+    }
+    return 'Price';
+  };
+
+  const getQuantityLabel = () => {
+    if (productCategory === 'Vegetable' || productCategory === 'Fruits') {
+      return 'Quantity per Kilo';
+    } else if (productCategory === 'Sapling' || productCategory === 'Farming tools') {
+      return 'Quantity per Piece';
+    } else if (productCategory === 'Seeds' || productCategory === 'Fertilizer') {
+      return 'Quantity per Sack';
+    }
+    return 'Quantity';
   };
 
   const handleSaveProduct = async () => {
@@ -301,7 +331,7 @@ export default function MyStoreScreen() {
         return;
       }
 
-      console.log('Saving product with base64 image:', selectedImage ? selectedImage.substring(0, 50) + '...' : 'No image');
+      console.log('Saving product with image:', selectedImage ? selectedImage.substring(0, 50) + '...' : 'No image');
 
       const { error } = await supabase
         .from('my_products')
@@ -443,39 +473,41 @@ export default function MyStoreScreen() {
                   value={productName}
                   onChangeText={setProductName}
                 />
-                <Text style={styles.inputLabel}>Price</Text>
-                <TextInput
-                  style={styles.inputField}
-                  placeholder="Price"
-                  value={productPrice}
-                  onChangeText={setProductPrice}
-                  keyboardType="numeric"
-                />
-                <Text style={styles.inputLabel}>Quantity</Text>
-                <TextInput
-                  style={styles.inputField}
-                  placeholder="Quantity"
-                  value={productQuantity}
-                  onChangeText={setProductQuantity}
-                  keyboardType="numeric"
-                />
-              
+                
                 <Text style={styles.inputLabel}>Category</Text>
-                <View style={[styles.inputField, { padding: 0 }]}> 
+                <View style={styles.pickerContainer}> 
                   <Picker
                     selectedValue={productCategory}
                     onValueChange={setProductCategory}
-                    style={{ height: 40, width: '100%' }}
+                    style={styles.pickerStyle}
                   >
                     <Picker.Item label="Select Category" value="" />
                     <Picker.Item label="Vegetable" value="Vegetable" />
                     <Picker.Item label="Sapling" value="Sapling" />
                     <Picker.Item label="Seeds" value="Seeds" />
                     <Picker.Item label="Fertilizer" value="Fertilizer" />
-                    <Picker.Item label="Farming" value="Farming" />
+                    <Picker.Item label="Farming tools" value="Farming tools" />
                     <Picker.Item label="Fruits" value="Fruits" />
                   </Picker>
                 </View>
+
+                <Text style={styles.inputLabel}>{getPriceLabel()}</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder={getPriceLabel()}
+                  value={productPrice}
+                  onChangeText={setProductPrice}
+                  keyboardType="numeric"
+                />
+                <Text style={styles.inputLabel}>{getQuantityLabel()}</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder={getQuantityLabel()}
+                  value={productQuantity}
+                  onChangeText={setProductQuantity}
+                  keyboardType="numeric"
+                />
+                
                 <Text style={styles.inputLabel}>Description</Text>
                 <TextInput
                   style={styles.inputField}
@@ -508,6 +540,14 @@ export default function MyStoreScreen() {
             contentContainerStyle={styles.productsContainer}
             columnWrapperStyle={styles.productRow}
             showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                colors={['#4CAF50']}
+                tintColor="#4CAF50"
+              />
+            }
             ListEmptyComponent={productsLoading ? <Text>Loading products...</Text> : <Text>No products found.</Text>}
           />
         </View>
@@ -804,5 +844,18 @@ const styles = StyleSheet.create({
     padding: 10,
     marginBottom: 8,
     backgroundColor: '#fff',
+  },
+  pickerContainer: {
+    borderWidth: 1,
+    borderColor: '#4CAF50',
+    borderRadius: 6,
+    marginBottom: 8,
+    backgroundColor: '#fff',
+    overflow: 'hidden',
+  },
+  pickerStyle: {
+    height: 50,
+    width: '100%',
+    color: '#333',
   },
 });

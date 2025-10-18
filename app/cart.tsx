@@ -19,6 +19,16 @@ interface CartItem {
   user_email: string;
 }
 
+interface ProductDetail {
+  id: string;
+  name: string;
+  price: string;
+  quantity: string;
+  category: string;
+  description: string;
+  discount: string;
+  image_url: string;
+}
 
 const CartScreen: React.FC = () => {
   const navigation = useNavigation();
@@ -38,6 +48,11 @@ const CartScreen: React.FC = () => {
   const [savingAddress, setSavingAddress] = useState(false);
   const [showAddressDetails, setShowAddressDetails] = useState(false);
   const [selectedItems, setSelectedItems] = useState<{ [id: string]: boolean }>({});
+  
+  // Product detail modal states
+  const [showProductDetail, setShowProductDetail] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<ProductDetail | null>(null);
+  const [productReviews, setProductReviews] = useState<any[]>([]);
 
   useEffect(() => {
     const fetchCartAndAddress = async () => {
@@ -87,6 +102,75 @@ const CartScreen: React.FC = () => {
     };
     fetchCartAndAddress();
   }, [userEmail]);
+
+  const fetchProductDetail = async (productId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('my_products')
+        .select('*')
+        .eq('id', productId)
+        .single();
+      
+      if (error) {
+        Alert.alert('Error', 'Failed to load product details');
+        return;
+      }
+      
+      setSelectedProduct(data);
+      
+      // Get all order items for this specific product
+      const { data: orderItems, error: orderItemsError } = await supabase
+        .from('order_items')
+        .select('order_id, my_products!inner(id, name)')
+        .eq('product_id', productId);
+
+      if (orderItemsError || !orderItems || orderItems.length === 0) {
+        setProductReviews([]);
+        setShowProductDetail(true);
+        return;
+      }
+
+      // Get unique order IDs
+      const orderIds = [...new Set(orderItems.map((item: any) => item.order_id))];
+
+      // Get reviews for these orders
+      const { data: reviewsData, error: reviewsError } = await supabase
+        .from('reviews')
+        .select(`
+          *,
+          users!reviews_user_id_fkey (
+            full_name,
+            email
+          ),
+          orders!reviews_order_id_fkey (
+            id,
+            created_at
+          )
+        `)
+        .in('order_id', orderIds)
+        .order('created_at', { ascending: false });
+      
+      if (reviewsError) {
+        console.error('Error loading reviews:', reviewsError);
+        setProductReviews([]);
+      } else {
+        // Add product information to reviews
+        const reviewsWithProducts = (reviewsData || []).map((review: any) => {
+          const relatedOrderItems = orderItems.filter((item: any) => item.order_id === review.order_id);
+          return {
+            ...review,
+            order_items: relatedOrderItems
+          };
+        });
+        setProductReviews(reviewsWithProducts);
+      }
+      
+      setShowProductDetail(true);
+    } catch (error) {
+      console.error('Error in fetchProductDetail:', error);
+      Alert.alert('Error', 'Failed to load product details');
+    }
+  };
 
 
   const handleIncrease = async (id: string, currentQty: number) => {
@@ -150,20 +234,25 @@ const CartScreen: React.FC = () => {
           )}
         </View>
       </TouchableOpacity>
-      {item.image_url ? (
-        <Image source={{ uri: item.image_url }} style={styles.cartImage} />
-      ) : (
-        <View style={styles.cartImagePlaceholder}>
-          <FontAwesome5 name="box" size={28} color="#bbb" />
+      <TouchableOpacity
+        onPress={() => fetchProductDetail(item.product_id)}
+        style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
+      >
+        {item.image_url ? (
+          <Image source={{ uri: item.image_url }} style={styles.cartImage} />
+        ) : (
+          <View style={styles.cartImagePlaceholder}>
+            <FontAwesome5 name="box" size={28} color="#bbb" />
+          </View>
+        )}
+        <View style={{ flex: 1 }}>
+          <Text style={styles.cartName}>{item.name}</Text>
+          {item.discount !== null && item.discount !== undefined && item.discount !== 0 ? (
+            <Text style={styles.cartDesc}>Discount: {item.discount}%</Text>
+          ) : null}
+          <Text style={styles.cartPrice}>₱{item.price.toFixed(2)}</Text>
         </View>
-      )}
-      <View style={{ flex: 1 }}>
-        <Text style={styles.cartName}>{item.name}</Text>
-        {item.discount !== null && item.discount !== undefined && item.discount !== 0 ? (
-          <Text style={styles.cartDesc}>Discount: {item.discount}%</Text>
-        ) : null}
-        <Text style={styles.cartPrice}>₱{item.price.toFixed(2)}</Text>
-      </View>
+      </TouchableOpacity>
       <TouchableOpacity onPress={() => handleDecrease(item.id, item.quantity)} style={styles.qtyBtn}>
         <FontAwesome5 name="minus" size={16} color="#4CAF50" />
       </TouchableOpacity>
@@ -322,6 +411,135 @@ const CartScreen: React.FC = () => {
           </View>
         </>
       )}
+      
+      {/* Product Detail Modal */}
+      <Modal
+        visible={showProductDetail}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setShowProductDetail(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContainer}>
+            {selectedProduct && (
+              <ScrollView showsVerticalScrollIndicator={false}>
+                {/* Modal Header */}
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Product Details</Text>
+                  <TouchableOpacity 
+                    style={styles.closeButton}
+                    onPress={() => setShowProductDetail(false)}
+                  >
+                    <FontAwesome5 name="times" size={20} color="#666" />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Product Image */}
+                <View style={styles.productDetailImageContainer}>
+                  {selectedProduct.image_url ? (
+                    <Image 
+                      source={{ uri: selectedProduct.image_url }} 
+                      style={styles.productDetailImage}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View style={styles.placeholderImage}>
+                      <FontAwesome5 name="image" size={50} color="#ccc" />
+                      <Text style={styles.placeholderText}>No Image</Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* Product Info */}
+                <View style={styles.productDetailInfo}>
+                  <Text style={styles.productDetailName}>{selectedProduct.name}</Text>
+                  <View style={styles.productDetailRow}>
+                    <Text style={styles.productDetailLabel}>Price:</Text>
+                    <Text style={styles.productDetailPrice}>₱{selectedProduct.price}</Text>
+                  </View>
+                  <View style={styles.productDetailRow}>
+                    <Text style={styles.productDetailLabel}>Category:</Text>
+                    <Text style={styles.productDetailValue}>{selectedProduct.category}</Text>
+                  </View>
+                  <View style={styles.productDetailRow}>
+                    <Text style={styles.productDetailLabel}>Quantity:</Text>
+                    <Text style={styles.productDetailValue}>{selectedProduct.quantity}</Text>
+                  </View>
+                  {selectedProduct.discount && (
+                    <View style={styles.productDetailRow}>
+                      <Text style={styles.productDetailLabel}>Discount:</Text>
+                      <Text style={styles.productDetailDiscount}>{selectedProduct.discount}%</Text>
+                    </View>
+                  )}
+                  {selectedProduct.description && (
+                    <View style={styles.descriptionContainer}>
+                      <Text style={styles.productDetailLabel}>Description:</Text>
+                      <Text style={styles.productDescription}>{selectedProduct.description}</Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* Reviews Section */}
+                <View style={styles.reviewsSection}>
+                  <View style={styles.reviewsHeader}>
+                    <Text style={styles.reviewsTitle}>Customer Reviews</Text>
+                    <Text style={styles.reviewsCount}>({productReviews.length} {productReviews.length === 1 ? 'review' : 'reviews'})</Text>
+                  </View>
+                  
+                  {productReviews.length > 0 ? (
+                    <View style={styles.reviewsList}>
+                      {productReviews.map((review, index) => (
+                        <View key={review.id || index} style={styles.reviewItem}>
+                          <View style={styles.reviewHeader}>
+                            <View style={styles.reviewUserInfo}>
+                              <View style={styles.reviewAvatar}>
+                                <FontAwesome5 name="user" size={16} color="#fff" />
+                              </View>
+                              <View>
+                                <Text style={styles.reviewUserName}>
+                                  {review.users?.full_name || 'Anonymous User'}
+                                </Text>
+                                <View style={styles.reviewRating}>
+                                  {[1, 2, 3, 4, 5].map((star) => (
+                                    <FontAwesome5
+                                      key={star}
+                                      name="star"
+                                      size={12}
+                                      color={star <= review.rating ? "#FFD700" : "#E0E0E0"}
+                                      solid
+                                      style={{ marginRight: 2 }}
+                                    />
+                                  ))}
+                                </View>
+                              </View>
+                            </View>
+                            <Text style={styles.reviewDate}>
+                              {new Date(review.created_at).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric'
+                              })}
+                            </Text>
+                          </View>
+                          {review.comment && (
+                            <Text style={styles.reviewComment}>{review.comment}</Text>
+                          )}
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <View style={styles.noReviewsContainer}>
+                      <FontAwesome5 name="star-half-alt" size={40} color="#E0E0E0" />
+                      <Text style={styles.noReviewsText}>No reviews yet</Text>
+                      <Text style={styles.noReviewsSubtext}>Be the first to review this product!</Text>
+                    </View>
+                  )}
+                </View>
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -529,6 +747,192 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: 'bold',
     fontSize: 16,
+  },
+  // Product Detail Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 20,
+    margin: 20,
+    maxHeight: '80%',
+    width: '90%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  closeButton: {
+    padding: 8,
+  },
+  productDetailImageContainer: {
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  productDetailImage: {
+    width: 200,
+    height: 200,
+    borderRadius: 12,
+    backgroundColor: '#f5f5f5',
+  },
+  placeholderImage: {
+    width: 200,
+    height: 200,
+    borderRadius: 12,
+    backgroundColor: '#f5f5f5',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  placeholderText: {
+    marginTop: 8,
+    color: '#ccc',
+    fontSize: 14,
+  },
+  productDetailInfo: {
+    marginBottom: 20,
+  },
+  productDetailName: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  productDetailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f5f5f5',
+  },
+  productDetailLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#666',
+  },
+  productDetailPrice: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#4CAF50',
+  },
+  productDetailValue: {
+    fontSize: 16,
+    color: '#333',
+  },
+  productDetailDiscount: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#f44336',
+  },
+  descriptionContainer: {
+    marginTop: 16,
+  },
+  productDescription: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+    marginTop: 8,
+  },
+  // Reviews Section Styles
+  reviewsSection: {
+    marginTop: 20,
+    paddingTop: 20,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+  },
+  reviewsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  reviewsTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginRight: 8,
+  },
+  reviewsCount: {
+    fontSize: 14,
+    color: '#666',
+  },
+  reviewsList: {
+    gap: 16,
+  },
+  reviewItem: {
+    backgroundColor: '#f8f9fa',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  reviewHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
+  reviewUserInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  reviewAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#4CAF50',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  reviewUserName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 4,
+  },
+  reviewRating: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  reviewDate: {
+    fontSize: 12,
+    color: '#999',
+  },
+  reviewComment: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
+  noReviewsContainer: {
+    alignItems: 'center',
+    paddingVertical: 40,
+  },
+  noReviewsText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#999',
+    marginTop: 12,
+  },
+  noReviewsSubtext: {
+    fontSize: 14,
+    color: '#ccc',
+    marginTop: 4,
   },
 });
 
