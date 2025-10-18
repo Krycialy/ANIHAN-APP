@@ -2,6 +2,7 @@
   "expo": {
     "name": "anihanv2",
     "slug": "anihanv2",
+    "owner": "krycialy",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/logoicon.jpg",
@@ -61,7 +62,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "7a4d0251-7463-453b-9bfe-7291730ce523"
+        "projectId": "f016a612-4410-4d31-840d-86bde402f868"
       }
     }
   }
