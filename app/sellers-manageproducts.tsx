@@ -1621,13 +1621,15 @@ export default function SellersProfileScreen() {
                         selectedValue={selectedRiderId}
                         onValueChange={(itemValue) => setSelectedRiderId(itemValue)}
                         style={styles.picker}
+                        dropdownIconColor="#000"
                       >
-                        <Picker.Item label="Select a rider..." value="" />
+                        <Picker.Item label="Select a rider..." value="" color="#999" />
                         {riders.map((rider) => (
                           <Picker.Item 
                             key={rider.id} 
                             label={`${rider.name} (${rider.vehicle_type})`} 
-                            value={rider.id} 
+                            value={rider.id}
+                            color="#000"
                           />
                         ))}
                       </Picker>
@@ -1721,13 +1723,14 @@ export default function SellersProfileScreen() {
                 <Picker
                   selectedValue={newRiderVehicleType}
                   onValueChange={(itemValue) => setNewRiderVehicleType(itemValue)}
-                  style={styles.picker}
+                  style={styles.vehiclePicker}
+                  dropdownIconColor="#000"
                 >
-                  <Picker.Item label="Motorcycle" value="motorcycle" />
-                  <Picker.Item label="Bicycle" value="bicycle" />
-                  <Picker.Item label="Car" value="car" />
-                  <Picker.Item label="Tricycle" value="tricycle" />
-                  <Picker.Item label="Jeepney" value="jeepney" />
+                  <Picker.Item label="Motorcycle" value="motorcycle" color="#000" />
+                  <Picker.Item label="Bicycle" value="bicycle" color="#000" />
+                  <Picker.Item label="Car" value="car" color="#000" />
+                  <Picker.Item label="Tricycle" value="tricycle" color="#000" />
+                  <Picker.Item label="Jeepney" value="jeepney" color="#000" />
                 </Picker>
               </View>
             </View>
@@ -2637,6 +2640,8 @@ const styles = StyleSheet.create({
   picker: {
     height: 50,
     fontSize: 16,
+    color: '#000',
+    backgroundColor: '#fff',
   },
   noRidersContainer: {
     padding: 20,
@@ -2704,6 +2709,13 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: '#fff',
     marginBottom: 16,
+    overflow: 'hidden',
+  },
+  vehiclePicker: {
+    height: 50,
+    fontSize: 16,
+    color: '#000',
+    backgroundColor: '#fff',
   },
   addRiderModalButtons: {
     flexDirection: 'row',
