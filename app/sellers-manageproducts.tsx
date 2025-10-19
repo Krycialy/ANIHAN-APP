@@ -1698,6 +1698,7 @@ export default function SellersProfileScreen() {
                 value={newRiderName}
                 onChangeText={setNewRiderName}
                 placeholder="Enter rider's full name"
+                placeholderTextColor="#666"
                 autoCapitalize="words"
               />
             </View>
@@ -1709,6 +1710,7 @@ export default function SellersProfileScreen() {
                 value={newRiderPhone}
                 onChangeText={setNewRiderPhone}
                 placeholder="Enter rider's phone number"
+                placeholderTextColor="#666"
                 keyboardType="phone-pad"
               />
             </View>
@@ -2591,6 +2593,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 16,
     backgroundColor: '#fff',
+    color: '#000',
   },
   deliveryInputFocused: {
     borderColor: '#4CAF50',

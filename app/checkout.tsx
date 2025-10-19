@@ -787,6 +787,7 @@ const CheckoutScreen = () => {
         <TextInput
           style={styles.messageInput}
           placeholder="Leave a Message"
+          placeholderTextColor="#999"
           value={message}
           onChangeText={setMessage}
           multiline
@@ -1145,6 +1146,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderWidth: 1,
     borderColor: '#eee',
+    color: '#000',
   },
 
   summaryBox: {

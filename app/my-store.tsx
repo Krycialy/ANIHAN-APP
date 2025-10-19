@@ -470,6 +470,7 @@ export default function MyStoreScreen() {
                 <TextInput
                   style={styles.inputField}
                   placeholder="Product Name"
+                  placeholderTextColor="#999"
                   value={productName}
                   onChangeText={setProductName}
                 />
@@ -495,6 +496,7 @@ export default function MyStoreScreen() {
                 <TextInput
                   style={styles.inputField}
                   placeholder={getPriceLabel()}
+                  placeholderTextColor="#999"
                   value={productPrice}
                   onChangeText={setProductPrice}
                   keyboardType="numeric"
@@ -503,6 +505,7 @@ export default function MyStoreScreen() {
                 <TextInput
                   style={styles.inputField}
                   placeholder={getQuantityLabel()}
+                  placeholderTextColor="#999"
                   value={productQuantity}
                   onChangeText={setProductQuantity}
                   keyboardType="numeric"
@@ -512,6 +515,7 @@ export default function MyStoreScreen() {
                 <TextInput
                   style={[styles.inputField, styles.descriptionField]}
                   placeholder="Description"
+                  placeholderTextColor="#999"
                   value={productDescription}
                   onChangeText={setProductDescription}
                   multiline={true}
@@ -522,6 +526,7 @@ export default function MyStoreScreen() {
                 <TextInput
                   style={styles.inputField}
                   placeholder="Discount"
+                  placeholderTextColor="#999"
                   value={productDiscount}
                   onChangeText={setProductDiscount}
                   keyboardType="numeric"
@@ -848,6 +853,7 @@ const styles = StyleSheet.create({
     padding: 10,
     marginBottom: 8,
     backgroundColor: '#fff',
+    color: '#000',
   },
   descriptionField: {
     height: 100,

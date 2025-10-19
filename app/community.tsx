@@ -852,6 +852,7 @@ export default function CommunityScreen() {
             <TextInput
               style={styles.postInput}
               placeholder="What's on your mind?"
+              placeholderTextColor="#999"
               value={postContent}
               onChangeText={setPostContent}
               multiline
@@ -950,6 +951,7 @@ export default function CommunityScreen() {
               <TextInput
                 style={[styles.modalInput, { height: 100, textAlignVertical: 'top' }]}
                 placeholder="Enter your barter message..."
+                placeholderTextColor="#999"
                 value={barterMessage}
                 onChangeText={setBarterMessage}
                 multiline
@@ -1006,6 +1008,7 @@ export default function CommunityScreen() {
               <TextInput
                 style={[styles.modalInput, { height: 80, textAlignVertical: 'top' }]}
                 placeholder="Write a comment..."
+                placeholderTextColor="#999"
                 value={commentContent}
                 onChangeText={setCommentContent}
                 multiline
@@ -1179,6 +1182,7 @@ export default function CommunityScreen() {
             <TextInput
               style={styles.modalInput}
               placeholder="Community Name"
+              placeholderTextColor="#999"
               value={communityName}
               onChangeText={setCommunityName}
             />
@@ -1445,6 +1449,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     minHeight: 80,
     textAlignVertical: 'top',
+    color: '#000',
   },
   postButton: {
     backgroundColor: '#4CAF50',
@@ -1588,6 +1593,7 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 20,
     fontSize: 16,
+    color: '#000',
   },
   modalActions: {
     flexDirection: 'row',
