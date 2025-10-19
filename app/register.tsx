@@ -158,7 +158,7 @@ export default function RegisterScreen() {
             municipality: municipality,
             address: address.trim(),
             phone_number: phoneNumber.trim(),
-            email: emailAddress.trim() === '' ? '' : emailAddress.trim(),
+            email: emailAddress.trim() === '' ? null : emailAddress.trim(),
             password_hash: hashedPassword,
             created_at: new Date().toISOString(),
           }

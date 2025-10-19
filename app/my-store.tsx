@@ -301,16 +301,14 @@ export default function MyStoreScreen() {
         return;
       }
       const currentUser = JSON.parse(currentUserString);
-      const { data: userData, error: userError } = await supabase
-        .from('users')
-        .select('id')
-        .eq('email', currentUser.email)
-        .single();
-      if (userError || !userData) {
+      
+      // Use the user ID directly from the stored session
+      const userId = currentUser.id;
+      
+      if (!userId) {
         Alert.alert('Error', 'Could not find user id.');
         return;
       }
-      const userId = userData.id;
 
       let storeId = '';
       if (storeData && storeData.id) {
@@ -687,19 +685,27 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#f0f0f0',
     paddingTop: 16,
+    flexWrap: 'wrap',
+    gap: 12,
   },
   statItem: {
     alignItems: 'center',
+    flex: 1,
+    minWidth: 80,
+    paddingHorizontal: 4,
   },
   statValue: {
-    fontSize: 18,
+    fontSize: 14,
     fontWeight: 'bold',
     color: '#4CAF50',
     marginBottom: 4,
+    textAlign: 'center',
+    flexWrap: 'wrap',
   },
   statLabel: {
     fontSize: 12,
     color: '#666',
+    textAlign: 'center',
   },
   quickActions: {
     backgroundColor: '#fff',

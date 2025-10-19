@@ -34,6 +34,7 @@ interface Product {
   image_url?: string;
   rating?: number;
   reviewCount?: number;
+  store_name?: string;
 }
 
 interface ProductDetail {
@@ -45,6 +46,9 @@ interface ProductDetail {
   description: string;
   discount: string;
   image_url: string;
+  store?: {
+    store_name: string;
+  };
 }
 
 export default function HomeScreen() {
@@ -146,7 +150,10 @@ export default function HomeScreen() {
     try {
       const { data, error } = await supabase
         .from('my_products')
-        .select('*')
+        .select(`
+          *,
+          store:"store-owner"!store_id(store_name)
+        `)
         .eq('id', productId)
         .single();
       
@@ -265,13 +272,13 @@ export default function HomeScreen() {
         }
 
         const currentUser = JSON.parse(currentUserString);
-        console.log('✅ Found saved user data:', currentUser.email);
+        console.log('✅ Found saved user data:', currentUser.email || currentUser.phoneNumber || currentUser.id);
 
-        // Verify user still exists in database
+        // Verify user still exists in database using ID (more reliable than email)
         const { data, error } = await supabase
           .from('users')
           .select('id, email, full_name')
-          .eq('email', currentUser.email)
+          .eq('id', currentUser.id)
           .single();
 
         if (error || !data) {
@@ -380,7 +387,7 @@ export default function HomeScreen() {
     try {
       const { data: allProducts, error } = await supabase
         .from('my_products')
-        .select('id, name, price, image_url, description, category')
+        .select('id, name, price, image_url, description, category, store_id')
         .limit(20);
 
       if (error) {
@@ -393,6 +400,17 @@ export default function HomeScreen() {
         const productsWithRatings = await Promise.all(
           allProducts.map(async (product) => {
             try {
+              // Get store name
+              let storeName = '';
+              if (product.store_id) {
+                const { data: storeData } = await supabase
+                  .from('store-owner')
+                  .select('store_name')
+                  .eq('id', product.store_id)
+                  .single();
+                storeName = storeData?.store_name || '';
+              }
+              
               // Get all order items for this product
               const { data: orderItems, error: orderItemsError } = await supabase
                 .from('order_items')
@@ -410,7 +428,8 @@ export default function HomeScreen() {
                   category: product.category,
                   rating: undefined,
                   reviewCount: 0,
-                  isFavorite: false
+                  isFavorite: false,
+                  store_name: storeName
                 };
               }
 
@@ -434,7 +453,8 @@ export default function HomeScreen() {
                   category: product.category,
                   rating: undefined,
                   reviewCount: 0,
-                  isFavorite: false
+                  isFavorite: false,
+                  store_name: storeName
                 };
               }
               
@@ -452,10 +472,21 @@ export default function HomeScreen() {
                 category: product.category,
                 rating: averageRating,
                 reviewCount: reviews.length,
-                isFavorite: false
+                isFavorite: false,
+                store_name: storeName
               };
             } catch (err) {
               console.error('Error getting reviews for product:', product.id, err);
+              // Try to get store name even if reviews fail
+              let storeName = '';
+              if (product.store_id) {
+                const { data: storeData } = await supabase
+                  .from('store-owner')
+                  .select('store_name')
+                  .eq('id', product.store_id)
+                  .single();
+                storeName = storeData?.store_name || '';
+              }
               return {
                 id: product.id,
                 name: product.name,
@@ -466,7 +497,8 @@ export default function HomeScreen() {
                 category: product.category,
                 rating: undefined,
                 reviewCount: 0,
-                isFavorite: false
+                isFavorite: false,
+                store_name: storeName
               };
             }
           })
@@ -527,7 +559,7 @@ export default function HomeScreen() {
         .from('add_to_cart')
         .select('id, quantity')
         .eq('product_id', productId)
-        .eq('user_email', currentUser.email)
+        .eq('user_id', currentUser.id)
         .single();
 
       if (checkError && checkError.code !== 'PGRST116') {
@@ -562,7 +594,8 @@ export default function HomeScreen() {
             description: product.description || '',
             discount: product.discount ? parseFloat(product.discount.toString()) : null,
             image_url: product.image_url || '',
-            user_email: currentUser.email
+            user_email: currentUser.email || null,
+            user_id: currentUser.id
           }]);
 
         if (insertError) {
@@ -596,6 +629,12 @@ export default function HomeScreen() {
           )}
         </View>
         <Text style={styles.recommendationProductName} numberOfLines={2}>{product.name}</Text>
+        {product.store_name && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+            <FontAwesome5 name="store" size={9} color="#4CAF50" style={{ marginRight: 3 }} />
+            <Text style={{ fontSize: 10, color: '#4CAF50', fontWeight: '500' }} numberOfLines={1}>{product.store_name}</Text>
+          </View>
+        )}
         <Text style={styles.recommendationProductPrice}>
           ₱{product.price ? Number(product.price).toFixed(2) : '0.00'}{getPriceUnit(product.category)}
         </Text>
@@ -982,6 +1021,15 @@ export default function HomeScreen() {
                     </Text>
                   </View>
 
+                  {selectedProduct.store?.store_name && (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+                      <Ionicons name="storefront-outline" size={16} color="#4CAF50" style={{ marginRight: 6 }} />
+                      <Text style={{ fontSize: 14, color: '#666' }}>
+                        Store: <Text style={{ fontWeight: '600', color: '#4CAF50' }}>{selectedProduct.store.store_name}</Text>
+                      </Text>
+                    </View>
+                  )}
+
                   {selectedProduct.discount && selectedProduct.discount !== '0' && (
                     <View style={styles.detailsDiscount}>
                       <Text style={styles.detailsDiscountText}>Discount: {selectedProduct.discount}%</Text>
@@ -1093,7 +1141,8 @@ export default function HomeScreen() {
                           description: selectedProduct.description || '',
                           discount: selectedProduct.discount ? parseFloat(selectedProduct.discount) : null,
                           image_url: selectedProduct.image_url,
-                          user_email: currentUser.email,
+                          user_email: currentUser.email || null,
+                          user_id: currentUser.id
                         }]);
 
                       if (error) {

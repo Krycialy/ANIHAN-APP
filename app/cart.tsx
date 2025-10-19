@@ -17,6 +17,7 @@ interface CartItem {
   discount: number | null;
   image_url: string;
   user_email: string;
+  store_name?: string | null;
 }
 
 interface ProductDetail {
@@ -28,6 +29,9 @@ interface ProductDetail {
   description: string;
   discount: string;
   image_url: string;
+  store?: {
+    store_name: string;
+  };
 }
 
 const CartScreen: React.FC = () => {
@@ -71,27 +75,46 @@ const CartScreen: React.FC = () => {
     const fetchCartAndAddress = async () => {
       setLoading(true);
       let email = userEmail;
-      if (!email) {
-        const userStr = await AsyncStorage.getItem('currentUser');
-        if (userStr) {
-          const userObj = JSON.parse(userStr);
-          email = userObj.email;
-          setUserEmail(email);
-        }
+      let userId = '';
+      
+      const userStr = await AsyncStorage.getItem('currentUser');
+      if (userStr) {
+        const userObj = JSON.parse(userStr);
+        email = userObj.email;
+        userId = userObj.id;
+        setUserEmail(email || userId);
       }
-      if (!email) {
+      
+      if (!userId) {
         setCartItems([]);
         setUserAddress('');
         setLoading(false);
         return;
       }
+      
       const { data: cartData, error: cartError } = await supabase
         .from('add_to_cart')
         .select('*')
-        .eq('user_email', email);
+        .eq('user_id', userId);
 
       if (!cartError && cartData) {
-        setCartItems(cartData);
+        // Fetch store information for each cart item
+        const cartWithStores = await Promise.all(
+          cartData.map(async (item) => {
+            const { data: productData } = await supabase
+              .from('my_products')
+              .select('store:"store-owner"!store_id(store_name)')
+              .eq('id', item.product_id)
+              .single();
+            
+            const storeData = productData as any;
+            return {
+              ...item,
+              store_name: storeData?.store?.store_name || null
+            };
+          })
+        );
+        setCartItems(cartWithStores);
       } else {
         setCartItems([]);
       }
@@ -120,7 +143,10 @@ const CartScreen: React.FC = () => {
     try {
       const { data, error } = await supabase
         .from('my_products')
-        .select('*')
+        .select(`
+          *,
+          store:"store-owner"!store_id(store_name)
+        `)
         .eq('id', productId)
         .single();
       
@@ -260,6 +286,12 @@ const CartScreen: React.FC = () => {
         )}
         <View style={{ flex: 1 }}>
           <Text style={styles.cartName}>{item.name}</Text>
+          {item.store_name && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+              <FontAwesome5 name="store" size={10} color="#4CAF50" style={{ marginRight: 4 }} />
+              <Text style={{ fontSize: 11, color: '#4CAF50', fontWeight: '500' }}>{item.store_name}</Text>
+            </View>
+          )}
           {item.discount !== null && item.discount !== undefined && item.discount !== 0 ? (
             <Text style={styles.cartDesc}>Discount: {item.discount}%</Text>
           ) : null}
@@ -429,67 +461,85 @@ const CartScreen: React.FC = () => {
       <Modal
         visible={showProductDetail}
         animationType="slide"
-        transparent={true}
+        transparent={false}
         onRequestClose={() => setShowProductDetail(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            {selectedProduct && (
-              <ScrollView showsVerticalScrollIndicator={false}>
-                {/* Modal Header */}
-                <View style={styles.modalHeader}>
-                  <Text style={styles.modalTitle}>Product Details</Text>
-                  <TouchableOpacity 
-                    style={styles.closeButton}
-                    onPress={() => setShowProductDetail(false)}
-                  >
-                    <FontAwesome5 name="times" size={20} color="#666" />
-                  </TouchableOpacity>
-                </View>
+        {selectedProduct && (
+          <View style={{ flex: 1, backgroundColor: '#fff' }}>
+            {/* Header */}
+            <View style={styles.detailsHeader}>
+              <TouchableOpacity
+                onPress={() => setShowProductDetail(false)}
+                style={styles.backButton}
+              >
+                <FontAwesome5 name="arrow-left" size={22} color="#fff" />
+              </TouchableOpacity>
+              <Text style={styles.detailsHeaderText}>Product Details</Text>
+            </View>
 
+            <View style={{ flex: 1 }}>
+              <ScrollView contentContainerStyle={{ paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
                 {/* Product Image */}
-                <View style={styles.productDetailImageContainer}>
+                <View style={{ backgroundColor: '#fff', alignItems: 'center', paddingBottom: 8 }}>
                   {selectedProduct.image_url ? (
-                    <Image 
-                      source={{ uri: selectedProduct.image_url }} 
-                      style={styles.productDetailImage}
-                      resizeMode="cover"
+                    <Image
+                      source={{ uri: selectedProduct.image_url }}
+                      style={{ width: 400, height: 300, backgroundColor: '#fff' }}
+                      resizeMode="contain"
                     />
                   ) : (
-                    <View style={styles.placeholderImage}>
+                    <View style={{ width: 400, height: 300, backgroundColor: '#f5f5f5', justifyContent: 'center', alignItems: 'center' }}>
                       <FontAwesome5 name="image" size={50} color="#ccc" />
-                      <Text style={styles.placeholderText}>No Image</Text>
+                      <Text style={{ marginTop: 8, color: '#ccc', fontSize: 14 }}>No Image</Text>
                     </View>
                   )}
                 </View>
 
-                {/* Product Info */}
-                <View style={styles.productDetailInfo}>
-                  <Text style={styles.productDetailName}>{selectedProduct.name}</Text>
-                  <View style={styles.productDetailRow}>
-                    <Text style={styles.productDetailLabel}>Price:</Text>
-                    <Text style={styles.productDetailPrice}>₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}</Text>
+                {/* Product Info Card */}
+                <View style={styles.detailsCardShopee}>
+                  <View style={styles.detailsRowShopee}>
+                    <Text
+                      numberOfLines={2}
+                      style={{ fontSize: 20, fontWeight: 'bold', color: '#222', flex: 1, marginRight: 8 }}
+                    >
+                      {selectedProduct.name}
+                    </Text>
+                    <Text
+                      style={{ color: '#FF5722', fontWeight: 'bold', fontSize: 22, marginLeft: 4, marginTop: 2 }}
+                    >
+                      ₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}
+                    </Text>
                   </View>
-                  <View style={styles.productDetailRow}>
-                    <Text style={styles.productDetailLabel}>Category:</Text>
-                    <Text style={styles.productDetailValue}>{selectedProduct.category}</Text>
-                  </View>
-                  <View style={styles.productDetailRow}>
-                    <Text style={styles.productDetailLabel}>Quantity:</Text>
-                    <Text style={styles.productDetailValue}>{selectedProduct.quantity}</Text>
-                  </View>
-                  {selectedProduct.discount && (
-                    <View style={styles.productDetailRow}>
-                      <Text style={styles.productDetailLabel}>Discount:</Text>
-                      <Text style={styles.productDetailDiscount}>{selectedProduct.discount}%</Text>
+
+                  {selectedProduct.store?.store_name && (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+                      <FontAwesome5 name="store" size={14} color="#4CAF50" style={{ marginRight: 6 }} />
+                      <Text style={{ fontSize: 14, color: '#666' }}>
+                        Store: <Text style={{ fontWeight: '600', color: '#4CAF50' }}>{selectedProduct.store.store_name}</Text>
+                      </Text>
                     </View>
                   )}
-                  {selectedProduct.description && (
-                    <View style={styles.descriptionContainer}>
-                      <Text style={styles.productDetailLabel}>Description:</Text>
-                      <Text style={styles.productDescription}>{selectedProduct.description}</Text>
+
+                  {selectedProduct.discount && selectedProduct.discount !== '0' && (
+                    <View style={{ backgroundColor: '#FFEBEE', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, alignSelf: 'flex-start', marginTop: 8 }}>
+                      <Text style={{ color: '#f44336', fontWeight: 'bold', fontSize: 14 }}>Discount: {selectedProduct.discount}%</Text>
                     </View>
                   )}
+                </View>
+
+                {/* Description Section */}
+                <View style={{
+                  backgroundColor: '#fff',
+                  marginTop: 10,
+                  paddingHorizontal: 18,
+                  paddingVertical: 10,
+                  borderTopWidth: 1,
+                  borderColor: '#f0f0f0',
+                }}>
+                  <Text style={{ fontWeight: 'bold', fontSize: 15, color: '#222', marginBottom: 6 }}>
+                    Product Description
+                  </Text>
+                  <Text style={{ fontSize: 15, color: '#444' }}>{selectedProduct.description || 'No description available'}</Text>
                 </View>
 
                 {/* Reviews Section */}
@@ -549,9 +599,32 @@ const CartScreen: React.FC = () => {
                   )}
                 </View>
               </ScrollView>
-            )}
+
+              {/* Action Bar */}
+              <View style={styles.detailsActionBar}>
+                <TouchableOpacity
+                  style={styles.addCartButton}
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    Alert.alert('Already in Cart', 'This item is already in your cart!');
+                  }}
+                >
+                  <FontAwesome5 name="check-circle" size={18} color="#fff" style={{ marginRight: 8 }} />
+                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 }}>In Cart</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.buyNowButton}
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    setShowProductDetail(false);
+                  }}
+                >
+                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 }}>Close</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
           </View>
-        </View>
+        )}
       </Modal>
     </View>
   );
@@ -946,6 +1019,75 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#ccc',
     marginTop: 4,
+  },
+  // Product Detail Modal Styles (matching category.tsx)
+  detailsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#4CAF50',
+    paddingTop: 8,
+    paddingBottom: 16,
+    paddingHorizontal: 16,
+  },
+  detailsHeaderText: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#fff',
+    flex: 1,
+    textAlign: 'center',
+    marginRight: 32,
+  },
+  backButton: {
+    padding: 8,
+    marginRight: 8,
+  },
+  detailsCardShopee: {
+    backgroundColor: '#fff',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderColor: '#f0f0f0',
+  },
+  detailsRowShopee: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  detailsActionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 65,
+    backgroundColor: '#fff',
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopWidth: 1,
+    borderColor: '#eee',
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  addCartButton: {
+    flex: 1,
+    backgroundColor: '#4CAF50',
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 48,
+    marginRight: 6,
+    flexDirection: 'row',
+  },
+  buyNowButton: {
+    flex: 1,
+    backgroundColor: '#FF5722',
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 48,
+    marginLeft: 6,
+    flexDirection: 'row',
   },
 });
 

@@ -112,7 +112,7 @@ export default function MessageScreen() {
     const encrypted = await encryptMessage(input);
     const { error: insertError } = await supabase.from('messages').insert([
       {
-        sender_email: currentUser.email,
+        sender_email: currentUser.email || currentUser.phoneNumber || currentUser.id,
         sender_name: currentUser.fullName,
         receiver_name: friendName,
         content: encrypted,
@@ -122,7 +122,7 @@ export default function MessageScreen() {
       setMessages(prev => [
         ...prev,
         {
-          sender_email: currentUser.email,
+          sender_email: currentUser.email || currentUser.phoneNumber || currentUser.id,
           sender_name: currentUser.fullName,
           receiver_name: friendName,
           content: encrypted,

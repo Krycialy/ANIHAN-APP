@@ -104,15 +104,23 @@ export default function NotificationScreen() {
       // Clear notifications at the start of each fetch
       setNotifications([]);
       
-      if (!userEmail && !userFullName) {
+      if (!userFullName) {
         setNotifications([]);
         setLoading(false);
         return;
       }
+      
       let query = supabase.from('chat').select('id, user_name, friend_name, status, created_at');
+      
+      // Build the query condition - use both email and fullName, but handle null email
+      let queryCondition = `friend_name.eq.${userFullName},user_name.eq.${userFullName}`;
+      if (userEmail) {
+        queryCondition += `,friend_name.eq.${userEmail},user_name.eq.${userEmail}`;
+      }
+      
       if (activeTab === 'friend_request') {
         // Show ALL friend requests (pending, accepted, denied) in friend request tab
-        query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName},user_name.eq.${userEmail},user_name.eq.${userFullName}`);
+        query = query.or(queryCondition);
         const { data, error } = await query;
         if (!error && data) {
           // Only set friend requests, no store notifications for this tab
@@ -125,7 +133,7 @@ export default function NotificationScreen() {
         setNotifications(storeNotifications);
       } else {
         // For "all" tab, combine store notifications with all friend requests
-        query = query.or(`friend_name.eq.${userEmail},friend_name.eq.${userFullName},user_name.eq.${userEmail},user_name.eq.${userFullName}`);
+        query = query.or(queryCondition);
         const { data, error } = await query;
         const friendNotifications = (!error && data) ? data : [];
         

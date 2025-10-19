@@ -51,13 +51,13 @@ export default function OnboardingScreen() {
         }
 
         const currentUser = JSON.parse(currentUserString);
-        console.log('✅ Found saved user in onboarding:', currentUser.email);
+        console.log('✅ Found saved user in onboarding:', currentUser.email || currentUser.phoneNumber || currentUser.id);
 
-        // Verify user still exists in database
+        // Verify user still exists in database using ID (more reliable than email)
         const { data, error } = await supabase
           .from('users')
           .select('id, email, full_name')
-          .eq('email', currentUser.email)
+          .eq('id', currentUser.id)
           .single();
 
         if (error || !data) {

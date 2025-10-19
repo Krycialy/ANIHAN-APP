@@ -210,7 +210,7 @@ export default function BuyAgainScreen() {
         .from('add_to_cart')
         .select('id, quantity')
         .eq('product_id', product.product_id)
-        .eq('user_email', userData.email)
+        .eq('user_id', userData.id)
         .maybeSingle();
 
       if (checkError) {
@@ -248,7 +248,8 @@ export default function BuyAgainScreen() {
             description: product.description,
             discount: product.discount,
             image_url: product.image_url,
-            user_email: userData.email,
+            user_email: userData.email || null,
+            user_id: userData.id,
             quantity: 1,
             created_at: new Date().toISOString()
           });

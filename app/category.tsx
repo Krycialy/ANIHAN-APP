@@ -30,6 +30,9 @@ interface DBProduct {
   discount: string;
   image_url: string;
   ratings?: number; 
+  store?: {
+    store_name: string;
+  };
 }
 
 export interface CategoryItem {
@@ -135,7 +138,10 @@ const CategoryScreen: React.FC = () => {
     setLoading(true);
     setSelectedCategory(category);
     setModalVisible(true);
-    let query = supabase.from('my_products').select('*');
+    let query = supabase.from('my_products').select(`
+      *,
+      store:"store-owner"!store_id(store_name)
+    `);
 
     // Handle "All" category to fetch all products
     if (category !== 'All') {
@@ -401,6 +407,15 @@ const CategoryScreen: React.FC = () => {
                     </Text>
                   </View>
 
+                  {selectedProduct.store?.store_name && (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+                      <FontAwesome5 name="store" size={14} color="#4CAF50" style={{ marginRight: 6 }} />
+                      <Text style={{ fontSize: 14, color: '#666' }}>
+                        Store: <Text style={{ fontWeight: '600', color: '#4CAF50' }}>{selectedProduct.store.store_name}</Text>
+                      </Text>
+                    </View>
+                  )}
+
                   {selectedProduct.discount && selectedProduct.discount !== '0' && (
                     <View style={styles.detailsDiscount}>
                       <Text style={styles.detailsDiscountText}>Discount: {selectedProduct.discount}%</Text>
@@ -601,20 +616,18 @@ const CategoryScreen: React.FC = () => {
                     });
                     return;
                   }
-                  let emailToUse = userEmail;
-                  if (!emailToUse) {
-                    try {
-                      const userStr = await AsyncStorage.getItem('currentUser');
-                      if (userStr) {
-                        const userObj = JSON.parse(userStr);
-                        if (userObj && userObj.email) {
-                          emailToUse = userObj.email;
-                          setUserEmail(userObj.email);
-                        }
-                      }
-                    } catch (e) {}
-                  }
-                  if (!emailToUse) {
+                  let currentUserId = '';
+                  let currentUserEmail = '';
+                  try {
+                    const userStr = await AsyncStorage.getItem('currentUser');
+                    if (userStr) {
+                      const userObj = JSON.parse(userStr);
+                      currentUserId = userObj.id;
+                      currentUserEmail = userObj.email;
+                    }
+                  } catch (e) {}
+                  
+                  if (!currentUserId) {
                     setCartSuccessMessage('User not logged in.');
                     setShowCartSuccessModal(true);
                     cartSuccessFadeAnim.setValue(0);
@@ -644,7 +657,8 @@ const CategoryScreen: React.FC = () => {
                         description: selectedProduct!.description,
                         discount: selectedProduct!.discount ? Number(selectedProduct!.discount) : null,
                         image_url: selectedProduct!.image_url,
-                        user_email: emailToUse,
+                        user_email: currentUserEmail || null,
+                        user_id: currentUserId,
                       },
                     ]);
                   setQuantityModalVisible(false);

@@ -406,7 +406,7 @@ const CheckoutScreen = () => {
         return;
       }
       const currentUser = JSON.parse(currentUserStr);
-      if (!currentUser.email || !currentUser.id) {
+      if (!currentUser.id) {
         Alert.alert("Error", "User info missing. Please log in again.");
         return;
       }
@@ -531,7 +531,7 @@ const CheckoutScreen = () => {
         const { error: deleteCartError } = await supabase
           .from('add_to_cart')
           .delete()
-          .eq('user_email', currentUser.email);
+          .eq('user_id', currentUser.id);
         if (deleteCartError) {
           console.error(deleteCartError);
         }

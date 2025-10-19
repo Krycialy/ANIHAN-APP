@@ -154,8 +154,9 @@ export default function HomeScreen() {
         // Fetch order items for revenue and transaction calculations
         const { data: orderItems, error: orderItemsError } = await supabase
           .from('order_items')
-          .select('id, product_id, order_id')
-          .in('product_id', myProductIds);
+          .select('id, product_id, order_id, orders!inner(status)')
+          .in('product_id', myProductIds)
+          .not('orders.status', 'in', '(declined,cancelled)');
 
         if (orderItemsError || !orderItems) {
           console.error('Error fetching order items:', orderItemsError);
@@ -174,8 +175,9 @@ export default function HomeScreen() {
         if (orderIds.length > 0) {
           const { data: orders, error: ordersError } = await supabase
             .from('orders')
-            .select('id, total')
-            .in('id', orderIds);
+            .select('id, total, status')
+            .in('id', orderIds)
+            .not('status', 'in', '(declined,cancelled)');
             
           if (!ordersError && orders) {
             totalRevenue = orders.reduce((sum: number, order: any) => sum + (Number(order.total) || 0), 0);

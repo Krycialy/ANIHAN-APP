@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -24,12 +24,14 @@ export default function Chats() {
      
       let userEmail = '';
       let userName = '';
+      let userId = '';
       try {
         const userData = await AsyncStorage.getItem('currentUser');
         if (userData) {
           const user = JSON.parse(userData);
           userEmail = user.email || '';
           userName = user.fullName || '';
+          userId = user.id || '';
         }
       } catch (e) {
         
@@ -49,11 +51,12 @@ export default function Chats() {
         setFriends([]);
       }
 
-      if (userEmail) {
+      if (userId) {
+        // Fetch all users except the current user (using ID instead of email)
         const { data: usersData, error: usersError } = await supabase
           .from('users')
-          .select('id, full_name, email')
-          .neq('email', userEmail);
+          .select('id, full_name, email, phone_number')
+          .neq('id', userId);
         if (!usersError && usersData) {
          
           const { data: chatsData, error: chatsError } = await supabase
@@ -68,10 +71,10 @@ export default function Chats() {
               return !chatsData.some(chat =>
                 (
                   (chat.user_name === userName || chat.user_name === userEmail) &&
-                  (chat.friend_name === s.full_name || chat.friend_name === s.email)
+                  (chat.friend_name === s.full_name || chat.friend_name === (s.email || s.phone_number))
                 ) || (
                   (chat.friend_name === userName || chat.friend_name === userEmail) &&
-                  (chat.user_name === s.full_name || chat.user_name === s.email)
+                  (chat.user_name === s.full_name || chat.user_name === (s.email || s.phone_number))
                 )
               );
             });

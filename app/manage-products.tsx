@@ -33,6 +33,7 @@ interface Product {
   category?: string;
   description?: string;
   reviewCount?: number;
+  store_name?: string;
 }
 
 export default function ManageProductsScreen() {
@@ -202,7 +203,7 @@ export default function ManageProductsScreen() {
       // First, let's try a simpler approach by getting products and then fetching their ratings separately
       const { data: products, error } = await supabase
         .from('my_products')
-        .select('id, name, price, image_url, description, category')
+        .select('id, name, price, image_url, description, category, store_id')
         .limit(20);
 
       if (error) {
@@ -215,6 +216,17 @@ export default function ManageProductsScreen() {
         const productsWithRatings = await Promise.all(
           products.map(async (product) => {
             try {
+              // Get store name
+              let storeName = '';
+              if (product.store_id) {
+                const { data: storeData } = await supabase
+                  .from('store-owner')
+                  .select('store_name')
+                  .eq('id', product.store_id)
+                  .single();
+                storeName = storeData?.store_name || '';
+              }
+              
               // Get reviews for this product through order_items
               const { data: reviewData, error: reviewError } = await supabase
                 .from('order_items')
@@ -252,10 +264,21 @@ export default function ManageProductsScreen() {
                 description: product.description,
                 category: product.category,
                 rating: averageRating,
-                reviewCount: allRatings.length
+                reviewCount: allRatings.length,
+                store_name: storeName
               };
             } catch (err) {
               console.error('Error getting reviews for product:', product.id, err);
+              // Try to get store name even if reviews fail
+              let storeName = '';
+              if (product.store_id) {
+                const { data: storeData } = await supabase
+                  .from('store-owner')
+                  .select('store_name')
+                  .eq('id', product.store_id)
+                  .single();
+                storeName = storeData?.store_name || '';
+              }
               return {
                 id: product.id,
                 name: product.name,
@@ -264,7 +287,8 @@ export default function ManageProductsScreen() {
                 description: product.description,
                 category: product.category,
                 rating: undefined,
-                reviewCount: 0
+                reviewCount: 0,
+                store_name: storeName
               };
             }
           })
@@ -334,7 +358,7 @@ export default function ManageProductsScreen() {
         .from('add_to_cart')
         .select('id, quantity')
         .eq('product_id', productId)
-        .eq('user_email', currentUser.email)
+        .eq('user_id', currentUser.id)
         .single();
 
       if (checkError && checkError.code !== 'PGRST116') {
@@ -371,7 +395,8 @@ export default function ManageProductsScreen() {
             description: product.description || null,
             discount: product.discount || null,
             image_url: product.image_url || null,
-            user_email: currentUser.email,
+            user_email: currentUser.email || null,
+            user_id: currentUser.id,
             quantity: 1
           });
 
@@ -407,6 +432,12 @@ export default function ManageProductsScreen() {
         )}
       </View>
       <Text style={styles.productName} numberOfLines={2}>{product.name}</Text>
+      {product.store_name && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+          <FontAwesome5 name="store" size={9} color="#4CAF50" style={{ marginRight: 3 }} />
+          <Text style={{ fontSize: 10, color: '#4CAF50', fontWeight: '500' }} numberOfLines={1}>{product.store_name}</Text>
+        </View>
+      )}
       <Text style={styles.productPrice}>
         ₱{product.price ? Number(product.price).toFixed(2) : '0.00'}
       </Text>
