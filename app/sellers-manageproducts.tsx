@@ -1622,14 +1622,17 @@ export default function SellersProfileScreen() {
                         onValueChange={(itemValue) => setSelectedRiderId(itemValue)}
                         style={styles.picker}
                         dropdownIconColor="#000"
+                        mode="dropdown"
+                        itemStyle={{ backgroundColor: '#fff', color: '#000' }}
                       >
-                        <Picker.Item label="Select a rider..." value="" color="#999" />
+                        <Picker.Item label="Select a rider..." value="" color="#999" style={{ backgroundColor: '#fff' }} />
                         {riders.map((rider) => (
                           <Picker.Item 
                             key={rider.id} 
                             label={`${rider.name} (${rider.vehicle_type})`} 
                             value={rider.id}
                             color="#000"
+                            style={{ backgroundColor: '#fff' }}
                           />
                         ))}
                       </Picker>
@@ -1725,12 +1728,14 @@ export default function SellersProfileScreen() {
                   onValueChange={(itemValue) => setNewRiderVehicleType(itemValue)}
                   style={styles.vehiclePicker}
                   dropdownIconColor="#000"
+                  mode="dropdown"
+                  itemStyle={{ backgroundColor: '#fff', color: '#000' }}
                 >
-                  <Picker.Item label="Motorcycle" value="motorcycle" color="#000" />
-                  <Picker.Item label="Bicycle" value="bicycle" color="#000" />
-                  <Picker.Item label="Car" value="car" color="#000" />
-                  <Picker.Item label="Tricycle" value="tricycle" color="#000" />
-                  <Picker.Item label="Jeepney" value="jeepney" color="#000" />
+                  <Picker.Item label="Motorcycle" value="motorcycle" color="#000" style={{ backgroundColor: '#fff' }} />
+                  <Picker.Item label="Bicycle" value="bicycle" color="#000" style={{ backgroundColor: '#fff' }} />
+                  <Picker.Item label="Car" value="car" color="#000" style={{ backgroundColor: '#fff' }} />
+                  <Picker.Item label="Tricycle" value="tricycle" color="#000" style={{ backgroundColor: '#fff' }} />
+                  <Picker.Item label="Jeepney" value="jeepney" color="#000" style={{ backgroundColor: '#fff' }} />
                 </Picker>
               </View>
             </View>
