@@ -2,7 +2,7 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { supabase } from '../lib/supabase';
 
@@ -465,17 +465,13 @@ const CartScreen: React.FC = () => {
         onRequestClose={() => setShowProductDetail(false)}
       >
         {selectedProduct && (
-          <View style={{ flex: 1, backgroundColor: '#fff' }}>
-            {/* Header */}
-            <View style={styles.detailsHeader}>
-              <TouchableOpacity
-                onPress={() => setShowProductDetail(false)}
-                style={styles.backButton}
-              >
-                <FontAwesome5 name="arrow-left" size={22} color="#fff" />
-              </TouchableOpacity>
-              <Text style={styles.detailsHeaderText}>Product Details</Text>
-            </View>
+          <View style={{ flex: 1, backgroundColor: '#f8f9fa' }}>
+            <StatusBar backgroundColor="#4CAF50" barStyle="light-content" />
+            <AppHeader 
+              title="Product Details" 
+              showBackButton={true}
+              onBackPress={() => setShowProductDetail(false)}
+            />
 
             <View style={{ flex: 1 }}>
               <ScrollView contentContainerStyle={{ paddingBottom: 20 }} showsVerticalScrollIndicator={false}>

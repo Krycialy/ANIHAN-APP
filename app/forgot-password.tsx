@@ -166,40 +166,49 @@ export default function ForgotPasswordScreen() {
         return;
       }
 
-      // For phone number users, we need their email to send the verification code
-      if (isPhoneNumber && !userData.email) {
-        showError('Error', 'This account does not have an email address associated. Please contact support for password recovery.');
-        return;
-      }
-
-      // Store the user's email for sending verification code
-      const emailToUse = userData.email;
-      setUserEmail(emailToUse);
-
-      // Generate verification code
+      // Generate verification code (we'll show it directly if no email)
       const code = generateVerificationCode();
       setVerificationCode(code);
       setUserId(userData.id);
 
-      // Send verification email
-      const emailSent = await sendVerificationEmail(emailToUse, code);
-      
-      if (!emailSent) {
-        showError('Error', 'Failed to send verification email. Please try again.');
-        return;
+      // For phone number users without email, show code directly
+      const emailToUse = userData.email;
+      let emailSent = false;
+
+      if (emailToUse) {
+        // If email exists, send verification email
+        setUserEmail(emailToUse);
+        emailSent = await sendVerificationEmail(emailToUse, code);
+        
+        if (!emailSent) {
+          // Email sending failed, but we can still show the code modal
+          console.warn('Email sending failed, showing code directly');
+        }
+      } else {
+        // No email - we'll show the code directly in the modal
+        setUserEmail(''); // No email available
+        console.log('📱 No email found, showing verification code directly for phone number user');
       }
 
       // Store the code in database for verification
-      // First, delete any existing codes for this user (by email since that's what we always have)
-      await supabase
-        .from('password_reset_codes')
-        .delete()
-        .eq('email', emailToUse);
+      // First, delete any existing codes for this user
+      if (emailToUse) {
+        await supabase
+          .from('password_reset_codes')
+          .delete()
+          .eq('email', emailToUse);
+      } else {
+        // Delete by phone number if no email
+        await supabase
+          .from('password_reset_codes')
+          .delete()
+          .eq('phone_number', emailOrPhone.trim());
+      }
 
-      // Then insert the new code (always include email since it's NOT NULL in DB)
-      const insertData = {
-        email: emailToUse, // Always include email since it's required by DB schema
-        phone_number: isPhoneNumber ? emailOrPhone.trim() : null, // Include phone if that's what they entered
+      // Then insert the new code
+      const insertData: any = {
+        email: emailToUse || null, // Allow null email for phone-only users
+        phone_number: isPhoneNumber ? emailOrPhone.trim() : null,
         code: code,
         expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString() // 15 minutes
       };
@@ -239,14 +248,31 @@ export default function ForgotPasswordScreen() {
       const isPhoneNumber = phoneRegex.test(emailOrPhone.trim());
       
       // Verify the code from database
-      // Always search by email since that's what we store, but also check phone_number if applicable
-      const { data: codeData, error: codeError } = await supabase
-        .from('password_reset_codes')
-        .select('*')
-        .eq('email', userEmail) // Use the stored email
-        .eq('code', enteredCode.trim())
-        .gt('expires_at', new Date().toISOString())
-        .maybeSingle();
+      let codeData, codeError;
+      
+      if (userEmail) {
+        // If we have an email, search by email
+        const { data, error } = await supabase
+          .from('password_reset_codes')
+          .select('*')
+          .eq('email', userEmail)
+          .eq('code', enteredCode.trim())
+          .gt('expires_at', new Date().toISOString())
+          .maybeSingle();
+        codeData = data;
+        codeError = error;
+      } else {
+        // If no email, search by phone number
+        const { data, error } = await supabase
+          .from('password_reset_codes')
+          .select('*')
+          .eq('phone_number', emailOrPhone.trim())
+          .eq('code', enteredCode.trim())
+          .gt('expires_at', new Date().toISOString())
+          .maybeSingle();
+        codeData = data;
+        codeError = error;
+      }
 
       console.log('📊 Database verification result:', { codeData, codeError });
 
@@ -519,7 +545,9 @@ export default function ForgotPasswordScreen() {
             </View>
             <Text style={styles.codeModalTitle}>Verification Code Generated</Text>
             <Text style={styles.codeModalSubtitle}>
-              Your verification code has been generated. Copy it below:
+              {userEmail 
+                ? `Your verification code has been sent to ${userEmail}. You can also copy it below:` 
+                : 'Your verification code is shown below. Please copy it to proceed:'}
             </Text>
             
             <View style={styles.codeDisplayContainer}>

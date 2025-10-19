@@ -53,11 +53,26 @@ export default function ProfileScreen() {
       if (userData) {
         const user = JSON.parse(userData);
        
-        const { data, error } = await supabase
-          .from('users')
-          .select('municipality')
-          .eq('email', user.email)
-          .maybeSingle();
+        // Query by user ID (preferred), or phone number, or email
+        let query = supabase.from('users').select('municipality');
+        
+        if (user.id) {
+          // Use ID if available (most reliable)
+          query = query.eq('id', user.id);
+        } else if (user.phoneNumber) {
+          // Use phone number if no ID (for phone-only users)
+          query = query.eq('phone_number', user.phoneNumber);
+        } else if (user.email) {
+          // Fallback to email
+          query = query.eq('email', user.email);
+        }
+        
+        const { data, error } = await query.maybeSingle();
+        
+        if (error) {
+          console.error('Error fetching municipality:', error);
+        }
+        
         setCurrentUser({ ...user, municipality: data?.municipality || '' });
         setFormData(prev => ({
           ...prev,

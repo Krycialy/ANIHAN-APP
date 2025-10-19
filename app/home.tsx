@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -143,7 +143,20 @@ export default function HomeScreen() {
     if (category === 'All') {
       return products;
     }
-    return products.filter(product => product.category === category);
+    
+    // Use case-insensitive search for farming to catch variations like "Farming Tools", "farming tools", etc.
+    if (category.toLowerCase().includes('farming')) {
+      const filtered = products.filter(product => 
+        product.category?.toLowerCase().includes('farming') && 
+        product.category?.toLowerCase().includes('tools')
+      );
+      console.log(`Filtering for category: ${category} (case-insensitive farming tools), found ${filtered.length} products`);
+      return filtered;
+    }
+    
+    const filtered = products.filter(product => product.category === category);
+    console.log(`Filtering for category: ${category}, found ${filtered.length} products`);
+    return filtered;
   };
 
   const fetchProductDetail = async (productId: string) => {
@@ -359,6 +372,10 @@ export default function HomeScreen() {
               isFavorite: favoriteIds.includes(item.id),
               category: item.category,
             }));
+          
+          // Debug: Log unique categories
+          const uniqueCategories = [...new Set(filtered.map((p: any) => p.category))];
+          console.log('Available categories in products:', uniqueCategories);
           
           setProducts(filtered);
           setAllProducts(filtered);
@@ -987,16 +1004,13 @@ export default function HomeScreen() {
       {/* Product Detail Modal */}
       <Modal visible={showProductDetail} animationType="slide" transparent={false}>
         {selectedProduct && (
-          <View style={{ flex: 1, backgroundColor: '#fff' }}>
-            <View style={styles.detailsHeader}>
-              <TouchableOpacity
-                onPress={() => setShowProductDetail(false)}
-                style={styles.backButton}
-              >
-                <FontAwesome5 name="arrow-left" size={22} color="#fff" />
-              </TouchableOpacity>
-              <Text style={styles.detailsHeaderText}>Product Details</Text>
-            </View>
+          <View style={{ flex: 1, backgroundColor: '#f8f9fa' }}>
+            <StatusBar backgroundColor="#4CAF50" barStyle="light-content" />
+            <AppHeader 
+              title="Product Details" 
+              showBackButton={true}
+              onBackPress={() => setShowProductDetail(false)}
+            />
             <View style={{ flex: 1 }}>
               <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
                 <View style={{ backgroundColor: '#fff', alignItems: 'center', paddingBottom: 8 }}>

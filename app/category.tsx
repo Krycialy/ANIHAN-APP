@@ -3,18 +3,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import React, { useLayoutEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Animated,
-    Dimensions,
-    FlatList,
-    Image,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Animated,
+  Dimensions,
+  FlatList,
+  Image,
+  Modal,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -43,11 +44,11 @@ export interface CategoryItem {
 }
 
 const categories: CategoryItem[] = [
-  { id: '1', name: 'Vegetables', icon: 'carrot', iconColor: '#FF9800' },
+  { id: '1', name: 'Vegetable', icon: 'carrot', iconColor: '#FF9800' },
   { id: '2', name: 'Sapling', icon: 'seedling', iconColor: '#4CAF50' },
   { id: '3', name: 'Seeds', icon: 'lemon', iconColor: '#FFD600' },
   { id: '4', name: 'Fertilizer', icon: 'flask', iconColor: '#8BC34A' },
-  { id: '5', name: 'Farming', icon: 'tools', iconColor: '#607D8B' },
+  { id: '5', name: 'Farming Tools', icon: 'tools', iconColor: '#607D8B' },
   { id: '6', name: 'Fruits', icon: 'apple-alt', iconColor: '#E91E63' },
 ];
 
@@ -145,8 +146,9 @@ const CategoryScreen: React.FC = () => {
 
     // Handle "All" category to fetch all products
     if (category !== 'All') {
-      if (category.toLowerCase().startsWith('vegetable')) {
-        query = query.ilike('category', '%vegetable%');
+      // Use case-insensitive search for farming tools to catch variations
+      if (category.toLowerCase().includes('farming')) {
+        query = query.ilike('category', '%farming%tools%');
       } else {
         query = query.eq('category', category);
       }
@@ -276,18 +278,12 @@ const CategoryScreen: React.FC = () => {
 
       <Modal visible={modalVisible} animationType="slide" transparent={false}>
         <View style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <TouchableOpacity
-              onPress={() => {
-                setModalVisible(false);
-                navigation.goBack();
-              }}
-              style={styles.backButton}
-            >
-              <FontAwesome5 name="arrow-left" size={22} color="#fff" />
-            </TouchableOpacity>
-            <Text style={styles.modalHeaderText}>{selectedCategory} Products</Text>
-          </View>
+          <StatusBar backgroundColor="#4CAF50" barStyle="light-content" />
+          <AppHeader 
+            title={selectedCategory || 'Category'}
+            showBackButton={true}
+            onBackPress={() => setModalVisible(false)}
+          />
 
           <View style={styles.modalContent}>
             {loading ? (
@@ -365,20 +361,13 @@ const CategoryScreen: React.FC = () => {
 
       <Modal visible={!!selectedProduct} animationType="slide" transparent={false}>
         {selectedProduct && (
-          <View style={{ flex: 1, backgroundColor: '#fff' }}>
-            <View style={styles.detailsHeader}>
-              <TouchableOpacity
-                onPress={() => {
-                  setSelectedProduct(null);
-                  setModalVisible(false);
-                  navigation.goBack();
-                }}
-                style={styles.backButton}
-              >
-                <FontAwesome5 name="arrow-left" size={22} color="#fff" />
-              </TouchableOpacity>
-              <Text style={styles.detailsHeaderText}>Product Details</Text>
-            </View>
+          <View style={{ flex: 1, backgroundColor: '#f8f9fa' }}>
+            <StatusBar backgroundColor="#4CAF50" barStyle="light-content" />
+            <AppHeader 
+              title="Product Details" 
+              showBackButton={true}
+              onBackPress={() => setSelectedProduct(null)}
+            />
             <View style={{ flex: 1 }}>
               <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
                 <View style={{ backgroundColor: '#fff', alignItems: 'center', paddingBottom: 8 }}>
