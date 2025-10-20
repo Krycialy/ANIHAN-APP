@@ -59,6 +59,7 @@ export default function HomeScreen() {
         // Get current user
         let userEmail = null;
         let userId = null;
+        let userPhoneNumber = null;
         
         try {
           const currentUserString = await AsyncStorage.getItem('currentUser');
@@ -66,12 +67,14 @@ export default function HomeScreen() {
             const currentUser = JSON.parse(currentUserString);
             userEmail = currentUser.email;
             userId = currentUser.id; // Try to get ID directly from stored user
+            userPhoneNumber = currentUser.phoneNumber;
           }
         } catch (error) {
           console.error('Error getting current user:', error);
         }
 
-        if (!userEmail) {
+        // If we don't have userId, userEmail, or phoneNumber, we can't proceed
+        if (!userId && !userEmail && !userPhoneNumber) {
           setDashboardData(prev => prev.map(card => ({
             ...card,
             value: card.title === 'Total Product' ? 'No user' : 
@@ -82,11 +85,15 @@ export default function HomeScreen() {
 
         // If we don't have userId from storage, fetch it from database
         if (!userId) {
-          const { data: userData, error: userError } = await supabase
-            .from('users')
-            .select('id')
-            .eq('email', userEmail)
-            .single();
+          let query = supabase.from('users').select('id');
+          
+          if (userEmail) {
+            query = query.eq('email', userEmail);
+          } else if (userPhoneNumber) {
+            query = query.eq('phone_number', userPhoneNumber);
+          }
+          
+          const { data: userData, error: userError } = await query.single();
             
           if (userError || !userData || !userData.id) {
             console.error('Error fetching user data:', userError);

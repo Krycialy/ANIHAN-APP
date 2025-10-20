@@ -1,4 +1,3 @@
-import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import AppHeader from '../AppHeader';
 import BottomNavigation from '../BottomNavigation';
@@ -17,7 +16,7 @@ export default function TermsOfService({ onBack }: TermsOfServiceProps) {
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.section}>
-          <Text style={styles.lastUpdated}>Last updated: December 2024</Text>
+          <Text style={styles.lastUpdated}>Last updated: October 2025</Text>
         </View>
 
         <View style={styles.section}>
@@ -71,7 +70,7 @@ export default function TermsOfService({ onBack }: TermsOfServiceProps) {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>6. Payment Terms</Text>
           <Text style={styles.paragraph}>
-            All payments are processed through secure payment gateways. AniHan may charge service fees for transactions processed through the platform. Refund policies are subject to individual seller policies and applicable consumer protection laws.
+            All payments are processed through secure payment gateways. Refund policies are subject to individual seller policies and applicable consumer protection laws.
           </Text>
         </View>
 
@@ -109,9 +108,9 @@ export default function TermsOfService({ onBack }: TermsOfServiceProps) {
             If you have any questions about these Terms of Service, please contact us at:
           </Text>
           <Text style={styles.contactInfo}>
-            Email: legal@anihan.com{'\n'}
-            Phone: +63 123 456 7890{'\n'}
-            Address: 123 Agricultural Ave, Manila, Philippines
+            Email: anihanv2@gmail.com{'\n'}
+            Phone: +63 9757934162{'\n'}
+            Address: Tanauan Batangas, Philippines
           </Text>
         </View>
 

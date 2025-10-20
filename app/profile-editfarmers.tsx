@@ -42,11 +42,20 @@ export default function ProfileEditFarmersScreen() {
         const user = JSON.parse(userData);
        
         // Fetch fresh data from database
-        const { data, error } = await supabase
+        // Query by user ID (preferred), or phone number, or email
+        let query = supabase
           .from('users')
-          .select('full_name, phone_number, municipality, email')
-          .eq('email', user.email)
-          .maybeSingle();
+          .select('full_name, phone_number, municipality, email');
+        
+        if (user.id) {
+          query = query.eq('id', user.id);
+        } else if (user.phoneNumber) {
+          query = query.eq('phone_number', user.phoneNumber);
+        } else if (user.email) {
+          query = query.eq('email', user.email);
+        }
+        
+        const { data, error } = await query.maybeSingle();
         
         if (error) {
           console.error('Error fetching user data:', error);
@@ -58,7 +67,7 @@ export default function ProfileEditFarmersScreen() {
           fullName: data?.full_name || user.fullName || '',
           phoneNumber: data?.phone_number || user.phoneNumber || '',
           municipality: data?.municipality || user.municipality || '',
-          email: user.email,
+          email: data?.email || user.email || '',
         };
         
         setCurrentUser(userWithData);
@@ -93,19 +102,28 @@ export default function ProfileEditFarmersScreen() {
       }
 
       console.log('Updating farmer in database...');
-      console.log('Current user email:', currentUser.email);
+      console.log('Current user:', currentUser);
       console.log('Data to update:', editFormData);
 
       // Update in Supabase database
-      const { data, error } = await supabase
+      // Query by user ID (preferred), or phone number, or email
+      let updateQuery = supabase
         .from('users')
         .update({
           full_name: editFormData.fullName,
           phone_number: editFormData.phoneNumber,
           municipality: editFormData.municipality,
-        })
-        .eq('email', currentUser.email)
-        .select();
+        });
+      
+      if (currentUser.id) {
+        updateQuery = updateQuery.eq('id', currentUser.id);
+      } else if (currentUser.phoneNumber) {
+        updateQuery = updateQuery.eq('phone_number', currentUser.phoneNumber);
+      } else if (currentUser.email) {
+        updateQuery = updateQuery.eq('email', currentUser.email);
+      }
+      
+      const { data, error } = await updateQuery.select();
 
       if (error) {
         console.error('Supabase error updating farmer:', error);

@@ -2,14 +2,14 @@ import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ImageBackground, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ImageBackground, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { checkStoreStatus } from '../lib/storeUtils';
 import { supabase } from '../lib/supabase';
 import {
-    fetchWeatherData as fetchWeatherFromService,
-    WeatherForecast
+  fetchWeatherData as fetchWeatherFromService,
+  WeatherForecast
 } from '../lib/weatherService';
 
 
@@ -50,6 +50,7 @@ export default function JournalScreen() {
   const [isLoadingWeather, setIsLoadingWeather] = useState(true);
   const [fields, setFields] = useState<Field[]>([]);
   const [isLoadingFields, setIsLoadingFields] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const navigation = useNavigation();
   useEffect(() => {
@@ -215,6 +216,21 @@ export default function JournalScreen() {
     });
   };
 
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      // Refresh both weather and journal data
+      await Promise.all([
+        fetchWeatherData(),
+        fetchJournalEntries()
+      ]);
+    } catch (error) {
+      console.error('Error refreshing data:', error);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
    
@@ -223,7 +239,18 @@ export default function JournalScreen() {
         onBackPress={() => router.back()}
       />
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView 
+        style={styles.content} 
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={['#4CAF50']}
+            tintColor="#4CAF50"
+          />
+        }
+      >
       
         <View style={styles.weatherSection}>
           <View style={styles.locationContainer}>
