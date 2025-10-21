@@ -3,8 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import * as Crypto from 'expo-crypto';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Dimensions, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Dimensions, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import AppHeader from '../components/AppHeader';
 import { supabase } from '../lib/supabase';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -135,18 +135,18 @@ export default function MessageScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-      <View style={styles.headerSafeArea}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={24} color="#fff" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>{friendName}</Text>
-        </View>
-      </View>
+    <View style={styles.container}>
+      <StatusBar backgroundColor="#4CAF50" barStyle="light-content" />
+      
+      <AppHeader 
+        title={friendName || 'Message'} 
+        showBackButton={true}
+        onBackPress={() => navigation.goBack()}
+      />
+
       <KeyboardAvoidingView 
-        style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.keyboardView}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={0}
       >
         <ScrollView
@@ -192,50 +192,16 @@ export default function MessageScreen() {
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#4CAF50',
-  },
-  headerSafeArea: {
-    backgroundColor: '#4CAF50',
-    paddingTop: Platform.OS === 'android' ? 40 : 0,
-  },
   container: { 
     flex: 1, 
     backgroundColor: '#f8f9fa',
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#4CAF50',
-    paddingTop: 10,
-    paddingBottom: 16,
-    paddingHorizontal: 16,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 3,
-      },
-      android: {
-        elevation: 4,
-      },
-    }),
-  },
-  backButton: { 
-    marginRight: 12,
-    padding: 4,
-  },
-  headerTitle: { 
-    color: '#fff', 
-    fontSize: 20, 
-    fontWeight: 'bold',
+  keyboardView: {
     flex: 1,
   },
   messagesContainer: { 
@@ -295,7 +261,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     paddingHorizontal: 12,
     paddingTop: 8,
-    paddingBottom: 8,
+    paddingBottom: Platform.OS === 'ios' ? 20 : 8,
     backgroundColor: '#fff',
     borderTopWidth: 1,
     borderTopColor: '#eee',

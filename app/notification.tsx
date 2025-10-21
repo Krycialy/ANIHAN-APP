@@ -205,41 +205,56 @@ export default function NotificationScreen() {
                   <Ionicons name="person-circle" size={48} color="#BDBDBD" />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.notificationTitle}>
-                    <Text style={{ fontWeight: 'bold', color: '#222' }}>{notif.user_name}</Text> sent you a friend request
-                </Text>
-                <Text style={styles.notificationTime}>{notif.created_at ? new Date(notif.created_at).toLocaleString() : ''}</Text>
-                {notif.status === 'pending' &&
-                  (notif.friend_name === userEmail || notif.friend_name === userFullName) && (
-                  <View style={styles.actionRow}>
-                    <TouchableOpacity
-                      style={styles.acceptButton}
-                      onPress={async () => {
-                        await supabase.from('chat').update({ status: 'accepted' }).eq('id', notif.id);
-                        setNotifications(prev => prev.map(n => n.id === notif.id ? { ...n, status: 'accepted' } : n));
-                      }}
-                    >
-                      <Text style={styles.acceptButtonText}>Accept</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.denyButton}
-                      onPress={async () => {
-                        await supabase.from('chat').update({ status: 'denied' }).eq('id', notif.id);
-                        setNotifications(prev => prev.map(n => n.id === notif.id ? { ...n, status: 'denied' } : n));
-                      }}
-                    >
-                      <Text style={styles.denyButtonText}>Deny</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-                {notif.status === 'accepted' && (
-                  <Text style={styles.acceptedText}>Accepted</Text>
-                )}
-                {notif.status === 'denied' && (
-                  <Text style={styles.deniedText}>Denied</Text>
-                )}
+                  {/* Check if current user is the one who sent the request or received it */}
+                  {(notif.user_name === userEmail || notif.user_name === userFullName) ? (
+                    // Current user sent the request
+                    <Text style={styles.notificationTitle}>
+                      You sent a friend request to <Text style={{ fontWeight: 'bold', color: '#222' }}>{notif.friend_name}</Text>
+                    </Text>
+                  ) : (
+                    // Current user received the request
+                    <Text style={styles.notificationTitle}>
+                      <Text style={{ fontWeight: 'bold', color: '#222' }}>{notif.user_name}</Text> sent you a friend request
+                    </Text>
+                  )}
+                  <Text style={styles.notificationTime}>{notif.created_at ? new Date(notif.created_at).toLocaleString() : ''}</Text>
+                  {/* Only show Accept/Deny buttons if current user received the request and it's pending */}
+                  {notif.status === 'pending' &&
+                    (notif.friend_name === userEmail || notif.friend_name === userFullName) && (
+                    <View style={styles.actionRow}>
+                      <TouchableOpacity
+                        style={styles.acceptButton}
+                        onPress={async () => {
+                          await supabase.from('chat').update({ status: 'accepted' }).eq('id', notif.id);
+                          setNotifications(prev => prev.map(n => n.id === notif.id ? { ...n, status: 'accepted' } : n));
+                        }}
+                      >
+                        <Text style={styles.acceptButtonText}>Accept</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.denyButton}
+                        onPress={async () => {
+                          await supabase.from('chat').update({ status: 'denied' }).eq('id', notif.id);
+                          setNotifications(prev => prev.map(n => n.id === notif.id ? { ...n, status: 'denied' } : n));
+                        }}
+                      >
+                        <Text style={styles.denyButtonText}>Deny</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                  {/* Show status for sent requests (pending/accepted/denied) */}
+                  {notif.status === 'pending' &&
+                    (notif.user_name === userEmail || notif.user_name === userFullName) && (
+                    <Text style={styles.pendingText}>Pending</Text>
+                  )}
+                  {notif.status === 'accepted' && (
+                    <Text style={styles.acceptedText}>Accepted</Text>
+                  )}
+                  {notif.status === 'denied' && (
+                    <Text style={styles.deniedText}>Denied</Text>
+                  )}
+                </View>
               </View>
-            </View>
             )
           ))
         )}
