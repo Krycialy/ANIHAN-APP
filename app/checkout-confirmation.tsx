@@ -97,7 +97,7 @@ const CheckoutConfirmation = () => {
           </View>
           <Text style={styles.confirmTitle}>Thank you for your Order</Text>
           <Text style={styles.confirmMessage}>
-            We are grateful for your order and it is being processed at the moment. You will get an SMS confirmation of your order in a bit.
+            We are grateful for your order and it is being processed at the moment.
           </Text>
           <TouchableOpacity style={styles.confirmViewOrderBtn} onPress={() => setShowReceipt(true)}>
             <Text style={styles.confirmViewOrderText}>VIEW ORDER DETAILS</Text>

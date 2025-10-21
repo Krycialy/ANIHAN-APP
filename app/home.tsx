@@ -1243,7 +1243,14 @@ export default function HomeScreen() {
               <View style={styles.subtotalContainer}>
                 <Text style={styles.subtotalLabel}>Subtotal:</Text>
                 <Text style={styles.subtotalAmount}>
-                  ₱{(parseFloat(selectedProduct.price) * selectedQuantity).toFixed(2)}
+                  ₱{(() => {
+                    const basePrice = parseFloat(selectedProduct.price);
+                    const discount = selectedProduct.discount && parseFloat(selectedProduct.discount) > 0 
+                      ? parseFloat(selectedProduct.discount) 
+                      : 0;
+                    const discountedPrice = basePrice * (1 - discount / 100);
+                    return (discountedPrice * selectedQuantity).toFixed(2);
+                  })()}
                 </Text>
               </View>
             )}
@@ -1269,7 +1276,14 @@ export default function HomeScreen() {
                     productId: selectedProduct?.id,
                     quantity: selectedQuantity,
                     buyNow: true,
-                    subtotal: selectedProduct ? (parseFloat(selectedProduct.price) * selectedQuantity).toFixed(2) : '0'
+                    subtotal: selectedProduct ? (() => {
+                      const basePrice = parseFloat(selectedProduct.price);
+                      const discount = selectedProduct.discount && parseFloat(selectedProduct.discount) > 0 
+                        ? parseFloat(selectedProduct.discount) 
+                        : 0;
+                      const discountedPrice = basePrice * (1 - discount / 100);
+                      return (discountedPrice * selectedQuantity).toFixed(2);
+                    })() : '0'
                   });
                 }}
               >

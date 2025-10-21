@@ -208,12 +208,11 @@ const CheckoutScreen = () => {
       const currentUser = JSON.parse(currentUserStr);
       setVoucherLoading(true);
 
-      // Get user's claimed vouchers
+      // Get user's claimed vouchers (include both used and unused)
       const { data: userVoucherData, error } = await supabase
         .from('user_vouchers')
         .select('*')
         .eq('user_id', currentUser.id)
-        .is('used_at', null) // Only get unused vouchers
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -237,11 +236,23 @@ const CheckoutScreen = () => {
           return;
         }
 
-        // Combine data
-        const combinedData = userVoucherData.map((userVoucher: any) => ({
-          ...userVoucher,
-          voucher: vouchersData?.find((v: any) => v.id === userVoucher.voucher_id) || null
-        })).filter((item: any) => item.voucher !== null);
+        // Combine data and filter based on voucher type
+        const combinedData = userVoucherData.map((userVoucher: any) => {
+          const voucherDetail = vouchersData?.find((v: any) => v.id === userVoucher.voucher_id);
+          return {
+            ...userVoucher,
+            voucher: voucherDetail || null
+          };
+        }).filter((item: any) => {
+          if (!item.voucher) return false;
+          
+          // Free shipping vouchers are always available (reusable)
+          const isFreeShipping = item.voucher.voucher_type?.toLowerCase().includes('free shipping') || false;
+          if (isFreeShipping) return true;
+          
+          // Discount vouchers are only available if not used
+          return !item.used_at;
+        });
 
         setMyVouchers(combinedData);
       }
@@ -267,13 +278,14 @@ const CheckoutScreen = () => {
     const voucherType = voucher.voucher_type || '';
     
     if (voucherType.includes('%')) {
-      // Percentage discount applies to total with shipping for display purposes
-      const shippingFee = 55.0; // Use local constant instead of baseShippingFee
-      const targetAmount = withShipping ? orderAmount + shippingFee : orderAmount;
+      // Percentage discount applies to orderAmount (subtotal) only, NOT shipping
       // Extract percentage number from strings like "5% OFF", "20% Discount", "50% OFF", etc.
       const match = voucherType.match(/(\d+(?:\.\d+)?)/);
       const percentage = match ? parseFloat(match[0]) : 0;
-      return targetAmount * (percentage / 100);
+      // Convert percentage to decimal (5% = 0.05, 20% = 0.20, etc.)
+      const discountAmount = orderAmount * (percentage / 100);
+      console.log(`Voucher calculation: ${percentage}% of ₱${orderAmount.toFixed(2)} = ₱${discountAmount.toFixed(2)}`);
+      return discountAmount;
     } else if (voucherType.includes('₱')) {
       // Fixed amount discount applies to subtotal only
       const amount = parseFloat(voucherType.replace(/[^0-9.]/g, ''));
@@ -301,6 +313,97 @@ const CheckoutScreen = () => {
     setSelectedVoucher(null);
     setVoucherDiscount(0);
     setVoucher('');
+  };
+
+  const applyVoucherCode = async () => {
+    if (!voucher || voucher.trim() === '') {
+      Alert.alert('Invalid Code', 'Please enter a voucher code.');
+      return;
+    }
+
+    try {
+      const currentUserStr = await AsyncStorage.getItem('currentUser');
+      if (!currentUserStr) {
+        Alert.alert('Error', 'You must be logged in to use vouchers.');
+        return;
+      }
+      
+      const currentUser = JSON.parse(currentUserStr);
+      setVoucherLoading(true);
+
+      // Search for the voucher by code
+      const today = new Date().toISOString().split('T')[0];
+      const { data: voucherData, error: voucherError } = await supabase
+        .from('vouchers')
+        .select('*')
+        .eq('code', voucher.trim().toUpperCase())
+        .gte('date_end', today) // Not expired
+        .maybeSingle();
+
+      if (voucherError || !voucherData) {
+        Alert.alert('Invalid Code', 'This voucher code is invalid or has expired.');
+        setVoucherLoading(false);
+        return;
+      }
+
+      // Check if user has claimed this voucher
+      const { data: userVoucherData, error: userVoucherError } = await supabase
+        .from('user_vouchers')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .eq('voucher_id', voucherData.id)
+        .maybeSingle();
+
+      if (userVoucherError) {
+        console.error('Error checking user voucher:', userVoucherError);
+        Alert.alert('Error', 'Failed to verify voucher. Please try again.');
+        setVoucherLoading(false);
+        return;
+      }
+
+      if (!userVoucherData) {
+        Alert.alert('Voucher Not Claimed', 'You need to claim this voucher first from the Vouchers page.');
+        setVoucherLoading(false);
+        return;
+      }
+
+      // Check if voucher is a discount type (not free shipping) and already used
+      const isFreeShipping = voucherData.voucher_type?.toLowerCase().includes('free shipping') || false;
+      const isDiscountVoucher = !isFreeShipping;
+      
+      if (isDiscountVoucher && userVoucherData.used_at) {
+        Alert.alert('Voucher Already Used', 'This discount voucher has already been used and cannot be reused.');
+        setVoucherLoading(false);
+        return;
+      }
+
+      // Check minimum spent requirement
+      if (voucherData.minimum_spent && subtotal < voucherData.minimum_spent) {
+        Alert.alert(
+          'Minimum Order Not Met',
+          `This voucher requires a minimum order of ₱${voucherData.minimum_spent.toFixed(2)}`
+        );
+        setVoucherLoading(false);
+        return;
+      }
+
+      // Apply the voucher
+      const userVoucher: UserVoucher = {
+        id: userVoucherData.id,
+        voucher_id: userVoucherData.voucher_id,
+        user_id: userVoucherData.user_id,
+        used_at: userVoucherData.used_at,
+        voucher: voucherData
+      };
+
+      setSelectedVoucher(userVoucher);
+      Alert.alert('Success', `Voucher "${voucherData.voucher_name}" applied successfully!`);
+      setVoucherLoading(false);
+    } catch (error) {
+      console.error('Error applying voucher:', error);
+      Alert.alert('Error', 'Failed to apply voucher. Please try again.');
+      setVoucherLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -355,21 +458,24 @@ const CheckoutScreen = () => {
   // Calculate initial bag total (subtotal + shipping)
   const initialBagTotal = subtotal + shipping;
   
-  // Calculate voucher discount - apply to bag total for percentage discounts, subtotal for fixed amount
+  // Calculate voucher discount - apply to subtotal only (shipping is excluded from discount)
   let voucherDiscountAmount = 0;
   if (selectedVoucher) {
     const voucherType = selectedVoucher.voucher.voucher_type || '';
     
     if (voucherType.includes('%')) {
-      // Percentage discount applies to bag total (subtotal + shipping)
+      // Percentage discount applies to subtotal only (not shipping)
       // Extract percentage number from strings like "5% OFF", "20% Discount", "50% OFF", etc.
       const match = voucherType.match(/(\d+(?:\.\d+)?)/);
       const percentage = match ? parseFloat(match[0]) : 0;
-      voucherDiscountAmount = initialBagTotal * (percentage / 100);
+      // Convert percentage to decimal (5% = 0.05, 20% = 0.20, etc.)
+      voucherDiscountAmount = subtotal * (percentage / 100);
+      console.log(`Applied voucher: ${percentage}% off ₱${subtotal.toFixed(2)} (subtotal) = -₱${voucherDiscountAmount.toFixed(2)}`);
     } else if (voucherType.includes('₱')) {
       // Fixed amount discount applies to subtotal only
       const amount = parseFloat(voucherType.replace(/[^0-9.]/g, ''));
       voucherDiscountAmount = Math.min(amount, subtotal); // Don't exceed subtotal
+      console.log(`Applied voucher: ₱${amount} off (max ₱${subtotal.toFixed(2)}) = -₱${voucherDiscountAmount.toFixed(2)}`);
     }
   }
   
@@ -506,19 +612,26 @@ const CheckoutScreen = () => {
         }
       }
 
-      // Mark voucher as used if one was applied
+      // Mark voucher as used if one was applied (only for discount vouchers, not free shipping)
       if (selectedVoucher) {
         try {
-          const { error: voucherError } = await supabase
-            .from('user_vouchers')
-            .update({ used_at: new Date().toISOString() })
-            .eq('id', selectedVoucher.id);
+          const isFreeShipping = selectedVoucher.voucher.voucher_type?.toLowerCase().includes('free shipping') || false;
+          
+          // Only mark as used if it's a discount voucher (not free shipping)
+          if (!isFreeShipping) {
+            const { error: voucherError } = await supabase
+              .from('user_vouchers')
+              .update({ used_at: new Date().toISOString() })
+              .eq('id', selectedVoucher.id);
 
-          if (voucherError) {
-            console.error('Voucher usage error:', voucherError);
-            // Don't fail the order, just log the error
+            if (voucherError) {
+              console.error('Voucher usage error:', voucherError);
+              // Don't fail the order, just log the error
+            } else {
+              console.log('Discount voucher marked as used:', selectedVoucher.id);
+            }
           } else {
-            console.log('Voucher marked as used:', selectedVoucher.id);
+            console.log('Free shipping voucher not marked as used (reusable):', selectedVoucher.id);
           }
         } catch (voucherErr) {
           console.error('Voucher usage error:', voucherErr);
@@ -567,9 +680,25 @@ const CheckoutScreen = () => {
       )}
       <View style={styles.itemDetails}>
         <Text style={styles.itemName}>{item.name}</Text>
+        {item.discount && item.discount > 0 && (
+          <Text style={[styles.itemQty, { color: '#E53935', fontWeight: '600' }]}>
+            {item.discount}% OFF
+          </Text>
+        )}
         <Text style={styles.itemQty}>Qty: {item.quantity}</Text>
       </View>
-      <Text style={styles.itemPrice}>₱{item.price.toFixed(2)}</Text>
+      {item.discount && item.discount > 0 ? (
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={[styles.itemPrice, { textDecorationLine: 'line-through', color: '#999', fontSize: 12 }]}>
+            ₱{item.price.toFixed(2)}
+          </Text>
+          <Text style={styles.itemPrice}>
+            ₱{(item.price * (1 - item.discount / 100)).toFixed(2)}
+          </Text>
+        </View>
+      ) : (
+        <Text style={styles.itemPrice}>₱{item.price.toFixed(2)}</Text>
+      )}
     </View>
   );
 
@@ -611,7 +740,21 @@ const CheckoutScreen = () => {
                 )}
                 <View style={styles.itemInfo}>
                   <Text style={styles.itemName}>{buyNowProduct.name}</Text>
-                  <Text style={styles.itemPrice}>₱{buyNowProduct.price}</Text>
+                  {buyNowProduct.discount && parseFloat(buyNowProduct.discount) > 0 ? (
+                    <>
+                      <Text style={styles.itemQuantity}>Discount: {String(buyNowProduct.discount)}%</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+                        <Text style={[styles.itemPrice, { textDecorationLine: 'line-through', color: '#999', fontSize: 13, marginRight: 6 }]}>
+                          ₱{parseFloat(String(buyNowProduct.price)).toFixed(2)}
+                        </Text>
+                        <Text style={styles.itemPrice}>
+                          ₱{(parseFloat(String(buyNowProduct.price)) * (1 - parseFloat(String(buyNowProduct.discount)) / 100)).toFixed(2)}
+                        </Text>
+                      </View>
+                    </>
+                  ) : (
+                    <Text style={styles.itemPrice}>₱{String(buyNowProduct.price)}</Text>
+                  )}
                   <Text style={styles.itemQuantity}>Quantity: {buyNowQuantity}</Text>
                   <Text style={styles.itemSubtotal}>Subtotal: ₱{buyNowSubtotal}</Text>
                 </View>
@@ -725,24 +868,43 @@ const CheckoutScreen = () => {
               <View style={styles.voucherInputContainer}>
                 <TextInput
                   style={styles.voucherInput}
-                  placeholder="Enter code or select from claimed"
+                  placeholder="Enter voucher code"
                   value={voucher}
                   onChangeText={setVoucher}
+                  autoCapitalize="characters"
+                  editable={!voucherLoading}
                 />
                 <TouchableOpacity 
-                  style={styles.myVouchersBtn}
-                  onPress={() => setShowVoucherModal(true)}
-                  disabled={voucherLoading}
+                  style={styles.applyVoucherBtn}
+                  onPress={applyVoucherCode}
+                  disabled={voucherLoading || !voucher || voucher.trim() === ''}
                 >
-                  <FontAwesome5 name="list" size={14} color="#4CAF50" />
-                  <Text style={styles.myVouchersBtnText}>
-                    My Vouchers ({myVouchers.length})
-                  </Text>
+                  {voucherLoading ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                  ) : (
+                    <>
+                      <FontAwesome5 name="check" size={12} color="#fff" style={{ marginRight: 4 }} />
+                      <Text style={styles.applyVoucherBtnText}>Apply</Text>
+                    </>
+                  )}
                 </TouchableOpacity>
               </View>
             )}
           </View>
         </View>
+        
+        {!selectedVoucher && (
+          <TouchableOpacity 
+            style={styles.myVouchersFullBtn}
+            onPress={() => setShowVoucherModal(true)}
+            disabled={voucherLoading}
+          >
+            <FontAwesome5 name="ticket-alt" size={16} color="#4CAF50" style={{ marginRight: 8 }} />
+            <Text style={styles.myVouchersFullBtnText}>
+              Or select from My Vouchers ({myVouchers.length})
+            </Text>
+          </TouchableOpacity>
+        )}
 
         <View style={styles.coinsRow}>
           <FontAwesome5 name="coins" size={18} color="#FFD600" style={styles.iconMarginSmall} />
@@ -872,55 +1034,65 @@ const CheckoutScreen = () => {
                   </Text>
                 </View>
               ) : (
-                myVouchers
-                  .filter((userVoucher) => userVoucher?.voucher) // Filter out invalid vouchers first
-                  .map((userVoucher) => {
-                  const voucherType = userVoucher.voucher.voucher_type || '';
-                  const isPercentageDiscount = voucherType.includes('%');
-                  const currentSubtotal = isBuyNow ? parseFloat(buyNowSubtotal) : total;
-                  const discount = calculateVoucherDiscount(userVoucher.voucher, currentSubtotal, isPercentageDiscount, currentSubtotal);
-                  const canUse = !userVoucher.voucher.minimum_spent || currentSubtotal >= userVoucher.voucher.minimum_spent;
-                  
-                  return (
-                    <TouchableOpacity
-                      key={userVoucher.id}
-                      style={[
-                        styles.voucherModalItem,
-                        !canUse && styles.voucherModalItemDisabled
-                      ]}
-                      onPress={() => canUse && selectVoucher(userVoucher)}
-                      disabled={!canUse}
-                    >
-                      <View style={styles.voucherModalLeft}>
-                        <Text style={styles.voucherModalDiscount}>
-                          {String(userVoucher.voucher.voucher_type || '')}
-                        </Text>
-                      </View>
-                      <View style={styles.voucherModalRight}>
-                        <Text style={styles.voucherModalName}>
-                          {String(userVoucher.voucher.voucher_name || 'Voucher')}
-                        </Text>
-                        <Text style={styles.voucherModalCode}>
-                          Code: {String(userVoucher.voucher.code || 'N/A')}
-                        </Text>
-                        {userVoucher.voucher.minimum_spent && (
-                          <Text style={styles.voucherModalMinOrder}>
-                            Min. order: ₱{Number(userVoucher.voucher.minimum_spent).toFixed(2)}
+                <>
+                  {myVouchers
+                    .filter((userVoucher) => userVoucher?.voucher) // Filter out invalid vouchers first
+                    .map((userVoucher) => {
+                    const voucherType = userVoucher.voucher.voucher_type || '';
+                    const isPercentageDiscount = voucherType.includes('%');
+                    const isFreeShipping = voucherType.toLowerCase().includes('free shipping');
+                    const currentSubtotal = isBuyNow ? parseFloat(buyNowSubtotal) : total;
+                    const discount = calculateVoucherDiscount(userVoucher.voucher, currentSubtotal, isPercentageDiscount, currentSubtotal);
+                    const canUse = !userVoucher.voucher.minimum_spent || currentSubtotal >= userVoucher.voucher.minimum_spent;
+                    
+                    return (
+                      <TouchableOpacity
+                        key={userVoucher.id}
+                        style={[
+                          styles.voucherModalItem,
+                          !canUse && styles.voucherModalItemDisabled
+                        ]}
+                        onPress={() => canUse && selectVoucher(userVoucher)}
+                        disabled={!canUse}
+                      >
+                        <View style={styles.voucherModalLeft}>
+                          <Text style={styles.voucherModalDiscount}>
+                            {voucherType || 'Discount'}
                           </Text>
-                        )}
-                        {canUse ? (
-                          <Text style={styles.voucherModalSavings}>
-                            You'll save: ₱{Number(discount).toFixed(2)}{String(isPercentageDiscount ? ' (applied to total)' : '')}
+                        </View>
+                        <View style={styles.voucherModalRight}>
+                          <Text style={styles.voucherModalName}>
+                            {userVoucher.voucher.voucher_name || 'Voucher'}
                           </Text>
-                        ) : (
-                          <Text style={styles.voucherModalCannotUse}>
-                            Minimum order not met
+                          <Text style={styles.voucherModalCode}>
+                            Code: {userVoucher.voucher.code || 'N/A'}
                           </Text>
-                        )}
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })
+                          {(userVoucher.voucher.minimum_spent && userVoucher.voucher.minimum_spent > 0) ? (
+                            <Text style={styles.voucherModalMinOrder}>
+                              Min. order: ₱{Number(userVoucher.voucher.minimum_spent).toFixed(2)}
+                            </Text>
+                          ) : null}
+                          {canUse ? (
+                            isFreeShipping ? (
+                              <Text style={styles.voucherModalSavings}>
+                                Free shipping will be applied
+                              </Text>
+                            ) : (
+                              <Text style={styles.voucherModalSavings}>
+                                You'll save: ₱{Number(discount).toFixed(2)}
+                                {isPercentageDiscount ? <Text> (applied to total)</Text> : null}
+                              </Text>
+                            )
+                          ) : (
+                            <Text style={styles.voucherModalCannotUse}>
+                              Minimum order not met
+                            </Text>
+                          )}
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </>
               )}
             </ScrollView>
           </View>
@@ -1090,12 +1262,14 @@ const styles = StyleSheet.create({
   },
   voucherInput: {
     flex: 1,
-    fontSize: 15,
-    marginLeft: 8,
+    fontSize: 14,
     backgroundColor: '#F7F7F7',
     borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    color: '#000',
   },
 
   coinsRow: {
@@ -1296,6 +1470,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    marginTop: 8,
   },
   myVouchersBtn: {
     flexDirection: 'row',
@@ -1311,6 +1486,40 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     marginLeft: 4,
+  },
+  applyVoucherBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#4CAF50',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 6,
+    marginLeft: 8,
+    minWidth: 70,
+    justifyContent: 'center',
+  },
+  applyVoucherBtnText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+  myVouchersFullBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+    marginHorizontal: 16,
+    marginBottom: 8,
+    borderRadius: 10,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#E8F5E8',
+    elevation: 1,
+  },
+  myVouchersFullBtnText: {
+    color: '#4CAF50',
+    fontSize: 14,
+    fontWeight: '600',
   },
   selectedVoucherContainer: {
     backgroundColor: '#E8F5E8',

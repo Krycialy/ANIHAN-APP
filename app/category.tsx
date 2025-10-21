@@ -3,19 +3,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import React, { useLayoutEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Animated,
-  Dimensions,
-  FlatList,
-  Image,
-  Modal,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Animated,
+    Dimensions,
+    FlatList,
+    Image,
+    Modal,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -592,13 +592,22 @@ const CategoryScreen: React.FC = () => {
                         id: selectedProduct!.id, 
                         product_id: selectedProduct!.id, 
                         name: selectedProduct!.name,
-                        price: Number(selectedProduct!.price),
+                        price: (() => {
+                          const basePrice = Number(selectedProduct!.price);
+                          const discount = selectedProduct!.discount ? Number(selectedProduct!.discount) : 0;
+                          return discount > 0 ? basePrice * (1 - discount / 100) : basePrice;
+                        })(),
                         quantity: Number(cartQuantity),
                         description: selectedProduct!.description,
                         discount: selectedProduct!.discount ? Number(selectedProduct!.discount) : null,
                         image_url: selectedProduct!.image_url,
                       }],
-                      total: Number(selectedProduct!.price) * Number(cartQuantity),
+                      total: (() => {
+                        const basePrice = Number(selectedProduct!.price);
+                        const discount = selectedProduct!.discount ? Number(selectedProduct!.discount) : 0;
+                        const discountedPrice = discount > 0 ? basePrice * (1 - discount / 100) : basePrice;
+                        return discountedPrice * Number(cartQuantity);
+                      })(),
                       address,
                       fullName,
                       phone,

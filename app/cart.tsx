@@ -252,9 +252,19 @@ const CartScreen: React.FC = () => {
     });
   };
 
-  const total = cartItems.reduce((sum, item) =>
-    selectedItems[item.id] ? sum + (item.price * item.quantity) : sum
-  , 0);
+  // Calculate total with product discounts applied
+  const total = cartItems.reduce((sum, item) => {
+    if (!selectedItems[item.id]) return sum;
+    
+    // Apply product discount if it exists
+    const discount = item.discount && item.discount > 0 ? item.discount : 0;
+    const discountedPrice = item.price * (1 - discount / 100);
+    const itemTotal = discountedPrice * item.quantity;
+    
+    console.log(`Cart item: ${item.name}, Price: ₱${item.price}, Discount: ${discount}%, Discounted Price: ₱${discountedPrice.toFixed(2)}, Quantity: ${item.quantity}, Total: ₱${itemTotal.toFixed(2)}`);
+    
+    return sum + itemTotal;
+  }, 0);
 
   const handleToggleSelect = (id: string) => {
     setSelectedItems(prev => ({ ...prev, [id]: !prev[id] }));
@@ -293,9 +303,20 @@ const CartScreen: React.FC = () => {
             </View>
           )}
           {item.discount !== null && item.discount !== undefined && item.discount !== 0 ? (
-            <Text style={styles.cartDesc}>Discount: {item.discount}%</Text>
-          ) : null}
-          <Text style={styles.cartPrice}>₱{item.price.toFixed(2)}{getPriceUnit(item.category)}</Text>
+            <>
+              <Text style={styles.cartDesc}>Discount: {item.discount}%</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+                <Text style={[styles.cartPrice, { textDecorationLine: 'line-through', color: '#999', fontSize: 13, marginRight: 6 }]}>
+                  ₱{item.price.toFixed(2)}
+                </Text>
+                <Text style={styles.cartPrice}>
+                  ₱{(item.price * (1 - item.discount / 100)).toFixed(2)}{getPriceUnit(item.category)}
+                </Text>
+              </View>
+            </>
+          ) : (
+            <Text style={styles.cartPrice}>₱{item.price.toFixed(2)}{getPriceUnit(item.category)}</Text>
+          )}
         </View>
       </TouchableOpacity>
       <TouchableOpacity onPress={() => handleDecrease(item.id, item.quantity)} style={styles.qtyBtn}>
