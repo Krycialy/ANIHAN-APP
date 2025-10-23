@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useNavigation } from '@react-navigation/native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -55,16 +55,16 @@ export default function ReportStore() {
     try {
       setLoading(true);
 
-      console.log('=== DEBUG INFO ===');
-      console.log('Store ID received:', storeId);
-      console.log('Store ID type:', typeof storeId);
-      console.log('Store Name received:', storeName);
+      
+      
+      
+      
 
       // Get current user ID from AsyncStorage if available
       const currentUserId = await AsyncStorage.getItem('userId');
 
       // First, verify that the store exists in the store-owner table
-      console.log('Checking if store exists in store-owner table...');
+      
       
       // Try different table name formats to match the schema
       let storeExists = null;
@@ -80,7 +80,7 @@ export default function ReportStore() {
       if (!query1.error) {
         storeExists = query1.data;
       } else {
-        console.log('Query with quotes failed:', query1.error);
+        
         
         // Try without quotes
         const query2 = await supabase
@@ -93,7 +93,7 @@ export default function ReportStore() {
         storeCheckError = query2.error;
       }
 
-      console.log('Store check result:', { storeExists, storeCheckError });
+      
 
       if (storeCheckError || !storeExists) {
         console.error('Store not found:', storeCheckError);
@@ -108,24 +108,16 @@ export default function ReportStore() {
           
         if (!sampleQuery1.error) {
           allStores = sampleQuery1.data;
-          console.log('Sample stores in database (with quotes):', allStores);
         } else {
-          console.log('Sample query with quotes failed:', sampleQuery1.error);
-          
           const sampleQuery2 = await supabase
             .from('store-owner')
             .select('id, store_name')
             .limit(5);
-            
-          console.log('Sample stores in database (no quotes):', sampleQuery2.data);
-          console.log('Sample query error (no quotes):', sampleQuery2.error);
         }
         
         Alert.alert('Error', 'Store not found in database. Please try again.');
         return;
       }
-
-      console.log('Store verified, proceeding with report submission...');
 
       // Format date to YYYY-MM-DD string for database
       const formattedDate = violationDate.toISOString().split('T')[0];
@@ -140,16 +132,16 @@ export default function ReportStore() {
         status: 'pending'
       };
 
-      console.log('Final insert data:', insertData);
-      console.log('About to insert into store_reports table...');
+      
+      
 
       const { data: insertResult, error } = await supabase
         .from('store_reports')
         .insert(insertData)
         .select();
 
-      console.log('Insert result:', insertResult);
-      console.log('Insert error:', error);
+      
+      
 
       if (error) {
         console.error('Error submitting report:', error);

@@ -37,7 +37,7 @@ export default function FavoriteScreen() {
         // Get current user from AsyncStorage
         const currentUserString = await AsyncStorage.getItem('currentUser');
         if (!currentUserString) {
-          console.log('No current user found');
+          
           setFavorites([]);
           setLoading(false);
           return;
@@ -46,7 +46,7 @@ export default function FavoriteScreen() {
         const currentUser: UserData = JSON.parse(currentUserString);
         const userId = currentUser.id;
 
-        console.log('Fetching favorites for user ID:', userId);
+        
     
         const { data: favData, error: favError } = await supabase
           .from('my_favorite')
@@ -61,14 +61,14 @@ export default function FavoriteScreen() {
         }
 
         if (!favData || favData.length === 0) {
-          console.log('No favorites found for user');
+          
           setFavorites([]);
           setLoading(false);
           return;
         }
         
         const productIds = favData.map((f: any) => f.product_id);
-        console.log('Found favorite product IDs:', productIds);
+        
 
         const { data: prodData, error: prodError } = await supabase
           .from('my_products')
@@ -79,10 +79,10 @@ export default function FavoriteScreen() {
           console.error('Error fetching products:', prodError);
           setFavorites([]);
         } else if (!prodData) {
-          console.log('No product data found');
+          
           setFavorites([]);
         } else {
-          console.log('Found products:', prodData);
+          
           setFavorites(
             prodData.map((item: any) => ({
               id: item.id,

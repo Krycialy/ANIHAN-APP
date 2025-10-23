@@ -6,18 +6,19 @@ import { Buffer } from 'buffer';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import {
-  Alert,
-  Image,
-  Modal,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
+    Alert,
+    Image,
+    Modal,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
 } from 'react-native';
 import BottomNavigation from '../components/BottomNavigation';
+import { decryptText, encryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
 
 interface Community {
@@ -113,10 +114,10 @@ export default function CommunityScreen() {
   const checkUserStatus = async () => {
     try {
       const currentUserString = await AsyncStorage.getItem('currentUser');
-      console.log('Current user string:', currentUserString);
+      
       if (currentUserString) {
         const currentUser = JSON.parse(currentUserString);
-        console.log('Parsed current user:', currentUser);
+        
         setUserId(currentUser.id);
         setUserName(currentUser.fullName || currentUser.email);
         
@@ -128,12 +129,12 @@ export default function CommunityScreen() {
         
         if (!error && data && data.length > 0) {
           setIsSeller(true);
-          console.log('User is a seller');
+          
         } else {
-          console.log('User is not a seller');
+          
         }
       } else {
-        console.log('No current user found');
+        
       }
     } catch (error) {
       console.error('Error checking user status:', error);
@@ -252,9 +253,9 @@ export default function CommunityScreen() {
           community && index === self.findIndex(c => c && c.id === community.id)
         );
         
-        console.log('User communities found:', uniqueCommunities.length);
-        console.log('Member communities:', joinedCommunities.length);
-        console.log('Created communities:', userCreatedCommunities.length);
+        
+        
+        
         
         setUserCommunities(uniqueCommunities as Community[]);
       } else {
@@ -310,11 +311,7 @@ export default function CommunityScreen() {
     }
 
     try {
-      console.log('Converting image to base64...');
       const base64Image = await convertToBase64(communityImage);
-      console.log('Base64 conversion successful, creating community...');
-      console.log('User ID:', userId);
-      console.log('Community name:', communityName.trim());
       
       const { data, error } = await supabase
         .from('communities')
@@ -332,7 +329,7 @@ export default function CommunityScreen() {
         return;
       }
 
-      console.log('Community created successfully:', data);
+      
       Alert.alert('Success', 'Community created successfully!');
       setCommunityName('');
       setCommunityImage(null);
@@ -400,7 +397,7 @@ export default function CommunityScreen() {
 
   const fetchCommunityPosts = async (communityId: string) => {
     try {
-      console.log('Fetching posts for community:', communityId);
+      
       
       // First, get all community posts
       const { data: posts, error: postsError } = await supabase
@@ -409,7 +406,7 @@ export default function CommunityScreen() {
         .eq('community_id', communityId)
         .order('created_at', { ascending: false });
 
-      console.log('Posts result:', { posts, postsError });
+      
 
       if (postsError) {
         console.error('Error fetching posts:', postsError);
@@ -429,7 +426,7 @@ export default function CommunityScreen() {
             .select('id, full_name')
             .in('id', userIds);
 
-          console.log('Users data for posts:', { users, usersError });
+          
 
           if (!usersError && users) {
             // Update posts with current user names
@@ -525,13 +522,16 @@ export default function CommunityScreen() {
       // Auto-join community if not already a member
       await joinCommunityIfNotMember(selectedCommunity.id);
 
+      // Encrypt the post content before storing
+      const encryptedContent = await encryptText(postContent.trim());
+
       const { error } = await supabase
         .from('community_posts')
         .insert([{
           community_id: selectedCommunity.id,
           user_id: userId,
           user_name: userName,
-          content: postContent.trim(),
+          content: encryptedContent,
         }]);
 
       if (error) {
@@ -603,8 +603,6 @@ export default function CommunityScreen() {
 
       // Encode the message before storing in database
       const encodedMessage = encodeMessage(barterMessage.trim());
-      console.log('Original message:', barterMessage.trim());
-      console.log('Encoded message:', encodedMessage);
 
       const { error } = await supabase
         .from('barter_messages')
@@ -637,7 +635,7 @@ export default function CommunityScreen() {
 
   const fetchBarterMessages = async (postId: string) => {
     try {
-      console.log('Fetching barter messages for post:', postId);
+      
       
       // First, get all barter messages
       const { data: messages, error: messagesError } = await supabase
@@ -646,7 +644,7 @@ export default function CommunityScreen() {
         .eq('post_id', postId)
         .order('created_at', { ascending: true });
 
-      console.log('Barter messages result:', { messages, messagesError });
+      
 
       if (messagesError) {
         console.error('Error fetching barter messages:', messagesError);
@@ -664,7 +662,7 @@ export default function CommunityScreen() {
             .select('id, full_name')
             .in('id', senderIds);
 
-          console.log('Users data for messages:', { users, usersError });
+          
 
           if (!usersError && users) {
             // Update messages with current user names and decode messages
@@ -710,7 +708,7 @@ export default function CommunityScreen() {
   // Comment functions
   const fetchPostComments = async (postId: string) => {
     try {
-      console.log('Fetching comments for post:', postId);
+      
       
       const { data: comments, error: commentsError } = await supabase
         .from('post_comments')
@@ -718,7 +716,7 @@ export default function CommunityScreen() {
         .eq('post_id', postId)
         .order('created_at', { ascending: true });
 
-      console.log('Comments result:', { comments, commentsError });
+      
 
       if (commentsError) {
         console.error('Error fetching comments:', commentsError);
@@ -736,7 +734,7 @@ export default function CommunityScreen() {
             .select('id, full_name')
             .in('id', userIds);
 
-          console.log('Users data for comments:', { users, usersError });
+          
 
           if (!usersError && users) {
             // Update comments with current user names
@@ -774,13 +772,16 @@ export default function CommunityScreen() {
         await joinCommunityIfNotMember(selectedCommunity.id);
       }
 
+      // Encrypt the comment content before storing
+      const encryptedContent = await encryptText(commentContent.trim());
+
       const { error } = await supabase
         .from('post_comments')
         .insert([{
           post_id: selectedPost.id,
           user_id: userId,
           user_name: userName,
-          content: commentContent.trim(),
+          content: encryptedContent,
         }]);
 
       if (error) {
@@ -881,7 +882,7 @@ export default function CommunityScreen() {
                 </TouchableOpacity>
               </View>
               
-              <Text style={styles.postContent}>{post.content}</Text>
+              <Text style={styles.postContent}>{decryptText(post.content)}</Text>
               
               <View style={styles.postActions}>
                 <TouchableOpacity 
@@ -995,7 +996,7 @@ export default function CommunityScreen() {
                     {postComments.map((comment, index) => (
                       <View key={index} style={styles.messageItem}>
                         <Text style={styles.messageSender}>{comment.user_name}:</Text>
-                        <Text style={styles.messageText}>{comment.content}</Text>
+                        <Text style={styles.messageText}>{decryptText(comment.content)}</Text>
                         <Text style={styles.messageDate}>
                           {new Date(comment.created_at).toLocaleDateString()}
                         </Text>

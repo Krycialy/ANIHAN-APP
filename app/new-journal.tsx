@@ -73,7 +73,7 @@ function NewJournal() {
   // Helper function to convert image to base64
   const convertImageToBase64 = async (imageUri: string): Promise<string> => {
     try {
-      console.log('Converting image to base64, original URI:', imageUri);
+      
       
       // Handle different URI formats
       let fileUri = imageUri;
@@ -90,7 +90,7 @@ function NewJournal() {
       
       // Return as data URI with proper MIME type
       const dataUri = `data:image/jpeg;base64,${base64}`;
-      console.log('Image converted to base64, size:', dataUri.length);
+      
       return dataUri;
     } catch (error) {
       console.error('Error converting image to base64:', error);
@@ -128,7 +128,7 @@ function NewJournal() {
     });
 
     if (!result.canceled && result.assets[0]) {
-      console.log('Camera result URI:', result.assets[0].uri);
+      
       // Just add the URI directly - we'll convert when saving
       setSelectedImages(prev => [...prev, result.assets[0].uri]);
     }
@@ -143,7 +143,7 @@ function NewJournal() {
     });
 
     if (!result.canceled && result.assets[0]) {
-      console.log('Library result URI:', result.assets[0].uri);
+      
       // Just add the URI directly - we'll convert when saving
       setSelectedImages(prev => [...prev, result.assets[0].uri]);
     }
@@ -172,7 +172,7 @@ function NewJournal() {
       // Convert images to base64 only when saving
       let base64Images: string[] = [];
       if (selectedImages.length > 0) {
-        console.log('Converting images to base64...');
+        
         for (const imageUri of selectedImages) {
           try {
             const base64Uri = await convertImageToBase64(imageUri);
@@ -182,7 +182,7 @@ function NewJournal() {
             // Continue with other images even if one fails
           }
         }
-        console.log(`Successfully converted ${base64Images.length} out of ${selectedImages.length} images`);
+        
       }
 
       // Generate unique UUID for journal entry
@@ -203,7 +203,7 @@ function NewJournal() {
         created_at: new Date().toISOString()
       };
 
-      console.log('Creating journal entry with images:', base64Images.length);
+      
 
       // Insert journal entry into database
       const { data, error } = await supabase
@@ -218,7 +218,7 @@ function NewJournal() {
         return;
       }
 
-      console.log('Journal entry created successfully:', data);
+      
       setLoading(false);
 
       Alert.alert(

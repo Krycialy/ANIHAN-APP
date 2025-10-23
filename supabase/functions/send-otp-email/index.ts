@@ -109,9 +109,9 @@ export default async (req: Request) => {
 </html>`
 
     // Log the email content for development/debugging
-    console.log('📧 Email prepared for:', email)
-    console.log('🔢 OTP Code:', otp)
-    console.log('📝 Email HTML length:', htmlBody.length)
+    
+    
+    
     
     // TODO: Replace this with actual email sending service
     // For now, just return success with the content

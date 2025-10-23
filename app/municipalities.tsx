@@ -134,7 +134,7 @@ export default function MunicipalitiesScreen() {
               key={municipality.id} 
               style={styles.municipalityCard}
               onPress={() => {
-                console.log('Municipality clicked:', municipality.name);
+                
       
                 router.push(`/map?municipality=${municipality.image}`);
               }}

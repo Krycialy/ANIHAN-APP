@@ -4,18 +4,19 @@ import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-    Alert,
-    FlatList,
-    RefreshControl,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View
+  Alert,
+  FlatList,
+  RefreshControl,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import { decryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
 
 interface UserData {
@@ -123,7 +124,7 @@ export default function BuyAgainScreen() {
         return;
       }
 
-      console.log('Delivered orders:', deliveredOrders);
+      
 
       if (!deliveredOrders || deliveredOrders.length === 0) {
         setDeliveredProducts([]);
@@ -133,49 +134,65 @@ export default function BuyAgainScreen() {
       // Process the data to create a unique list of products with order history
       const productMap = new Map<string, DeliveredProduct>();
 
-      deliveredOrders.forEach(order => {
-        order.order_items?.forEach((item: any) => {
-          if (item.my_products) {
-            const productId = item.product_id;
-            const product = item.my_products;
-            
-            if (productMap.has(productId)) {
-              // Update existing product entry
-              const existingProduct = productMap.get(productId)!;
-              existingProduct.total_times_ordered += 1;
+      // Use for...of loop instead of forEach to handle async operations
+      for (const order of deliveredOrders) {
+        if (order.order_items) {
+          for (const item of order.order_items as any[]) {
+            if (item.my_products) {
+              const productId = item.product_id;
+              const product = Array.isArray(item.my_products) ? item.my_products[0] : item.my_products;
               
-              // Update if this order is more recent
-              if (new Date(order.created_at) > new Date(existingProduct.last_ordered)) {
-                existingProduct.last_ordered = order.created_at;
-                existingProduct.order_id = order.id;
-                existingProduct.quantity = item.quantity;
-                existingProduct.price = item.price; // Use the price from the order item
-              }
-            } else {
-              // Create new product entry
-              productMap.set(productId, {
-                id: item.id,
-                product_id: productId,
-                name: product.name,
-                price: item.price, // Use the price from the order item
-                category: product.category || 'General',
-                description: product.description || '',
-                discount: product.discount,
-                image_url: product.image_url,
-                quantity: item.quantity,
-                order_date: order.created_at,
-                order_id: order.id,
-                last_ordered: order.created_at,
-                total_times_ordered: 1,
-                seller_info: {
-                  store_name: 'Store', // We'll fetch this separately if needed
-                  user_id: product.user_id
+              if (!product) continue;
+              
+              if (productMap.has(productId)) {
+                // Update existing product entry
+                const existingProduct = productMap.get(productId)!;
+                existingProduct.total_times_ordered += 1;
+                
+                // Update if this order is more recent
+                if (new Date(order.created_at) > new Date(existingProduct.last_ordered)) {
+                  existingProduct.last_ordered = order.created_at;
+                  existingProduct.order_id = order.id;
+                  existingProduct.quantity = item.quantity;
+                  existingProduct.price = item.price; // Use the price from the order item
                 }
-              });
+              } else {
+                // Decrypt description if it exists
+                let decryptedDescription = product.description || '';
+                if (decryptedDescription) {
+                  try {
+                    decryptedDescription = await decryptText(decryptedDescription);
+                  } catch (decryptError) {
+                    console.error('Error decrypting product description:', decryptError);
+                    // Keep original description if decryption fails
+                  }
+                }
+                
+                // Create new product entry
+                productMap.set(productId, {
+                  id: item.id,
+                  product_id: productId,
+                  name: product.name,
+                  price: item.price, // Use the price from the order item
+                  category: product.category || 'General',
+                  description: decryptedDescription,
+                  discount: product.discount,
+                  image_url: product.image_url,
+                  quantity: item.quantity,
+                  order_date: order.created_at,
+                  order_id: order.id,
+                  last_ordered: order.created_at,
+                  total_times_ordered: 1,
+                  seller_info: {
+                    store_name: 'Store', // We'll fetch this separately if needed
+                    user_id: product.user_id
+                  }
+                });
+              }
             }
           }
-        });
-      });
+        }
+      }
 
       // Convert map to array and sort by last ordered date
       const productsArray = Array.from(productMap.values())
@@ -198,9 +215,9 @@ export default function BuyAgainScreen() {
             .select('user_id, store_name')
             .in('user_id', sellerIds);
 
-          console.log('User data:', userData);
-          console.log('Store data:', storeData);
-          console.log('Seller IDs:', sellerIds);
+          
+          
+          
 
           if (!userError && userData) {
             // Update products with user names and store names

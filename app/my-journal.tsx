@@ -47,7 +47,7 @@ function MyJournal() {
       // Get store owner data
       const storeStatus = await checkStoreStatus();
       if (!storeStatus.hasStore || !storeStatus.storeData) {
-        console.log('No store found');
+        
         setLoading(false);
         return;
       }
@@ -66,7 +66,7 @@ function MyJournal() {
         return;
       }
 
-      console.log('Fetched journal entries:', journalData);
+      
       setJournalEntries(journalData || []);
       setLoading(false);
     } catch (error) {

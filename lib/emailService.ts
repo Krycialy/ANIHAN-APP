@@ -132,15 +132,9 @@ export class EmailService {
       }
 
       // Show code in console for development
-      console.log('🔐 DEVELOPMENT MODE - PASSWORD RESET CODE 🔐');
-      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-      console.log(`📧 Email: ${email}`);
-      console.log(`🔑 Code: ${code}`);
-      console.log(`⏰ Expires: ${new Date(Date.now() + 10 * 60 * 1000).toLocaleString()}`);
-      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-      console.log('👆 USE THIS CODE IN THE VERIFICATION SCREEN 👆');
       
       return true;
+      
       
     } catch (error) {
       console.error('Console email service error:', error);
@@ -166,18 +160,10 @@ export class EmailService {
       }
 
       // For development: Show code in console
-      console.log('🔐 DEVELOPMENT MODE - PASSWORD RESET CODE 🔐');
-      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-      console.log(`📧 Email: ${email}`);
-      console.log(`🔑 Code: ${code}`);
-      console.log(`⏰ Expires: ${new Date(Date.now() + 10 * 60 * 1000).toLocaleString()}`);
-      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-      console.log('👆 USE THIS CODE IN THE VERIFICATION SCREEN 👆');
       
       // Simulate email sending delay
       await new Promise(resolve => setTimeout(resolve, 1000));
       
-      console.log('✅ Code stored in database successfully!');
       return true;
       
     } catch (error) {

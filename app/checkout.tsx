@@ -1,13 +1,14 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import * as FileSystem from 'expo-file-system';
+import { readAsStringAsync } from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { useDailyCoins } from '../hooks/useDailyCoins';
+import { encryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
 
 interface CartItem {
@@ -112,7 +113,7 @@ const CheckoutScreen = () => {
         
         if (!base64String && asset.uri) {
           // Fallback: read file and convert to base64
-          const base64 = await FileSystem.readAsStringAsync(asset.uri, {
+          const base64 = await readAsStringAsync(asset.uri, {
             encoding: 'base64',
           });
           base64String = base64;
@@ -122,7 +123,7 @@ const CheckoutScreen = () => {
           // Store the base64 string with proper data URI format
           const imageDataUri = `data:image/jpeg;base64,${base64String}`;
           setEmoneyImage(imageDataUri);
-          console.log('E-money image converted to base64, length:', base64String.length);
+          
         } else {
           Alert.alert('Error', 'Failed to process image. Please try again.');
         }
@@ -284,7 +285,6 @@ const CheckoutScreen = () => {
       const percentage = match ? parseFloat(match[0]) : 0;
       // Convert percentage to decimal (5% = 0.05, 20% = 0.20, etc.)
       const discountAmount = orderAmount * (percentage / 100);
-      console.log(`Voucher calculation: ${percentage}% of ₱${orderAmount.toFixed(2)} = ₱${discountAmount.toFixed(2)}`);
       return discountAmount;
     } else if (voucherType.includes('₱')) {
       // Fixed amount discount applies to subtotal only
@@ -450,8 +450,8 @@ const CheckoutScreen = () => {
   const baseShippingFee = 55.0;
   const shipping = useMemo(() => {
     const calculatedShipping = paymentMethod === 'pickup' || selectedVoucher?.voucher.voucher_type?.toLowerCase().includes('free shipping') ? 0 : baseShippingFee;
-    console.log('Payment method:', paymentMethod);
-    console.log('Calculated shipping fee:', calculatedShipping);
+    
+    
     return calculatedShipping;
   }, [paymentMethod, selectedVoucher]);
   
@@ -470,12 +470,10 @@ const CheckoutScreen = () => {
       const percentage = match ? parseFloat(match[0]) : 0;
       // Convert percentage to decimal (5% = 0.05, 20% = 0.20, etc.)
       voucherDiscountAmount = subtotal * (percentage / 100);
-      console.log(`Applied voucher: ${percentage}% off ₱${subtotal.toFixed(2)} (subtotal) = -₱${voucherDiscountAmount.toFixed(2)}`);
     } else if (voucherType.includes('₱')) {
       // Fixed amount discount applies to subtotal only
       const amount = parseFloat(voucherType.replace(/[^0-9.]/g, ''));
       voucherDiscountAmount = Math.min(amount, subtotal); // Don't exceed subtotal
-      console.log(`Applied voucher: ₱${amount} off (max ₱${subtotal.toFixed(2)}) = -₱${voucherDiscountAmount.toFixed(2)}`);
     }
   }
   
@@ -523,6 +521,9 @@ const CheckoutScreen = () => {
         return;
       }
 
+      // Encrypt the message before storing
+      const encryptedMessage = message ? await encryptText(message) : '';
+
       // Use current user's information as the primary order details
       // But fallback to route params if available (for delivery address override)
       const orderData = {
@@ -531,7 +532,7 @@ const CheckoutScreen = () => {
         shipping,
         total: bagTotal,
         payment_method: paymentMethod,
-        message,
+        message: encryptedMessage,
         voucher,
         use_coins: useCoins,
         // coins_used: coinDeduction, // Temporarily commented out until DB column is added
@@ -542,10 +543,7 @@ const CheckoutScreen = () => {
         image: paymentMethod === 'emoney' ? emoneyImage : null, // Save base64 image for e-money payments
       };
 
-      console.log('Creating order with data:', {
-        ...orderData,
-        image: orderData.image ? `[BASE64 IMAGE - ${orderData.image.length} chars]` : null
-      });
+      
 
       const { data: orderInsertData, error: insertError } = await supabase
         .from("orders")
@@ -627,11 +625,7 @@ const CheckoutScreen = () => {
             if (voucherError) {
               console.error('Voucher usage error:', voucherError);
               // Don't fail the order, just log the error
-            } else {
-              console.log('Discount voucher marked as used:', selectedVoucher.id);
             }
-          } else {
-            console.log('Free shipping voucher not marked as used (reusable):', selectedVoucher.id);
           }
         } catch (voucherErr) {
           console.error('Voucher usage error:', voucherErr);

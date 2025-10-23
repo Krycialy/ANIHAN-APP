@@ -68,7 +68,7 @@ export default function ForgotPasswordScreen() {
           { 
             text: 'OK', 
             onPress: () => {
-              console.log('📋 Verification Code copied to clipboard:', verificationCode);
+              
             }
           }
         ]
@@ -82,10 +82,7 @@ export default function ForgotPasswordScreen() {
         `Copy this code manually: ${verificationCode}`,
         [
           { 
-            text: 'OK', 
-            onPress: () => {
-              console.log('📋 Verification Code (manual copy):', verificationCode);
-            }
+            text: 'OK'
           }
         ]
       );
@@ -94,17 +91,17 @@ export default function ForgotPasswordScreen() {
 
   const sendVerificationEmail = async (email: string, code: string): Promise<boolean> => {
     try {
-      console.log('🔄 Attempting to send verification email...', { email, code });
+      
       
       const success = await emailService.sendPasswordResetEmail(email, code);
       
-      console.log('📧 Email service result:', { success, email, code });
+      
       
       if (success) {
-        console.log(`✅ Verification code sent to ${email}: ${code}`);
-        console.log('👀 LOOK FOR THE CODE IN THE CONSOLE ABOVE! 👀');
+        
+        
       } else {
-        console.log('❌ Failed to send verification email');
+        
       }
       
       return success;
@@ -187,7 +184,7 @@ export default function ForgotPasswordScreen() {
       } else {
         // No email - we'll show the code directly in the modal
         setUserEmail(''); // No email available
-        console.log('📱 No email found, showing verification code directly for phone number user');
+        
       }
 
       // Store the code in database for verification
@@ -241,8 +238,6 @@ export default function ForgotPasswordScreen() {
     setIsLoading(true);
 
     try {
-      console.log('🔍 Verifying code...', { emailOrPhone, enteredCode: enteredCode.trim() });
-      
       // Determine if we're looking up by email or phone
       const phoneRegex = /^09\d{9}$/;
       const isPhoneNumber = phoneRegex.test(emailOrPhone.trim());
@@ -274,7 +269,7 @@ export default function ForgotPasswordScreen() {
         codeError = error;
       }
 
-      console.log('📊 Database verification result:', { codeData, codeError });
+      
 
       if (codeError) {
         console.error('❌ Error verifying code:', codeError);
@@ -283,12 +278,12 @@ export default function ForgotPasswordScreen() {
       }
 
       if (!codeData) {
-        console.log('❌ No matching code found or code expired');
+        
         showError('Invalid Code', 'The verification code is incorrect or has expired. Please try again.');
         return;
       }
 
-      console.log('✅ Code verified successfully!');
+      
       
       // Code is valid, move to reset step
       setCurrentStep('reset');

@@ -88,8 +88,6 @@ export default function OrdersToReceiveScreen() {
         .eq('status', 'shipped')
         .order('created_at', { ascending: false });
 
-      console.log('Raw orders data from Supabase:', JSON.stringify(ordersData, null, 2));
-
       if (ordersError) {
         console.error('Error loading orders:', ordersError);
         console.error('Orders error details:', {
@@ -113,14 +111,14 @@ export default function OrdersToReceiveScreen() {
       
       if (ordersNeedingRiders.length > 0) {
         const riderIds = ordersNeedingRiders.map(order => order.rider_id).filter(Boolean);
-        console.log('Fetching riders manually for IDs:', riderIds);
+        
         
         const { data: ridersData, error: ridersError } = await supabase
           .from('riders')
           .select('*')
           .in('id', riderIds);
           
-        console.log('Manual riders fetch result:', { ridersData, ridersError });
+        
         
         if (ridersData && !ridersError) {
           ridersData.forEach(rider => {
@@ -206,40 +204,21 @@ export default function OrdersToReceiveScreen() {
         items: orderItemsWithStore?.filter(item => item.order_id === order.id) || []
       }));
 
-      console.log('Orders with processed rider data:', JSON.stringify(ordersWithItems.map(o => ({ 
-        id: o.id, 
-        rider_id: o.rider_id, 
-        rider: o.rider,
-        riders_original: o.riders,
-        rider_from_manual: ridersMap.get(o.rider_id)
-      })), null, 2));
-
-      // Debug: Log orders data to check rider presence
-      ordersWithItems.forEach(order => {
-        console.log(`Order ${order.id.slice(-8)}:`, {
-          has_rider: !!order.rider,
-          rider_data: order.rider,
-          rider_id: order.rider_id,
-          status: order.status,
-          full_order_data: order
-        });
-      });
-
-      // Debug: Also check if any orders have rider_id set
+      setOrders(ordersWithItems);      // Debug: Also check if any orders have rider_id set
       const ordersWithRiderIds = ordersWithItems.filter(order => order.rider_id);
-      console.log(`Found ${ordersWithRiderIds.length} orders with rider_id set out of ${ordersWithItems.length} total orders`);
+      
 
       // Debug: Manual check for rider data
       if (ordersWithRiderIds.length > 0) {
         const riderIds = ordersWithRiderIds.map(order => order.rider_id).filter(Boolean);
-        console.log('Checking for riders with IDs:', riderIds);
+        
         
         const { data: ridersCheck, error: ridersError } = await supabase
           .from('riders')
           .select('*')
           .in('id', riderIds);
           
-        console.log('Manual riders query result:', { ridersCheck, ridersError });
+        
       }
 
       setOrders(ordersWithItems);

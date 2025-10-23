@@ -12,7 +12,7 @@ export default function DebugStoreStatus() {
     setLoading(true);
     try {
       const status = await checkStoreStatus();
-      console.log('Debug - Store Status:', status);
+      
       setStoreStatus(status);
 
       // Also check directly from database
@@ -25,8 +25,8 @@ export default function DebugStoreStatus() {
           .select('*')
           .eq('user_id', currentUser.id);
 
-        console.log('Debug - DB Store Data:', dbStoreData);
-        console.log('Debug - DB Error:', error);
+        
+        
       }
     } catch (error) {
       console.error('Debug error:', error);

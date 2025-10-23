@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Alert, FlatList, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import { decryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
 
 interface OrderItem {
@@ -34,6 +35,7 @@ interface Order {
   payment_method: string;
   voucher?: string;
   voucher_name?: string;
+  message?: string;
   image?: string;
   rider_id?: string;
   rider?: {
@@ -96,8 +98,6 @@ export default function OrdersToPayScreen() {
         .eq('payment_method', 'cod')
         .order('created_at', { ascending: false });
 
-      console.log('Raw orders data from Supabase:', JSON.stringify(ordersData, null, 2));
-
       if (ordersError) {
         console.error('Error loading orders:', ordersError);
         Alert.alert('Error', 'Failed to load orders');
@@ -120,7 +120,7 @@ export default function OrdersToPayScreen() {
           .select('id, name, phone_number, vehicle_type')
           .in('id', riderIds);
         
-        console.log('Manual riders fetch result:', { riders, ridersError });
+        
         
         if (!ridersError) {
           ridersData = riders || [];
@@ -209,12 +209,6 @@ export default function OrdersToPayScreen() {
         voucher_name: order.voucher ? voucherMap.get(order.voucher) : null,
         items: orderItemsWithStore?.filter(item => item.order_id === order.id) || []
       }));
-
-      console.log('Orders with processed rider data:', JSON.stringify(ordersWithItems.map(o => ({ 
-        id: o.id, 
-        rider_id: o.rider_id, 
-        rider: o.rider 
-      })), null, 2));
 
       setOrders(ordersWithItems);
     } catch (error) {
@@ -390,6 +384,15 @@ export default function OrdersToPayScreen() {
         <View style={styles.voucherContainer}>
           <FontAwesome5 name="ticket-alt" size={12} color="#FF6B35" style={{ marginRight: 6 }} />
           <Text style={styles.voucherText}>Voucher: {item.voucher_name || item.voucher}</Text>
+        </View>
+      )}
+
+      {/* Message from Customer */}
+      {item.message && (
+        <View style={styles.messageContainer}>
+          <FontAwesome5 name="comment" size={12} color="#4CAF50" style={{ marginRight: 6 }} />
+          <Text style={styles.messageLabel}>Message: </Text>
+          <Text style={styles.messageText}>{decryptText(item.message)}</Text>
         </View>
       )}
 
@@ -860,6 +863,28 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: '#E65100',
+  },
+  messageContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    backgroundColor: '#E8F5E9',
+    borderRadius: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#4CAF50',
+  },
+  messageLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2E7D32',
+  },
+  messageText: {
+    fontSize: 14,
+    color: '#2E7D32',
+    flex: 1,
   },
   deliveryPersonContainer: {
     backgroundColor: '#f8f9fa',

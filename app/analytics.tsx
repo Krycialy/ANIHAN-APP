@@ -107,7 +107,7 @@ export default function HomeScreen() {
           userId = userData.id;
         }
 
-        console.log('Fetching products for user ID:', userId);
+        
 
         // Fetch user's products
         const { data: myProducts, error: prodError } = await supabase
@@ -115,7 +115,7 @@ export default function HomeScreen() {
           .select('id')
           .eq('user_id', userId);
 
-        console.log('Products query result:', { myProducts, prodError });
+        
 
         if (prodError) {
           console.error('Error fetching products:', prodError);
@@ -127,7 +127,7 @@ export default function HomeScreen() {
         }
 
         if (!myProducts) {
-          console.log('No products data returned');
+          
           setDashboardData(prev => prev.map(card => ({
             ...card,
             value: card.title === 'Total Product' ? '0' : card.value
@@ -138,7 +138,7 @@ export default function HomeScreen() {
         const productCount = myProducts.length;
         const myProductIds = myProducts.map((p: any) => p.id);
         
-        console.log('Found products:', productCount, 'Product IDs:', myProductIds);
+        
 
         // Update Total Product immediately
         setDashboardData(prev => prev.map(card => 
@@ -235,7 +235,7 @@ export default function HomeScreen() {
 
   const handleFilterPress = () => {
 
-    console.log('Filter by date pressed');
+    
   };
 
   const NavIcon = ({ name, label, isActive = false, onPress }: { 

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import { decryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
 
 interface UserData {
@@ -192,6 +193,16 @@ export default function ManageProductsScreen() {
       if (error) {
         Alert.alert('Error', 'Failed to load product details');
         return;
+      }
+      
+      // Decrypt the product description if it exists
+      if (data && data.description) {
+        try {
+          data.description = await decryptText(data.description);
+        } catch (decryptError) {
+          console.error('Error decrypting product description:', decryptError);
+          // Keep the original description if decryption fails
+        }
       }
       
       setSelectedProduct(data);

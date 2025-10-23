@@ -76,7 +76,7 @@ export default function StoreRegistrationScreen() {
         setCurrentLocation(coords);
       }
     } catch (error) {
-      console.log('Location permission denied or error:', error);
+      
     }
 
     const html = `<!DOCTYPE html>
@@ -122,7 +122,7 @@ export default function StoreRegistrationScreen() {
   <div id="map"></div>
   <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
   <script>
-    console.log('Initializing location picker map...');
+    
     
     var map = L.map('map').setView([${coords.latitude}, ${coords.longitude}], 15);
     
@@ -149,7 +149,7 @@ export default function StoreRegistrationScreen() {
       var lat = e.latlng.lat;
       var lng = e.latlng.lng;
       
-      console.log('Location selected:', lat, lng);
+      
       
       // Remove previous marker
       if (selectedMarker) {
@@ -176,7 +176,7 @@ export default function StoreRegistrationScreen() {
       }
     });
 
-    console.log('Location picker map ready');
+    
   </script>
 </body>
 </html>`;
@@ -342,7 +342,7 @@ export default function StoreRegistrationScreen() {
         status: 'pending',
       };
 
-      console.log('Inserting store data:', storeData);
+      
 
       const { data, error } = await supabase
         .from('store-owner')
@@ -355,7 +355,7 @@ export default function StoreRegistrationScreen() {
         return;
       }
 
-      console.log('Store registration successful:', data);
+      
 
       const updatedUser = {
         ...currentUser,

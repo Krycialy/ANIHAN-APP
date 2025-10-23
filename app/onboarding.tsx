@@ -51,7 +51,7 @@ export default function OnboardingScreen() {
         }
 
         const currentUser = JSON.parse(currentUserString);
-        console.log('✅ Found saved user in onboarding:', currentUser.email || currentUser.phoneNumber || currentUser.id);
+        
 
         // Verify user still exists in database using ID (more reliable than email)
         const { data, error } = await supabase
@@ -62,14 +62,14 @@ export default function OnboardingScreen() {
 
         if (error || !data) {
           // User no longer exists, clear storage and show onboarding
-          console.log('❌ User not found in database during onboarding check');
+          
           await AsyncStorage.removeItem('currentUser');
           setIsCheckingAuth(false);
           return;
         }
 
         // User is authenticated, skip onboarding and go to home
-        console.log('🎉 User authenticated, skipping onboarding and going to home');
+        
         router.replace('/home');
 
       } catch (error) {

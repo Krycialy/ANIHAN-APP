@@ -3,22 +3,23 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import React, { useLayoutEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Animated,
-    Dimensions,
-    FlatList,
-    Image,
-    Modal,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Animated,
+  Dimensions,
+  FlatList,
+  Image,
+  Modal,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import { decryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
 
 interface DBProduct {
@@ -166,6 +167,16 @@ const CategoryScreen: React.FC = () => {
       const productsWithRatings = await Promise.all(
         data.map(async (product: DBProduct) => {
           try {
+            // Decrypt description if it exists
+            if (product.description) {
+              try {
+                product.description = await decryptText(product.description);
+              } catch (decryptError) {
+                console.error('Error decrypting product description:', decryptError);
+                // Keep original description if decryption fails
+              }
+            }
+            
             const { data: ratingsData, error: ratingsError } = await supabase
               .from('order_items')
               .select('ratings')

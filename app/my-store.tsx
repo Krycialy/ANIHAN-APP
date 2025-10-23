@@ -5,6 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import { Alert, FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
+import { encryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
 interface StoreData {
   id: string;
@@ -76,11 +77,11 @@ export default function MyStoreScreen() {
   // Helper function to convert image to base64
   const convertImageToBase64 = async (imageUri: string): Promise<string> => {
     try {
-      console.log('Converting product image to base64, original URI:', imageUri);
+      
       
       // For simplicity, just return the original URI
       // Supabase storage will handle the file upload
-      console.log('Using original URI for upload');
+      
       return imageUri;
     } catch (error) {
       console.error('Error with product image:', error);
@@ -256,7 +257,7 @@ export default function MyStoreScreen() {
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        console.log('Image selected:', result.assets[0].uri);
+        
         setSelectedImage(result.assets[0].uri);
         Alert.alert('Success', 'Image uploaded successfully!');
       }
@@ -329,7 +330,8 @@ export default function MyStoreScreen() {
         return;
       }
 
-      console.log('Saving product with image:', selectedImage ? selectedImage.substring(0, 50) + '...' : 'No image');
+      // Encrypt the product description before storing
+      const encryptedDescription = productDescription ? await encryptText(productDescription) : '';
 
       const { error } = await supabase
         .from('my_products')
@@ -340,7 +342,7 @@ export default function MyStoreScreen() {
             price: productPrice,
             quantity: productQuantity,
             category: productCategory,
-            description: productDescription,
+            description: encryptedDescription,
             discount: productDiscount,
             image_url: selectedImage,
             store_id: storeId,

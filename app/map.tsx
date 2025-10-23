@@ -207,7 +207,7 @@ export default function MapScreen() {
   };
 
   useEffect(() => {
-    console.log('Creating basic map...');
+    
     
     const coords = municipality && municipalityCoordinates[municipality] 
       ? municipalityCoordinates[municipality] 
@@ -226,7 +226,7 @@ export default function MapScreen() {
         muni: String(owner.municipality || 'Unknown').replace(/['"]/g, '')
       }));
     
-    console.log('Creating map with', stores.length, 'stores at', coords);
+    
     
     // Create a simple working map
     const html = `<!DOCTYPE html>
@@ -265,7 +265,7 @@ export default function MapScreen() {
   <div id="map"></div>
   <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
   <script>
-    console.log('Starting map initialization...');
+    
     
     var map = L.map('map').setView([${coords.latitude}, ${coords.longitude}], 12);
     
@@ -273,7 +273,7 @@ export default function MapScreen() {
       attribution: 'OpenStreetMap'
     }).addTo(map);
     
-    console.log('Base map loaded');
+    
     
     var icon = L.divIcon({
       html: '<div style="background:#4CAF50;width:20px;height:20px;border-radius:50%;border:2px solid white;box-shadow:0 2px 4px rgba(0,0,0,0.3);"></div>',
@@ -282,7 +282,7 @@ export default function MapScreen() {
     });
     
     var stores = ${JSON.stringify(stores)};
-    console.log('Adding', stores.length, 'markers');
+    
     
     stores.forEach(function(store, index) {
       var marker = L.marker([store.lat, store.lng], {icon: icon}).addTo(map);
@@ -301,17 +301,17 @@ export default function MapScreen() {
       reportBtn.addEventListener('click', function(e) {
         e.preventDefault();
         e.stopPropagation();
-        console.log('Button clicked for store:', store.id, store.name);
+        
         
         if (window.ReactNativeWebView) {
-          console.log('Sending message to React Native...');
+          
           window.ReactNativeWebView.postMessage(JSON.stringify({
             type: 'REPORT_STORE',
             storeId: store.id,
             storeName: store.name
           }));
         } else {
-          console.log('ReactNativeWebView not available');
+          
         }
       });
       
@@ -322,14 +322,14 @@ export default function MapScreen() {
       });
     });
     
-    console.log('Map ready with clickable buttons');
+    
   </script>
 </body>
 </html>`;
     
     const dataUrl = 'data:text/html;charset=utf-8,' + encodeURIComponent(html);
     setMapUrl(dataUrl);
-    console.log('Map URL set');
+    
   }, [municipality, storeOwners, loadingStores]);
 
   const getMunicipalityDisplayName = (municipalityKey: string) => {
@@ -421,10 +421,10 @@ export default function MapScreen() {
             </View>
           )}
           onLoadStart={() => {
-            console.log('WebView load started');
+            
           }}
           onLoadEnd={() => {
-            console.log('WebView load completed');
+            
             if (userLocation) {
               setTimeout(() => {
                 const accuracy = 50;
@@ -447,14 +447,14 @@ export default function MapScreen() {
           }}
           onMessage={(event) => {
             const message = event.nativeEvent.data;
-            console.log('WebView message received:', message);
+            
             
             try {
               const data = JSON.parse(message);
-              console.log('Parsed message data:', data);
+              
               
               if (data.type === 'REPORT_STORE') {
-                console.log('Navigating to report-store with:', data.storeId, data.storeName);
+                
                 // Navigate to report page with store information
                 router.push({
                   pathname: '/report-store',
@@ -467,7 +467,7 @@ export default function MapScreen() {
               }
             } catch (error) {
               // Handle non-JSON messages
-              console.log('Non-JSON message:', message);
+              
             }
             
             if (message.startsWith('if (window.updateUserLocation)')) {

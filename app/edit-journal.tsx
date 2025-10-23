@@ -1,6 +1,6 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import * as FileSystem from 'expo-file-system';
+import { readAsStringAsync } from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import { Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -95,16 +95,13 @@ function EditJournal() {
   // Helper function to convert image to base64
   const convertImageToBase64 = async (imageUri: string): Promise<string> => {
     try {
-      console.log('Converting image to base64, original URI:', imageUri);
-      
       // Read the image file as base64
-      const base64 = await FileSystem.readAsStringAsync(imageUri, {
+      const base64 = await readAsStringAsync(imageUri, {
         encoding: 'base64',
       });
       
       // Return as data URI with proper MIME type
       const dataUri = `data:image/jpeg;base64,${base64}`;
-      console.log('Image converted to base64, size:', dataUri.length, 'First 100 chars:', dataUri.substring(0, 100));
       return dataUri;
     } catch (error) {
       console.error('Error converting image to base64:', error);
@@ -151,10 +148,8 @@ function EditJournal() {
     });
 
     if (!result.canceled && result.assets[0]) {
-      console.log('Camera result URI:', result.assets[0].uri);
       try {
         const base64Uri = await convertImageToBase64(result.assets[0].uri);
-        console.log('Setting base64 image from camera:', base64Uri.substring(0, 50) + '...');
         setSelectedImages(prev => [...prev, base64Uri]);
       } catch (error) {
         console.error('Camera image conversion error:', error);
@@ -172,10 +167,8 @@ function EditJournal() {
     });
 
     if (!result.canceled && result.assets[0]) {
-      console.log('Library result URI:', result.assets[0].uri);
       try {
         const base64Uri = await convertImageToBase64(result.assets[0].uri);
-        console.log('Setting base64 image from library:', base64Uri.substring(0, 50) + '...');
         setSelectedImages(prev => [...prev, base64Uri]);
       } catch (error) {
         console.error('Library image conversion error:', error);
@@ -210,8 +203,6 @@ function EditJournal() {
         image: selectedImages.length > 0 ? JSON.stringify(selectedImages) : null,
       };
 
-      console.log('Updating journal entry with images:', selectedImages.map(img => img.substring(0, 50) + '...'));
-
       // Update journal entry in database
       const { data, error } = await supabase
         .from('journal_entry')
@@ -226,7 +217,7 @@ function EditJournal() {
         return;
       }
 
-      console.log('Journal entry updated successfully:', data);
+      
       setLoading(false);
 
       Alert.alert(

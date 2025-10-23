@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import { decryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
 
 interface Location {
@@ -150,12 +151,11 @@ export default function HomeScreen() {
         product.category?.toLowerCase().includes('farming') && 
         product.category?.toLowerCase().includes('tools')
       );
-      console.log(`Filtering for category: ${category} (case-insensitive farming tools), found ${filtered.length} products`);
       return filtered;
     }
     
     const filtered = products.filter(product => product.category === category);
-    console.log(`Filtering for category: ${category}, found ${filtered.length} products`);
+    
     return filtered;
   };
 
@@ -175,6 +175,16 @@ export default function HomeScreen() {
         return;
       }
       
+      // Decrypt the product description if it exists
+      if (data && data.description) {
+        try {
+          data.description = await decryptText(data.description);
+        } catch (decryptError) {
+          console.error('Error decrypting product description:', decryptError);
+          // Keep the original description if decryption fails
+        }
+      }
+      
       setSelectedProduct(data);
       
       // Get all order items for this specific product
@@ -183,11 +193,8 @@ export default function HomeScreen() {
         .select('order_id, my_products!inner(id, name)')
         .eq('product_id', productId);
 
-      console.log('🔍 Reviews Debug - Product ID:', productId);
-      console.log('🔍 Reviews Debug - Order Items:', JSON.stringify(orderItems, null, 2));
-
       if (orderItemsError || !orderItems || orderItems.length === 0) {
-        console.log('❌ No order items found for this product');
+        
         setProductReviews([]);
         setShowProductDetail(true);
         return;
@@ -195,7 +202,7 @@ export default function HomeScreen() {
 
       // Get unique order IDs
       const orderIds = [...new Set(orderItems.map((item: any) => item.order_id))];
-      console.log('🔍 Reviews Debug - Order IDs:', orderIds);
+      
 
       // Get reviews for these orders
       const { data: reviewsData, error: reviewsError } = await supabase
@@ -214,9 +221,6 @@ export default function HomeScreen() {
         .in('order_id', orderIds)
         .order('created_at', { ascending: false });
       
-      console.log('🔍 Reviews Debug - Reviews Data:', JSON.stringify(reviewsData, null, 2));
-      console.log('🔍 Reviews Debug - Reviews Error:', reviewsError);
-      
       if (reviewsError) {
         console.error('❌ Error loading reviews:', reviewsError);
         setProductReviews([]);
@@ -229,7 +233,6 @@ export default function HomeScreen() {
             order_items: relatedOrderItems
           };
         });
-        console.log('✅ Reviews with products:', JSON.stringify(reviewsWithProducts, null, 2));
         setProductReviews(reviewsWithProducts);
       }
       
@@ -277,7 +280,7 @@ export default function HomeScreen() {
         
         if (!currentUserString) {
           // No user data found, redirect to login
-          console.log('🔐 No saved user data found, redirecting to login...');
+          
           setIsLoggedIn(false);
           setIsCheckingAuth(false);
           router.replace('/login');
@@ -285,7 +288,7 @@ export default function HomeScreen() {
         }
 
         const currentUser = JSON.parse(currentUserString);
-        console.log('✅ Found saved user data:', currentUser.email || currentUser.phoneNumber || currentUser.id);
+        
 
         // Verify user still exists in database using ID (more reliable than email)
         const { data, error } = await supabase
@@ -296,7 +299,7 @@ export default function HomeScreen() {
 
         if (error || !data) {
           // User no longer exists, clear storage and redirect to login
-          console.log('❌ User not found in database, clearing storage...');
+          
           await AsyncStorage.removeItem('currentUser');
           setIsLoggedIn(false);
           setIsCheckingAuth(false);
@@ -305,7 +308,7 @@ export default function HomeScreen() {
         }
 
         // User is authenticated, set up the session
-        console.log('🎉 User authenticated, setting up session for:', data.full_name);
+        
         setUserId(data.id);
         setIsLoggedIn(true);
         setIsCheckingAuth(false);
@@ -375,7 +378,7 @@ export default function HomeScreen() {
           
           // Debug: Log unique categories
           const uniqueCategories = [...new Set(filtered.map((p: any) => p.category))];
-          console.log('Available categories in products:', uniqueCategories);
+          
           
           setProducts(filtered);
           setAllProducts(filtered);
@@ -804,7 +807,7 @@ export default function HomeScreen() {
                   key={location.id} 
                   style={styles.locationCard}
                   onPress={() => {
-                    console.log('Location clicked:', location.name);
+                    
                     
                     router.push(`/map?municipality=${location.image}`);
                   }}

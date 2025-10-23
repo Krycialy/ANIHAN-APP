@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
+import { decryptText } from '../lib/encryptionUtils';
 import { checkStoreStatus } from '../lib/storeUtils';
 import { supabase } from '../lib/supabase';
 
@@ -63,13 +64,11 @@ function TaskScreen() {
       // Get store owner data
       const storeStatus = await checkStoreStatus();
       if (!storeStatus.hasStore || !storeStatus.storeData) {
-        console.log('No store found');
         setLoading(false);
         return;
       }
 
       const userId = storeStatus.storeData.user_id;
-      console.log('Fetching tasks for user_id:', userId);
 
       // Fetch tasks for this user (updated to work with new schema)
       const { data: tasksData, error } = await supabase
@@ -84,16 +83,14 @@ function TaskScreen() {
         setLoading(false);
         return;
       }
-
-      console.log('Raw tasks from database:', tasksData);
       
-      // Ensure all tasks have a completed property (default to false if not set)
+      // Ensure all tasks have a completed property and decrypt descriptions
       const tasksWithCompleted = (tasksData || []).map(task => ({
         ...task,
+        description: decryptText(task.description),
         completed: task.completed || false
       }));
       
-      console.log('Tasks after processing:', tasksWithCompleted);
       setTasks(tasksWithCompleted);
       setLoading(false);
     } catch (error) {
@@ -144,47 +141,26 @@ function TaskScreen() {
 
   const toggleTaskCompletion = async (taskId: string) => {
     try {
-      console.log('Toggling task completion for task:', taskId);
-      
       // Find the task in local state
       const taskIndex = tasks.findIndex(task => task.id === taskId);
       if (taskIndex === -1) {
-        console.log('Task not found in local state');
         return;
       }
 
       const currentTask = tasks[taskIndex];
       const newCompletedStatus = !currentTask.completed;
-      
-      console.log('=== TOGGLE DETAILS ===');
-      console.log('Current task:', JSON.stringify(currentTask, null, 2));
-      console.log('Current completed status:', currentTask.completed);
-      console.log('Type of current completed:', typeof currentTask.completed);
-      console.log('New completed status:', newCompletedStatus);
-      console.log('Type of new completed:', typeof newCompletedStatus);
 
       // Update local state immediately for better UX
       const updatedTasks = [...tasks];
       updatedTasks[taskIndex] = { ...currentTask, completed: newCompletedStatus };
-      
-      console.log('Updated task:', JSON.stringify(updatedTasks[taskIndex], null, 2));
-      console.log('Setting updated tasks...');
       setTasks(updatedTasks);
-      
-      // Force a small delay to ensure state update
-      setTimeout(() => {
-        console.log('Current tasks after state update:', JSON.stringify(tasks.find(t => t.id === taskId), null, 2));
-      }, 100);
 
       // Update database with boolean value
-      console.log('Updating database...');
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('add_task')
         .update({ completed: newCompletedStatus })
         .eq('id', taskId)
         .select();
-
-      console.log('Database update result:', { data, error });
 
       if (error) {
         console.error('Error updating task:', error);
@@ -193,9 +169,7 @@ function TaskScreen() {
         const revertedTasks = [...tasks];
         revertedTasks[taskIndex] = currentTask;
         setTasks(revertedTasks);
-        Alert.alert('Error', 'Failed to update task completion status: ' + error.message);
-      } else {
-        console.log('Task updated successfully in database');
+        Alert.alert('Error', 'Failed to update task completion status');
       }
     } catch (error) {
       console.error('Error toggling task completion:', error);
@@ -226,8 +200,6 @@ function TaskScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              console.log('Deleting task:', taskId);
-
               // Delete from database
               const { error } = await supabase
                 .from('add_task')
@@ -236,7 +208,7 @@ function TaskScreen() {
 
               if (error) {
                 console.error('Error deleting task:', error);
-                Alert.alert('Error', 'Failed to delete task: ' + error.message);
+                Alert.alert('Error', 'Failed to delete task');
                 return;
               }
 
@@ -248,8 +220,6 @@ function TaskScreen() {
                 setShowTaskDetail(false);
                 setSelectedTask(null);
               }
-
-              console.log('Task deleted successfully');
             } catch (error) {
               console.error('Error deleting task:', error);
               Alert.alert('Error', 'An unexpected error occurred while deleting the task');
@@ -360,15 +330,7 @@ function TaskScreen() {
                   <View style={styles.taskHeader}>
                     <TouchableOpacity 
                       style={styles.checkboxContainer}
-                      onPress={() => {
-                        console.log('=== CHECKBOX CLICKED ===');
-                        console.log('Task ID:', task.id);
-                        console.log('Task title:', task.title);
-                        console.log('Current completed value:', task.completed);
-                        console.log('Type of completed:', typeof task.completed);
-                        console.log('Full task object:', JSON.stringify(task, null, 2));
-                        toggleTaskCompletion(task.id);
-                      }}
+                      onPress={() => toggleTaskCompletion(task.id)}
                     >
                       <View style={[styles.checkbox, task.completed && styles.checkboxCompleted]}>
                         {task.completed && (

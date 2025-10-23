@@ -4,6 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
+import { decryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
 
 interface CartItem {
@@ -155,6 +156,16 @@ const CartScreen: React.FC = () => {
         return;
       }
       
+      // Decrypt the product description if it exists
+      if (data && data.description) {
+        try {
+          data.description = await decryptText(data.description);
+        } catch (decryptError) {
+          console.error('Error decrypting product description:', decryptError);
+          // Keep the original description if decryption fails
+        }
+      }
+      
       setSelectedProduct(data);
       
       // Get all order items for this specific product
@@ -260,8 +271,6 @@ const CartScreen: React.FC = () => {
     const discount = item.discount && item.discount > 0 ? item.discount : 0;
     const discountedPrice = item.price * (1 - discount / 100);
     const itemTotal = discountedPrice * item.quantity;
-    
-    console.log(`Cart item: ${item.name}, Price: ₱${item.price}, Discount: ${discount}%, Discounted Price: ₱${discountedPrice.toFixed(2)}, Quantity: ${item.quantity}, Total: ₱${itemTotal.toFixed(2)}`);
     
     return sum + itemTotal;
   }, 0);

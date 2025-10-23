@@ -3,17 +3,25 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useNavigation } from '@react-navigation/native';
 import * as Crypto from 'expo-crypto';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
+import { encryptText } from '../lib/encryptionUtils';
 import { checkStoreStatus } from '../lib/storeUtils';
 import { supabase } from '../lib/supabase';
 
 function AddTaskJournalScreen() {
+  const params = useLocalSearchParams();
+  const selectedDateParam = params.selectedDate as string | undefined;
+  
+  // Initialize dates based on the passed parameter or current date
+  const initialDate = selectedDateParam ? new Date(selectedDateParam) : new Date();
+  
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDescription, setNewTaskDescription] = useState('');
-  const [newTaskStartDate, setNewTaskStartDate] = useState(new Date());
-  const [newTaskEndDate, setNewTaskEndDate] = useState(new Date());
+  const [newTaskStartDate, setNewTaskStartDate] = useState(initialDate);
+  const [newTaskEndDate, setNewTaskEndDate] = useState(initialDate);
   const [newTaskCategory, setNewTaskCategory] = useState<'daily' | 'priority'>('daily');
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
@@ -28,26 +36,26 @@ function AddTaskJournalScreen() {
       try {
         // First, try using the storeUtils function
         const storeStatus = await checkStoreStatus();
-        console.log('Store status:', storeStatus);
+        
         
         if (storeStatus.hasStore && storeStatus.storeData) {
-          console.log('Store data from storeUtils:', storeStatus.storeData);
+          
           setStoreOwnerId(storeStatus.storeData.id);
           
           // Use the user_id from the store data since that's the current user
           setUserId(storeStatus.storeData.user_id);
-          console.log('Setting userId from store data:', storeStatus.storeData.user_id);
+          
           return;
         }
 
         // Fallback to manual lookup
         const userData = await AsyncStorage.getItem('user');
-        console.log('User data from storage:', userData);
+        
         
         if (userData) {
           const user = JSON.parse(userData);
-          console.log('Parsed user:', user);
-          console.log('Looking for store owner with user_id:', user.id);
+          
+          
           
           // Get store owner record using user ID
           const { data: storeOwner, error } = await supabase
@@ -56,7 +64,7 @@ function AddTaskJournalScreen() {
             .eq('user_id', user.id)
             .single();
 
-          console.log('Store owner query result:', { storeOwner, error });
+          
 
           if (error) {
             console.error('Error getting store owner:', error);
@@ -71,15 +79,15 @@ function AddTaskJournalScreen() {
           }
 
           if (storeOwner) {
-            console.log('Store owner found:', storeOwner);
+            
             setStoreOwnerId(storeOwner.id);
             setUserId(user.id); // Set the user ID for tasks
           } else {
-            console.log('No store owner data returned');
+            
             Alert.alert('Error', 'Store owner data not found.');
           }
         } else {
-          console.log('No user data in storage');
+          
           Alert.alert('Error', 'Please log in again.');
         }
       } catch (error) {
@@ -156,11 +164,14 @@ function AddTaskJournalScreen() {
       // Generate a unique UUID for each task to allow multiple tasks
       const taskId = Crypto.randomUUID();
       
+      // Encrypt the task description before storing
+      const encryptedDescription = await encryptText(newTaskDescription.trim());
+      
       // Prepare task data for database insertion
       const taskData = {
         id: taskId, // Unique UUID for each task
         title: newTaskTitle.trim(),
-        description: newTaskDescription.trim(),
+        description: encryptedDescription,
         start: newTaskStartDate.toISOString().split('T')[0], // Format as date only
         end: newTaskEndDate.toISOString().split('T')[0], // Format as date only
         category: newTaskCategory, // 'daily' or 'priority'
@@ -168,7 +179,7 @@ function AddTaskJournalScreen() {
         store_owner_id: storeOwnerId, // Link task to the store owner
       };
 
-      console.log('Creating task:', taskData);
+      
 
       // Insert the new task (each task gets a unique ID)
       const { data, error } = await supabase
@@ -191,7 +202,7 @@ function AddTaskJournalScreen() {
         return;
       }
 
-      console.log('Task created successfully:', data);
+      
       Alert.alert('Success', 'Task created successfully!', [
         {
           text: 'OK',

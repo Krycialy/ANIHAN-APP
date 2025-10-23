@@ -101,9 +101,9 @@ export default function ProfileEditUserScreen() {
         return;
       }
 
-      console.log('Updating user in database...');
-      console.log('Current user:', currentUser);
-      console.log('Data to update:', editFormData);
+      
+      
+      
 
       // Update in Supabase database
       // Query by user ID (preferred), or phone number, or email
@@ -131,7 +131,7 @@ export default function ProfileEditUserScreen() {
         return;
       }
 
-      console.log('Database updated successfully:', data);
+      
 
       // Update local storage
       const updatedUser = {
@@ -143,7 +143,7 @@ export default function ProfileEditUserScreen() {
       await AsyncStorage.setItem('currentUser', JSON.stringify(updatedUser));
       setCurrentUser(updatedUser);
 
-      console.log('Local storage updated successfully');
+      
 
       Alert.alert('Success', 'Personal details updated successfully!', [
         {

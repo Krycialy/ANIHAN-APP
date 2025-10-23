@@ -126,9 +126,6 @@ export default function LoginScreen() {
       // Query the user based on whether it's email or phone
       let userData, userError;
       
-      console.log('Attempting to connect to database...');
-      console.log('Looking for user with:', isPhoneNumber ? 'phone' : 'email', emailOrPhone.trim());
-      
       if (isPhoneNumber) {
         const { data, error } = await supabase
           .from('users')
@@ -147,7 +144,7 @@ export default function LoginScreen() {
         userError = error;
       }
 
-      console.log('Database response:', { userData, userError });
+      
 
       if (userError) {
         console.error('Database error:', userError);
@@ -164,7 +161,7 @@ export default function LoginScreen() {
         return;
       }
 
-      console.log('User found, verifying password...');
+      
       const isPasswordValid = await verifyPassword(password, userData.password_hash);
       
       if (!isPasswordValid) {
@@ -172,21 +169,17 @@ export default function LoginScreen() {
         return;
       }
 
-      console.log('Password verified, checking store data...');
+      
       const { data: storeData, error: storeError } = await supabase
         .from('store-owner')
         .select('*')
         .eq('user_id', userData.id)
         .maybeSingle();
 
-      if (storeError) {
-        console.log('Store check error (this is normal for non-sellers):', storeError);
-      }
-
       const hasStore = !storeError && storeData;
       const storeStatus = storeData?.status || null;
 
-      console.log('Saving user session...');
+      
       await AsyncStorage.setItem('currentUser', JSON.stringify({
         id: userData.id,
         email: userData.email,
@@ -198,7 +191,7 @@ export default function LoginScreen() {
         storeId: storeData?.id || null
       }));
       
-      console.log('Login successful, redirecting to home...');
+      
       router.replace('/home');
       
     } catch (error) {

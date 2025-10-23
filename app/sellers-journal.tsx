@@ -26,6 +26,17 @@ interface Field {
   created_at: string;
 }
 
+interface Task {
+  id: string;
+  title: string;
+  description: string;
+  start: string;
+  end: string;
+  category: string;
+  completed: boolean;
+  created_at: string;
+}
+
 export default function JournalScreen() {
   const currentDate = new Date();
   const [displayedDate, setDisplayedDate] = useState(new Date());
@@ -49,6 +60,7 @@ export default function JournalScreen() {
   });
   const [isLoadingWeather, setIsLoadingWeather] = useState(true);
   const [fields, setFields] = useState<Field[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [isLoadingFields, setIsLoadingFields] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -65,6 +77,7 @@ export default function JournalScreen() {
   useEffect(() => {
     fetchWeatherData();
     fetchJournalEntries();
+    fetchTasks();
   }, []);
 
   // Fetch journal entries from database
@@ -75,7 +88,7 @@ export default function JournalScreen() {
       // Get store owner data
       const storeStatus = await checkStoreStatus();
       if (!storeStatus.hasStore || !storeStatus.storeData) {
-        console.log('No store found');
+        
         setIsLoadingFields(false);
         return;
       }
@@ -94,12 +107,40 @@ export default function JournalScreen() {
         return;
       }
 
-      console.log('Fetched journal entries:', journalData);
+      
       setFields(journalData || []);
       setIsLoadingFields(false);
     } catch (error) {
       console.error('Error fetching journal entries:', error);
       setIsLoadingFields(false);
+    }
+  };
+
+  // Fetch tasks from database
+  const fetchTasks = async () => {
+    try {
+      // Get store owner data
+      const storeStatus = await checkStoreStatus();
+      if (!storeStatus.hasStore || !storeStatus.storeData) {
+        
+        return;
+      }
+
+      // Fetch tasks for this store owner
+      const { data: tasksData, error } = await supabase
+        .from('add_task')
+        .select('*')
+        .eq('user_id', storeStatus.storeData.user_id)
+        .order('start', { ascending: true });
+
+      if (error) {
+        console.error('Error fetching tasks:', error);
+        return;
+      }
+
+      setTasks(tasksData || []);
+    } catch (error) {
+      console.error('Error fetching tasks:', error);
     }
   };
 
@@ -152,6 +193,59 @@ export default function JournalScreen() {
     router.push('/crop-recommendations');
   };
 
+  // Check if a specific date has incomplete tasks
+  const hasTasksOnDate = (day: number): boolean => {
+    if (!day) return false;
+    
+    const checkDate = new Date(displayedDate.getFullYear(), displayedDate.getMonth(), day);
+    const checkDateStr = checkDate.toISOString().split('T')[0];
+    
+    const hasIncompleteTasks = tasks.some(task => {
+      // Only show dot if task is NOT completed
+      if (task.completed) return false;
+      
+      const taskStart = new Date(task.start).toISOString().split('T')[0];
+      const taskEnd = new Date(task.end).toISOString().split('T')[0];
+      const isInRange = checkDateStr >= taskStart && checkDateStr <= taskEnd;
+      
+      return isInRange;
+    });
+    
+    return hasIncompleteTasks;
+  };
+
+  // Check if a specific date has incomplete daily tasks
+  const hasDailyTasksOnDate = (day: number): boolean => {
+    if (!day) return false;
+    
+    const checkDate = new Date(displayedDate.getFullYear(), displayedDate.getMonth(), day);
+    const checkDateStr = checkDate.toISOString().split('T')[0];
+    
+    return tasks.some(task => {
+      if (task.completed || task.category !== 'daily') return false;
+      
+      const taskStart = new Date(task.start).toISOString().split('T')[0];
+      const taskEnd = new Date(task.end).toISOString().split('T')[0];
+      return checkDateStr >= taskStart && checkDateStr <= taskEnd;
+    });
+  };
+
+  // Check if a specific date has incomplete priority tasks
+  const hasPriorityTasksOnDate = (day: number): boolean => {
+    if (!day) return false;
+    
+    const checkDate = new Date(displayedDate.getFullYear(), displayedDate.getMonth(), day);
+    const checkDateStr = checkDate.toISOString().split('T')[0];
+    
+    return tasks.some(task => {
+      if (task.completed || task.category !== 'priority') return false;
+      
+      const taskStart = new Date(task.start).toISOString().split('T')[0];
+      const taskEnd = new Date(task.end).toISOString().split('T')[0];
+      return checkDateStr >= taskStart && checkDateStr <= taskEnd;
+    });
+  };
+
   const daysOfWeek = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
   
   const getDaysInMonth = (date: Date) => {
@@ -194,9 +288,8 @@ export default function JournalScreen() {
   const handleDatePress = (day: number | null) => {
     if (day) {
       setSelectedDate(day);
-      if (day === today) {
-        router.push('/task');
-      }
+      // Always navigate to task screen when clicking any date
+      router.push('/task');
     }
   };
 
@@ -219,10 +312,11 @@ export default function JournalScreen() {
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      // Refresh both weather and journal data
+      // Refresh weather, journal data, and tasks
       await Promise.all([
         fetchWeatherData(),
-        fetchJournalEntries()
+        fetchJournalEntries(),
+        fetchTasks()
       ]);
     } catch (error) {
       console.error('Error refreshing data:', error);
@@ -351,26 +445,42 @@ export default function JournalScreen() {
 
             {calendarDays.map((week, weekIndex) => (
               <View key={weekIndex} style={styles.calendarWeek}>
-                {week.map((day, dayIndex) => (
-                  <TouchableOpacity
-                    key={dayIndex}
-                    style={[
-                      styles.calendarDay,
-                      day && day === today ? styles.selectedDay : null
-                    ]}
-                    onPress={() => handleDatePress(day)}
-                    disabled={!day}
-                  >
-                    {day ? (
-                      <Text style={[
-                        styles.calendarDayText,
-                        day === today && styles.selectedDayText
-                      ]}>
-                        {day}
-                      </Text>
-                    ) : null}
-                  </TouchableOpacity>
-                ))}
+                {week.map((day, dayIndex) => {
+                  const hasDailyTasks = day ? hasDailyTasksOnDate(day) : false;
+                  const hasPriorityTasks = day ? hasPriorityTasksOnDate(day) : false;
+                  return (
+                    <TouchableOpacity
+                      key={dayIndex}
+                      style={[
+                        styles.calendarDay,
+                        day && day === today ? styles.selectedDay : null
+                      ]}
+                      onPress={() => handleDatePress(day)}
+                      disabled={!day}
+                    >
+                      {day ? (
+                        <View style={styles.dayContainer}>
+                          <Text style={[
+                            styles.calendarDayText,
+                            day === today && styles.selectedDayText
+                          ]}>
+                            {day}
+                          </Text>
+                          {(hasDailyTasks || hasPriorityTasks) && (
+                            <View style={styles.taskDotsContainer}>
+                              {hasDailyTasks && (
+                                <View style={[styles.taskDot, styles.dailyTaskDot]} />
+                              )}
+                              {hasPriorityTasks && (
+                                <View style={[styles.taskDot, styles.priorityTaskDot]} />
+                              )}
+                            </View>
+                          )}
+                        </View>
+                      ) : null}
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             ))}
           </View>
@@ -646,6 +756,29 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#333',
     fontWeight: '500',
+  },
+  dayContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  taskDotsContainer: {
+    flexDirection: 'row',
+    gap: 2,
+    marginTop: 2,
+    position: 'absolute',
+    bottom: -8,
+  },
+  taskDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+  },
+  dailyTaskDot: {
+    backgroundColor: '#4CAF50',
+  },
+  priorityTaskDot: {
+    backgroundColor: '#ff9800',
   },
   selectedDayText: {
     color: '#fff',

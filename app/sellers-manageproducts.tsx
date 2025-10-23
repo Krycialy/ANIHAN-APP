@@ -8,6 +8,7 @@ import { Alert, Dimensions, FlatList, Image, Modal, ScrollView, StatusBar, Style
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import SellerProtectedScreen from '../components/SellerProtectedScreen';
+import { decryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
 
 interface UserData {
@@ -53,6 +54,7 @@ interface CustomerOrder {
   payment_method: string;
   voucher?: string;
   voucher_name?: string;
+  message?: string; // Customer message from checkout
   image?: string; // E-money payment proof image (base64)
   rider_id?: string; // Reference to rider
   rider?: Rider; // Joined rider data
@@ -255,7 +257,7 @@ export default function SellersProfileScreen() {
         .eq('user_id', currentUser.id);
 
       if (productsError || !sellerProducts || sellerProducts.length === 0) {
-        console.log('No products found for seller');
+        
         setCustomerOrders([]);
         return;
       }
@@ -344,24 +346,6 @@ export default function SellersProfileScreen() {
             product_name: item.my_products?.name || 'Unknown Product'
           }))
       }));
-
-      console.log('Orders with rider data:', JSON.stringify(ordersWithItems.map(o => ({ 
-        id: o.id, 
-        rider_id: o.rider_id, 
-        rider: o.rider 
-      })), null, 2));
-
-      // Debug: Log order data to check image presence
-      ordersWithItems.forEach(order => {
-        if (order.payment_method === 'emoney') {
-          console.log(`Order ${order.id}:`, {
-            payment_method: order.payment_method,
-            has_image: !!order.image,
-            image_length: order.image?.length,
-            image_preview: order.image?.substring(0, 50)
-          });
-        }
-      });
 
       setCustomerOrders(ordersWithItems);
     } catch (error) {
@@ -1086,6 +1070,15 @@ export default function SellersProfileScreen() {
         </View>
       )}
 
+      {/* Customer Message */}
+      {item.message && (
+        <View style={styles.messageContainer}>
+          <FontAwesome5 name="comment" size={12} color="#4CAF50" style={{ marginRight: 6 }} />
+          <Text style={styles.messageLabel}>Message: </Text>
+          <Text style={styles.messageText}>{decryptText(item.message)}</Text>
+        </View>
+      )}
+
       {/* E-Money Payment Proof Image */}
       {item.payment_method === 'emoney' && (
         <View style={styles.paymentProofContainer}>
@@ -1103,14 +1096,6 @@ export default function SellersProfileScreen() {
                 }} 
                 style={styles.paymentProofImage}
                 resizeMode="cover"
-                onError={(error) => {
-                  console.log('Image load error:', error);
-                  console.log('Image data length:', item.image?.length);
-                  console.log('Image starts with:', item.image?.substring(0, 50));
-                }}
-                onLoad={() => {
-                  console.log('Image loaded successfully for order:', item.id);
-                }}
               />
               <View style={styles.imageOverlay}>
                 <FontAwesome5 name="search-plus" size={16} color="#fff" />
@@ -2442,6 +2427,28 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: '#E65100',
+  },
+  messageContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    backgroundColor: '#E8F5E9',
+    borderRadius: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#4CAF50',
+  },
+  messageLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2E7D32',
+  },
+  messageText: {
+    fontSize: 14,
+    color: '#1B5E20',
+    flex: 1,
   },
   section: {
     backgroundColor: '#fff',

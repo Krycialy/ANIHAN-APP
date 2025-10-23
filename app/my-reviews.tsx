@@ -109,7 +109,7 @@ export default function MyReviewsScreen() {
         .eq('user_id', currentUser.id);
 
       if (productsError || !sellerProducts || sellerProducts.length === 0) {
-        console.log('No products found for seller');
+        
         setReviews([]);
         setIsLoading(false);
         return;
