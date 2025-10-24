@@ -136,7 +136,7 @@ export default function ProfileScreen() {
         setShowProfileForm(true);
         break;
       case 'manage-products':
-        router.push('/sellers-manageproducts');
+        router.push({ pathname: '/my-store', params: { tab: 'Manage Product' } });
         break;
       case 'report-problem':
         setCurrentView('report-problem');

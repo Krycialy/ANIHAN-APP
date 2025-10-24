@@ -452,7 +452,7 @@ export default function StoreRegistrationScreen() {
 
           <TextInput 
             style={styles.input} 
-            placeholder="Land Size (sqm)" 
+            placeholder="Land Size (sqm or hectares)" 
             placeholderTextColor="#000" 
             value={landSize}
             onChangeText={setLandSize}

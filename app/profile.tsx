@@ -144,10 +144,10 @@ export default function ProfileScreen() {
         } else if (currentUser?.storeStatus === 'declined') {
           Alert.alert('Store Registration Declined', 'Your store registration has been declined. Please contact support for more information.');
         } else if (currentUser?.storeStatus === 'accepted') {
-          router.push('/manage-products');
+          router.push({ pathname: '/my-store', params: { tab: 'Manage Product' } });
         } else {
           // Fallback: allow access
-          router.push('/manage-products');
+          router.push({ pathname: '/my-store', params: { tab: 'Manage Product' } });
         }
         break;
       case 'buy-again':
@@ -315,12 +315,6 @@ export default function ProfileScreen() {
               icon="user" 
               title="Manage Account" 
               onPress={() => handleMenuPress('manage-account')} 
-            />
-            <View style={styles.separator} />
-            <MenuItem 
-              icon="box" 
-              title="Manage Products" 
-              onPress={() => handleMenuPress('manage-products')} 
             />
             <View style={styles.separator} />
             <MenuItem 
