@@ -522,10 +522,10 @@ export default function MyStoreScreen() {
                   numberOfLines={4}
                   textAlignVertical="top"
                 />
-                <Text style={styles.inputLabel}>Discount</Text>
+                <Text style={styles.inputLabel}>Discount (%)</Text>
                 <TextInput
                   style={styles.inputField}
-                  placeholder="Discount"
+                  placeholder="Enter discount percentage (e.g., 10 for 10%)"
                   placeholderTextColor="#999"
                   value={productDiscount}
                   onChangeText={setProductDiscount}

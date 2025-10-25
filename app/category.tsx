@@ -3,19 +3,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import React, { useLayoutEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Animated,
-  Dimensions,
-  FlatList,
-  Image,
-  Modal,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Animated,
+    Dimensions,
+    FlatList,
+    Image,
+    Modal,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -400,11 +400,26 @@ const CategoryScreen: React.FC = () => {
                     >
                       {selectedProduct.name}
                     </Text>
-                    <Text
-                      style={{ color: '#FF5722', fontWeight: 'bold', fontSize: 22, marginLeft: 4, marginTop: 2 }}
-                    >
-                      ₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}
-                    </Text>
+                    {selectedProduct.discount && selectedProduct.discount !== '0' ? (
+                      <View style={{ marginTop: 2 }}>
+                        <Text
+                          style={{ color: '#999', fontSize: 16, marginLeft: 4, textDecorationLine: 'line-through' }}
+                        >
+                          ₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}
+                        </Text>
+                        <Text
+                          style={{ color: '#FF5722', fontWeight: 'bold', fontSize: 22, marginLeft: 4, marginTop: 2 }}
+                        >
+                          ₱{(parseFloat(selectedProduct.price) * (1 - parseFloat(selectedProduct.discount) / 100)).toFixed(2)}{getPriceUnit(selectedProduct.category)}
+                        </Text>
+                      </View>
+                    ) : (
+                      <Text
+                        style={{ color: '#FF5722', fontWeight: 'bold', fontSize: 22, marginLeft: 4, marginTop: 2 }}
+                      >
+                        ₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}
+                      </Text>
+                    )}
                   </View>
 
                   {selectedProduct.store?.store_name && (

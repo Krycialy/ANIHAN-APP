@@ -408,16 +408,18 @@ export default function ManageProductsScreen() {
           })
         );
 
-        // Sort by rating (highest first) for recommendations
-        const sortedByRating = [...productsWithRatings].sort((a, b) => (b.rating || 0) - (a.rating || 0));
+        // Filter products with ratings (only products that have been reviewed)
+        const productsWithActualRatings = productsWithRatings.filter(p => p.rating !== undefined && p.rating > 0);
         
-        // Get top-rated products for recommendations
-        setRecommendedProducts(sortedByRating.slice(0, 3));
+        // Sort by rating (highest first) for recommendations - only show high-rated products
+        const sortedByRating = [...productsWithActualRatings].sort((a, b) => (b.rating || 0) - (a.rating || 0));
         
-        // Get a mix of remaining products for "You May Also Like"
-        const remaining = sortedByRating.slice(3);
-        const shuffledRemaining = remaining.sort(() => 0.5 - Math.random());
-        setSimilarProducts(shuffledRemaining.slice(0, 3));
+        // Get top-rated products for "Recommended Products" section
+        setRecommendedProducts(sortedByRating.slice(0, 6));
+        
+        // Get random products for "You May Also Like" section
+        const shuffledAllProducts = [...productsWithRatings].sort(() => 0.5 - Math.random());
+        setSimilarProducts(shuffledAllProducts.slice(0, 6));
       }
     } catch (error) {
       console.error('Error loading products:', error);

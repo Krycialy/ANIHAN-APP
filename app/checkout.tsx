@@ -593,16 +593,42 @@ const CheckoutScreen = () => {
       // Deduct coins if used
       if (useCoins && coinDeduction > 0) {
         try {
-          const { error: coinError } = await supabase.rpc('deduct_coins', {
-            p_user_id: currentUser.id,
-            p_amount: coinDeduction,
-            p_description: `Order payment for Order #${orderInsertData.id}`
-          });
+          // First, get the current coin balance
+          const { data: coinData, error: fetchError } = await supabase
+            .from('daily_coins')
+            .select('total_coins')
+            .eq('user_id', currentUser.id)
+            .single();
 
-          if (coinError) {
-            console.error('Coin deduction error:', coinError);
-            // Don't fail the order, just log the error
+          if (fetchError) {
+            console.error('Error fetching coin balance:', fetchError);
             Alert.alert("Warning", "Order placed successfully but failed to deduct coins. Please contact support.");
+          } else if (coinData) {
+            const currentBalance = coinData.total_coins;
+            const newBalance = Math.max(0, currentBalance - coinDeduction);
+
+            // Update the coin balance
+            const { error: updateError } = await supabase
+              .from('daily_coins')
+              .update({ total_coins: newBalance })
+              .eq('user_id', currentUser.id);
+
+            if (updateError) {
+              console.error('Coin deduction error:', updateError);
+              Alert.alert("Warning", "Order placed successfully but failed to deduct coins. Please contact support.");
+            } else {
+              // Log the transaction
+              await supabase
+                .from('coin_transactions')
+                .insert([{
+                  user_id: currentUser.id,
+                  transaction_type: 'deduction',
+                  amount: -coinDeduction,
+                  balance_before: currentBalance,
+                  balance_after: newBalance,
+                  description: `Order payment for Order #${orderInsertData.id}`
+                }]);
+            }
           }
         } catch (coinErr) {
           console.error('Coin deduction error:', coinErr);
