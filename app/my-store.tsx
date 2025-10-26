@@ -174,7 +174,7 @@ export default function MyStoreScreen() {
   const handleDeleteProduct = async (productId: string, productName: string) => {
     Alert.alert(
       'Delete Product',
-      `Are you sure you want to delete "${productName}"? This action cannot be undone.`,
+      `Are you sure you want to delete "${productName}"?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -182,22 +182,59 @@ export default function MyStoreScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              const { error } = await supabase
+              console.log('Attempting to delete product ID:', productId);
+              
+              // First try to actually delete the product
+              const { data, error } = await supabase
                 .from('my_products')
                 .delete()
-                .eq('id', productId);
+                .eq('id', productId)
+                .select();
 
               if (error) {
-                console.error('Error deleting product:', error);
-                Alert.alert('Error', 'Failed to delete product. Please try again.');
+                console.error('Supabase delete error:', JSON.stringify(error, null, 2));
+                
+                // Check if it's a foreign key constraint error
+                if (error.message.includes('foreign key constraint') || error.message.includes('order_items')) {
+                  Alert.alert(
+                    'Cannot Delete', 
+                    `This product has existing orders and cannot be deleted.\n\nInstead, it will be marked as unavailable (quantity set to 0).`,
+                    [
+                      {
+                        text: 'OK, Mark Unavailable',
+                        onPress: async () => {
+                          // Soft delete: set quantity to 0
+                          const { error: updateError } = await supabase
+                            .from('my_products')
+                            .update({ quantity: '0' })
+                            .eq('id', productId);
+                          
+                          if (updateError) {
+                            Alert.alert('Error', 'Failed to update product.');
+                          } else {
+                            Alert.alert('Success', 'Product marked as unavailable (quantity set to 0).');
+                            await loadProducts();
+                          }
+                        }
+                      },
+                      { text: 'Cancel', style: 'cancel' }
+                    ]
+                  );
+                } else {
+                  Alert.alert(
+                    'Delete Failed', 
+                    `Error: ${error.message}`
+                  );
+                }
                 return;
               }
 
+              console.log('Delete successful, data:', data);
               Alert.alert('Success', 'Product deleted successfully!');
-              loadProducts(); // Refresh the products list
+              await loadProducts(); // Refresh the products list
             } catch (error) {
-              console.error('Error deleting product:', error);
-              Alert.alert('Error', 'An unexpected error occurred.');
+              console.error('Unexpected error deleting product:', error);
+              Alert.alert('Error', `An unexpected error occurred: ${error}`);
             }
           }
         }
@@ -330,6 +367,8 @@ export default function MyStoreScreen() {
         return;
       }
 
+      let imageUrl = selectedImage;
+
       // Encrypt the product description before storing
       const encryptedDescription = productDescription ? await encryptText(productDescription) : '';
 
@@ -344,7 +383,7 @@ export default function MyStoreScreen() {
             category: productCategory,
             description: encryptedDescription,
             discount: productDiscount,
-            image_url: selectedImage,
+            image_url: imageUrl,
             store_id: storeId,
           },
         ]);
