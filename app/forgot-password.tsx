@@ -360,7 +360,7 @@ export default function ForgotPasswordScreen() {
       
       <View style={styles.titleContainer}>
         <Text style={styles.title}>Forgot Password?</Text>
-        <Text style={styles.subtitle}>Enter your email address or phone number and we'll send you a verification code to reset your password</Text>
+        <Text style={styles.subtitle}>Enter your email address or phone number and we'll generate a verification code to reset your password</Text>
       </View>
 
       <View style={styles.inputContainer}>
@@ -392,12 +392,14 @@ export default function ForgotPasswordScreen() {
   const renderVerifyStep = () => (
     <>
       <View style={styles.logoContainer}>
-        <MaterialIcons name="mark-email-read" size={80} color="#4CAF50" />
+        <View style={styles.iconCircle}>
+          <MaterialIcons name="verified-user" size={50} color="#4CAF50" />
+        </View>
       </View>
       
       <View style={styles.titleContainer}>
-        <Text style={styles.title}>Check Your Email</Text>
-        <Text style={styles.subtitle}>We've sent a 6-digit verification code to {userEmail || emailOrPhone}</Text>
+        <Text style={styles.title}>Enter Verification Code</Text>
+        <Text style={styles.verifySubtitle}>Please enter the 6-digit code</Text>
       </View>
 
       <View style={styles.inputContainer}>
@@ -427,7 +429,8 @@ export default function ForgotPasswordScreen() {
         style={styles.linkButton}
         onPress={() => setCurrentStep('email')}
       >
-        <Text style={styles.linkText}>← Back to email</Text>
+        <FontAwesome name="arrow-left" size={14} color="#4CAF50" style={{ marginRight: 8 }} />
+        <Text style={styles.linkText}>Back to email</Text>
       </TouchableOpacity>
     </>
   );
@@ -452,7 +455,9 @@ export default function ForgotPasswordScreen() {
           value={newPassword}
           onChangeText={setNewPassword}
           secureTextEntry={!showPassword}
+          textContentType="password"
           autoCapitalize="none"
+          autoCorrect={false}
         />
         <TouchableOpacity
           style={styles.eyeIcon}
@@ -471,7 +476,9 @@ export default function ForgotPasswordScreen() {
           value={confirmPassword}
           onChangeText={setConfirmPassword}
           secureTextEntry={!showConfirmPassword}
+          textContentType="password"
           autoCapitalize="none"
+          autoCorrect={false}
         />
         <TouchableOpacity
           style={styles.eyeIcon}
@@ -540,9 +547,7 @@ export default function ForgotPasswordScreen() {
             </View>
             <Text style={styles.codeModalTitle}>Verification Code Generated</Text>
             <Text style={styles.codeModalSubtitle}>
-              {userEmail 
-                ? `Your verification code has been sent to ${userEmail}. You can also copy it below:` 
-                : 'Your verification code is shown below. Please copy it to proceed:'}
+              Your verification code is shown below. Please copy it to proceed:
             </Text>
             
             <View style={styles.codeDisplayContainer}>
@@ -697,13 +702,66 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   linkButton: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: 10,
   },
   linkText: {
     color: '#4CAF50',
     fontSize: 16,
     fontWeight: '500',
+  },
+  iconCircle: {
+    backgroundColor: '#E8F5E9',
+    borderRadius: 60,
+    width: 100,
+    height: 100,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#4CAF50',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  verifySubtitle: {
+    fontSize: 15,
+    color: '#666',
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  codeInputContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 30,
+    paddingHorizontal: 10,
+  },
+  codeBox: {
+    width: 50,
+    height: 60,
+    borderWidth: 2,
+    borderColor: '#E0E0E0',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#FAFAFA',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  codeDigit: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#4CAF50',
   },
   modalOverlay: {
     flex: 1,

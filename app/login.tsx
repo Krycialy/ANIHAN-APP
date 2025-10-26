@@ -242,6 +242,9 @@ export default function LoginScreen() {
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
+            textContentType="password"
+            autoCapitalize="none"
+            autoCorrect={false}
           />
           <TouchableOpacity 
             style={styles.eyeButton}
@@ -351,6 +354,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingRight: 50,
     fontSize: 16,
+    color: '#333',
     backgroundColor: '#fff',
   },
   eyeButton: {

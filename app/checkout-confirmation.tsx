@@ -4,7 +4,7 @@ import * as Print from 'expo-print';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 
 const CheckoutConfirmation = () => {
@@ -114,12 +114,12 @@ const CheckoutConfirmation = () => {
         onRequestClose={() => setShowReceipt(false)}
       >
         <View style={styles.receiptModalContainer}>
-          <View style={styles.receiptHeader}>
-            <TouchableOpacity style={styles.backBtn} onPress={() => setShowReceipt(false)}>
-              <FontAwesome5 name="arrow-left" size={20} color="#222" />
-            </TouchableOpacity>
-            <Text style={styles.receiptHeaderText}>Order Receipt</Text>
-          </View>
+          <StatusBar backgroundColor="#4CAF50" barStyle="light-content" />
+          <AppHeader 
+            title="Order Receipt" 
+            showBackButton={true}
+            onBackPress={() => setShowReceipt(false)}
+          />
           <ScrollView contentContainerStyle={styles.receiptScrollContent}>
             <View style={styles.receiptIconCircle}>
               <FontAwesome5 name="check" size={36} color="#4CAF50" />
