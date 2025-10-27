@@ -1,6 +1,7 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import { Alert, FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -77,15 +78,16 @@ export default function MyStoreScreen() {
   // Helper function to convert image to base64
   const convertImageToBase64 = async (imageUri: string): Promise<string> => {
     try {
+      // Use expo-file-system legacy API to read local files
+      const base64 = await FileSystem.readAsStringAsync(imageUri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
       
-      
-      // For simplicity, just return the original URI
-      // Supabase storage will handle the file upload
-      
-      return imageUri;
+      // Return as data URI
+      return `data:image/jpeg;base64,${base64}`;
     } catch (error) {
-      console.error('Error with product image:', error);
-      return imageUri;
+      console.error('Error converting image to base64:', error);
+      throw error;
     }
   };
 
@@ -368,6 +370,19 @@ export default function MyStoreScreen() {
       }
 
       let imageUrl = selectedImage;
+
+      // Convert image to base64 if it's a local file
+      if (selectedImage && (selectedImage.startsWith('file://') || selectedImage.startsWith('content://'))) {
+        try {
+          console.log('Converting image to base64...');
+          imageUrl = await convertImageToBase64(selectedImage);
+          console.log('Image converted to base64 successfully');
+        } catch (error) {
+          console.error('Error converting image:', error);
+          Alert.alert('Warning', 'Failed to process image. Product will be saved without image.');
+          imageUrl = null;
+        }
+      }
 
       // Encrypt the product description before storing
       const encryptedDescription = productDescription ? await encryptText(productDescription) : '';

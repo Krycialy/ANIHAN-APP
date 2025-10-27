@@ -276,11 +276,11 @@ export default function HomeScreen() {
     const checkAuthStatus = async () => {
       try {
         setIsCheckingAuth(true);
+        
         const currentUserString = await AsyncStorage.getItem('currentUser');
         
         if (!currentUserString) {
           // No user data found, redirect to login
-          
           setIsLoggedIn(false);
           setIsCheckingAuth(false);
           router.replace('/login');
@@ -288,7 +288,6 @@ export default function HomeScreen() {
         }
 
         const currentUser = JSON.parse(currentUserString);
-        
 
         // Verify user still exists in database using ID (more reliable than email)
         const { data, error } = await supabase
@@ -299,7 +298,6 @@ export default function HomeScreen() {
 
         if (error || !data) {
           // User no longer exists, clear storage and redirect to login
-          
           await AsyncStorage.removeItem('currentUser');
           setIsLoggedIn(false);
           setIsCheckingAuth(false);

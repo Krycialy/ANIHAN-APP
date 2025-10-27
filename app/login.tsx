@@ -191,8 +191,10 @@ export default function LoginScreen() {
         storeId: storeData?.id || null
       }));
       
-      
-      router.replace('/home');
+      // Use setTimeout to ensure AsyncStorage operation completes
+      setTimeout(() => {
+        router.replace('/home');
+      }, 100);
       
     } catch (error) {
       console.error('Login error:', error);

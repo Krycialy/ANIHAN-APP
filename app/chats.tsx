@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -17,6 +17,8 @@ export default function Chats() {
   const [currentUserName, setCurrentUserName] = useState('');
   const [currentUserEmail, setCurrentUserEmail] = useState('');
   const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [showAllFriends, setShowAllFriends] = useState(false);
+  const [showAllSuggestions, setShowAllSuggestions] = useState(false);
 
   useEffect(() => {
     const fetchCurrentUserAndData = async () => {
@@ -104,7 +106,9 @@ export default function Chats() {
         <View style={styles.section}>
           <View style={styles.friendsHeader}>
             <Text style={styles.friendsTitle}>Friends</Text>
-            <TouchableOpacity><Text style={styles.seeAll}>See all</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => setShowAllFriends(true)}>
+              <Text style={styles.seeAll}>See all</Text>
+            </TouchableOpacity>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.friendsScroll}>
             <View style={styles.friendsRow}>
@@ -167,7 +171,9 @@ export default function Chats() {
         <View style={styles.section}>
           <View style={styles.suggestionHeader}>
             <Text style={styles.suggestionTitle}>Friends Suggestion</Text>
-            <TouchableOpacity><Text style={styles.seeAll}>See all</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => setShowAllSuggestions(true)}>
+              <Text style={styles.seeAll}>See all</Text>
+            </TouchableOpacity>
           </View>
           <View style={styles.suggestionList}>
             {loading ? (
@@ -204,6 +210,123 @@ export default function Chats() {
         </View>
       </ScrollView>
   <View style={styles.bottomNavSpace} />
+  
+  {/* Full Screen Friends Modal */}
+  <Modal
+    visible={showAllFriends}
+    animationType="slide"
+    onRequestClose={() => setShowAllFriends(false)}
+  >
+    <View style={styles.modalContainer}>
+      <AppHeader 
+        title="All Friends" 
+        showBackButton={true} 
+        backgroundColor="#4CAF50" 
+        textColor="#fff" 
+        onBackPress={() => setShowAllFriends(false)}
+      />
+      <ScrollView style={styles.modalContent}>
+        {loading ? (
+          <Text style={styles.loadingText}>Loading...</Text>
+        ) : friends.length === 0 ? (
+          <Text style={styles.emptyText}>No friends found.</Text>
+        ) : (
+          friends.map(friend => {
+            let friendDisplay = '';
+            if (
+              (friend.user_name === currentUserEmail || friend.user_name === currentUserName)
+            ) {
+              friendDisplay = friend.friend_name;
+            } else {
+              friendDisplay = friend.user_name;
+            }
+
+            if (friendDisplay === currentUserEmail || friendDisplay === currentUserName) return null;
+            
+            return (
+              <TouchableOpacity
+                key={friend.id}
+                style={styles.fullScreenFriendRow}
+                onPress={() => {
+                  let friendEmail = '';
+                  if (friend.friend_name === friendDisplay) {
+                    friendEmail = friend.friend_name.includes('@') ? friend.friend_name : '';
+                  } else if (friend.user_name === friendDisplay) {
+                    friendEmail = friend.user_name.includes('@') ? friend.user_name : '';
+                  }
+                  setShowAllFriends(false);
+                  (navigation as any).navigate('message', {
+                    friendName: friendDisplay,
+                    friendEmail: friendEmail,
+                  });
+                }}
+              >
+                <Ionicons name="person-circle" size={50} color="#BDBDBD" style={{ marginRight: 16 }} />
+                <Text style={styles.fullScreenFriendName}>{friendDisplay || 'No Name'}</Text>
+                <Ionicons name="chevron-forward" size={24} color="#999" />
+              </TouchableOpacity>
+            );
+          })
+        )}
+      </ScrollView>
+    </View>
+  </Modal>
+
+  {/* Full Screen Suggestions Modal */}
+  <Modal
+    visible={showAllSuggestions}
+    animationType="slide"
+    onRequestClose={() => setShowAllSuggestions(false)}
+  >
+    <View style={styles.modalContainer}>
+      <AppHeader 
+        title="Friend Suggestions" 
+        showBackButton={true} 
+        backgroundColor="#4CAF50" 
+        textColor="#fff" 
+        onBackPress={() => setShowAllSuggestions(false)}
+      />
+      <ScrollView style={styles.modalContent}>
+        {loading ? (
+          <Text style={styles.loadingText}>Loading...</Text>
+        ) : suggestions.length === 0 ? (
+          <Text style={styles.emptyText}>No suggestions found.</Text>
+        ) : (
+          suggestions.map(s => (
+            <View key={s.id} style={styles.fullScreenSuggestionRow}>
+              <Ionicons name="person-circle" size={50} color="#BDBDBD" style={{ marginRight: 16 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fullScreenSuggestionName}>{s.full_name || s.email || s.phone_number || 'No Name'}</Text>
+                {s.email && <Text style={styles.suggestionEmail}>{s.email}</Text>}
+              </View>
+              <TouchableOpacity
+                style={styles.addButton}
+                onPress={async () => {
+                  let recipientIdentifier = s.full_name || s.email || s.phone_number;
+                  const { error } = await supabase.from('chat').insert([
+                    {
+                      user_name: currentUserName || currentUserEmail,
+                      friend_name: recipientIdentifier,
+                      status: 'pending',
+                    },
+                  ]);
+                  if (error) {
+                    Alert.alert('Error', 'Failed to send friend request.');
+                  } else {
+                    Alert.alert('Success', 'Friend request sent!');
+                    setSuggestions(prev => prev.filter(item => item.id !== s.id));
+                  }
+                }}
+              >
+                <Text style={styles.addButtonText}>Add</Text>
+              </TouchableOpacity>
+            </View>
+          ))
+        )}
+      </ScrollView>
+    </View>
+  </Modal>
+
   <BottomNavigation activeTab="message" />
     </View>
   );
@@ -308,5 +431,69 @@ const styles = StyleSheet.create({
   },
   bottomNavSpace: {
     height: 70,
+  },
+  modalContainer: {
+    flex: 1,
+    backgroundColor: '#f8f9fa',
+  },
+  modalContent: {
+    flex: 1,
+    padding: 20,
+  },
+  loadingText: {
+    textAlign: 'center',
+    marginTop: 40,
+    fontSize: 16,
+    color: '#666',
+  },
+  emptyText: {
+    textAlign: 'center',
+    marginTop: 40,
+    fontSize: 16,
+    color: '#999',
+  },
+  fullScreenFriendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    marginBottom: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  fullScreenFriendName: {
+    flex: 1,
+    fontSize: 16,
+    color: '#222',
+    fontWeight: '600',
+  },
+  fullScreenSuggestionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    marginBottom: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  fullScreenSuggestionName: {
+    fontSize: 16,
+    color: '#222',
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  suggestionEmail: {
+    fontSize: 13,
+    color: '#666',
   },
 });

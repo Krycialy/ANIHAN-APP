@@ -296,7 +296,7 @@ function NewJournal() {
                 style={[styles.input, styles.inputWithIconText]}
                 value={formData.dateToTry}
                 onChangeText={(value) => handleInputChange('dateToTry', value)}
-                placeholder="Enter or select date"
+                placeholder="Enter Date"
                 placeholderTextColor="#999"
               />
               <TouchableOpacity style={styles.inputIcon}>
@@ -335,7 +335,7 @@ function NewJournal() {
                 style={[styles.input, styles.inputWithIconText]}
                 value={formData.harvestTiming}
                 onChangeText={(value) => handleInputChange('harvestTiming', value)}
-                placeholder="Select harvest timing"
+                placeholder="Enter harvest timing"
                 placeholderTextColor="#999"
               />
               <TouchableOpacity style={styles.inputIcon}>

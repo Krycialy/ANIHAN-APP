@@ -55,13 +55,14 @@ export default function ReportStore() {
     try {
       setLoading(true);
 
+      // Get current user ID from AsyncStorage
+      const currentUserString = await AsyncStorage.getItem('currentUser');
+      let reporterUserId = null;
       
-      
-      
-      
-
-      // Get current user ID from AsyncStorage if available
-      const currentUserId = await AsyncStorage.getItem('userId');
+      if (currentUserString) {
+        const currentUser = JSON.parse(currentUserString);
+        reporterUserId = currentUser.id;
+      }
 
       // First, verify that the store exists in the store-owner table
       
@@ -129,7 +130,8 @@ export default function ReportStore() {
         report_description: reportText,
         date: formattedDate,
         reported_at: new Date().toISOString(),
-        status: 'pending'
+        status: 'pending',
+        reporter_user_id: reporterUserId // Add reporter's user ID
       };
 
       

@@ -21,6 +21,7 @@ export default function NotificationScreen() {
   const [activeTab, setActiveTab] = useState('all');
   const [notifications, setNotifications] = useState<any[]>([]);
   const [storeNotifications, setStoreNotifications] = useState<any[]>([]);
+  const [storeReportNotifications, setStoreReportNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [userEmail, setUserEmail] = useState('');
   const [userFullName, setUserFullName] = useState('');
@@ -98,6 +99,85 @@ export default function NotificationScreen() {
     fetchStoreNotifications();
   }, [currentUserId]);
 
+  // Fetch store report notifications (reports ABOUT your store AND reports YOU submitted)
+  useEffect(() => {
+    const fetchStoreReportNotifications = async () => {
+      if (!currentUserId) return;
+      
+      try {
+        const allReportNotifications: any[] = [];
+
+        // 1. Get reports ABOUT your store (if you have one)
+        const { data: storeData, error: storeError } = await supabase
+          .from('store-owner')
+          .select('id')
+          .eq('user_id', currentUserId)
+          .maybeSingle();
+
+        if (!storeError && storeData) {
+          // Fetch all reports for this store
+          const { data: reportsAboutStore, error: reportsError } = await supabase
+            .from('store_reports')
+            .select('*')
+            .eq('store_id', storeData.id)
+            .order('reported_at', { ascending: false });
+
+          if (!reportsError && reportsAboutStore) {
+            // Map reports about your store
+            const storeReports = reportsAboutStore.map((report) => ({
+              id: `report-received-${report.id}`,
+              type: 'store-report',
+              reportType: 'received', // Report about YOUR store
+              status: report.status,
+              store_name: report.store_name,
+              created_at: report.reported_at || new Date().toISOString(),
+              message: report.status === 'pending' 
+                ? `A report about your store "${report.store_name}" is pending review.`
+                : report.status === 'resolved'
+                ? `The report about your store "${report.store_name}" has been resolved.`
+                : `The report about your store "${report.store_name}" has been dismissed.`,
+              report_description: report.report_description,
+            }));
+            allReportNotifications.push(...storeReports);
+          }
+        }
+
+        // 2. Get reports YOU submitted
+        const { data: submittedReports, error: submittedError } = await supabase
+          .from('store_reports')
+          .select('*')
+          .eq('reporter_user_id', currentUserId)
+          .order('reported_at', { ascending: false });
+
+        if (!submittedError && submittedReports) {
+          // Map reports you submitted
+          const yourReports = submittedReports.map((report) => ({
+            id: `report-submitted-${report.id}`,
+            type: 'store-report',
+            reportType: 'submitted', // Report YOU submitted
+            status: report.status,
+            store_name: report.store_name,
+            created_at: report.reported_at || new Date().toISOString(),
+            message: report.status === 'pending' 
+              ? `The report about the store "${report.store_name}" is pending.`
+              : report.status === 'resolved'
+              ? `The report about the store "${report.store_name}" has been resolved.`
+              : `The report about the store "${report.store_name}" has been dismissed.`,
+            report_description: report.report_description,
+          }));
+          allReportNotifications.push(...yourReports);
+        }
+
+        setStoreReportNotifications(allReportNotifications);
+      } catch (error) {
+        console.error('Error fetching store report notifications:', error);
+        setStoreReportNotifications([]);
+      }
+    };
+
+    fetchStoreReportNotifications();
+  }, [currentUserId]);
+
   useEffect(() => {
     const fetchNotifications = async () => {
       setLoading(true);
@@ -132,19 +212,19 @@ export default function NotificationScreen() {
         // For approval tab, show only store notifications (no friend requests)
         setNotifications(storeNotifications);
       } else {
-        // For "all" tab, combine store notifications with all friend requests
+        // For "all" tab, combine all notification types
         query = query.or(queryCondition);
         const { data, error } = await query;
         const friendNotifications = (!error && data) ? data : [];
         
-        // Combine store notifications with all friend notifications for "all" tab
-        const combinedNotifications = [...storeNotifications, ...friendNotifications];
+        // Combine store notifications, store report notifications, and friend notifications for "all" tab
+        const combinedNotifications = [...storeNotifications, ...storeReportNotifications, ...friendNotifications];
         setNotifications(combinedNotifications);
       }
       setLoading(false);
     };
     fetchNotifications();
-  }, [activeTab, userEmail, userFullName, storeNotifications]);
+  }, [activeTab, userEmail, userFullName, storeNotifications, storeReportNotifications]);
 
   return (
     <View style={styles.container}>
@@ -196,6 +276,47 @@ export default function NotificationScreen() {
                   )}
                   {notif.status === 'declined' && (
                     <Text style={styles.deniedText}>Declined</Text>
+                  )}
+                </View>
+              </View>
+            ) : notif.type === 'store-report' ? (
+              <View key={notif.id || idx} style={styles.notificationRow}>
+                <View style={styles.avatarContainer}>
+                  <Ionicons 
+                    name={notif.status === 'pending' ? 'alert-circle-outline' : 
+                          notif.status === 'resolved' ? 'checkmark-circle' : 'close-circle'} 
+                    size={48} 
+                    color={notif.status === 'pending' ? '#FF9800' : 
+                           notif.status === 'resolved' ? '#4CAF50' : '#9E9E9E'} 
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.notificationTitle}>
+                    <Text style={{ fontWeight: 'bold', color: '#222' }}>
+                      {notif.reportType === 'submitted' ? 'Your Report' : 'Store Report'}
+                    </Text>
+                  </Text>
+                  <Text style={styles.notificationMessage}>
+                    {notif.reportType === 'submitted' 
+                      ? (notif.status === 'pending' 
+                          ? `The report about ${notif.store_name} is pending.`
+                          : notif.status === 'resolved'
+                          ? `The report about ${notif.store_name} has been resolved.`
+                          : `The report about ${notif.store_name} has been dismissed.`)
+                      : notif.message
+                    }
+                  </Text>
+                  <Text style={styles.notificationTime}>{new Date(notif.created_at).toLocaleString()}</Text>
+                  {notif.status === 'pending' && (
+                    <Text style={styles.pendingText}>
+                      {notif.reportType === 'submitted' ? 'Pending' : 'Pending Review'}
+                    </Text>
+                  )}
+                  {notif.status === 'resolved' && (
+                    <Text style={styles.acceptedText}>Resolved</Text>
+                  )}
+                  {notif.status === 'dismissed' && (
+                    <Text style={styles.dismissedText}>Dismissed</Text>
                   )}
                 </View>
               </View>
@@ -403,5 +524,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: 'bold',
     marginTop: 4,
+  },
+  dismissedText: {
+    color: '#9E9E9E',
+    marginTop: 10,
+    fontWeight: 'bold',
+    fontSize: 15,
   },
 });

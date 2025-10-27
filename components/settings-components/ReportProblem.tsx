@@ -26,7 +26,7 @@ export default function ReportProblem({ onBack }: ReportProblemProps) {
   return (
     <View style={styles.container}>
       <AppHeader 
-        title="Contact Developers" 
+        title="Contact Customer Service" 
         onBackPress={onBack}
       />
 
