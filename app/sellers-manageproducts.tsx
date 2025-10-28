@@ -86,6 +86,7 @@ interface UserOrder {
   status: string;
   total: number;
   payment_method: string;
+  cancelled_at?: string;
 }
 
 interface Product {
@@ -109,6 +110,7 @@ export default function SellersProfileScreen() {
   const [newReviewsCount, setNewReviewsCount] = useState(0);
   const [showCancellationModal, setShowCancellationModal] = useState(false);
   const [selectedCancellationOrder, setSelectedCancellationOrder] = useState<CustomerOrder | null>(null);
+  const [cancelledOrders, setCancelledOrders] = useState<UserOrder[]>([]);
   const [showDeliveryModal, setShowDeliveryModal] = useState(false);
   const [selectedOrderForDelivery, setSelectedOrderForDelivery] = useState<CustomerOrder | null>(null);
   const [riders, setRiders] = useState<Rider[]>([]);
@@ -121,7 +123,8 @@ export default function SellersProfileScreen() {
     toPay: 0,
     toReceive: 0,
     toReview: 0,
-    returnRefund: 0
+    returnRefund: 0,
+    cancelledDeclined: 0
   });
 
 
@@ -188,7 +191,7 @@ export default function SellersProfileScreen() {
       // Get user's orders
       const { data: orders, error } = await supabase
         .from('orders')
-        .select('id, status, total, payment_method, created_at')
+        .select('id, status, total, payment_method, created_at, cancelled_at')
         .eq('user_id', currentUser.id)
         .order('created_at', { ascending: false });
 
@@ -229,10 +232,15 @@ export default function SellersProfileScreen() {
           toPay: orders.filter(order => order.status === 'pending' && order.payment_method === 'cod').length,
           toReceive: orders.filter(order => order.status === 'shipped').length,
           toReview: toReviewCount,
-          returnRefund: returnRequests ? returnRequests.length : 0
+          returnRefund: returnRequests ? returnRequests.length : 0,
+          cancelledDeclined: orders.filter(order => order.status === 'cancelled' || order.status === 'declined').length
         };
 
         setOrderCounts(counts);
+        
+        // Set cancelled and declined orders for the screen
+        const cancelledAndDeclinedOrders = orders.filter(order => order.status === 'cancelled' || order.status === 'declined');
+        setCancelledOrders(cancelledAndDeclinedOrders);
       }
     } catch (error) {
       console.error('Error loading user orders:', error);
@@ -681,6 +689,19 @@ export default function SellersProfileScreen() {
             text: 'Decline',
             style: 'destructive',
             onPress: async () => {
+              // First, get the order items to restore quantities
+              const { data: orderItems, error: itemsError } = await supabase
+                .from('order_items')
+                .select('product_id, quantity')
+                .eq('order_id', orderId);
+
+              if (itemsError) {
+                console.error('Error fetching order items:', itemsError);
+                Alert.alert('Error', 'Failed to fetch order items. Please try again.');
+                return;
+              }
+
+              // Update order status to declined
               const { error } = await supabase
                 .from('orders')
                 .update({ status: 'declined' })
@@ -692,7 +713,49 @@ export default function SellersProfileScreen() {
                 return;
               }
 
-              Alert.alert('Success', 'Order declined successfully');
+              // Restore quantities back to my_products
+              if (orderItems && orderItems.length > 0) {
+                for (const item of orderItems) {
+                  try {
+                    // Get current product quantity
+                    const { data: productData, error: fetchError } = await supabase
+                      .from('my_products')
+                      .select('quantity')
+                      .eq('id', item.product_id)
+                      .single();
+
+                    if (fetchError) {
+                      console.error('Error fetching product quantity:', fetchError);
+                      continue; // Skip this item but continue with others
+                    }
+
+                    if (productData) {
+                      const currentStock = parseInt(productData.quantity);
+                      const returnedQty = item.quantity;
+                      
+                      // Add back the quantity
+                      const newQuantity = currentStock + returnedQty;
+                      
+                      // Update the product quantity
+                      const { error: updateError } = await supabase
+                        .from('my_products')
+                        .update({ quantity: newQuantity.toString() })
+                        .eq('id', item.product_id);
+
+                      if (updateError) {
+                        console.error('Error restoring product quantity:', updateError);
+                      } else {
+                        console.log(`Restored product ${item.product_id}: ${currentStock} -> ${newQuantity}`);
+                      }
+                    }
+                  } catch (quantityErr) {
+                    console.error('Quantity restoration error:', quantityErr);
+                    // Don't fail the decline, just log the error
+                  }
+                }
+              }
+
+              Alert.alert('Success', 'Order declined. Product quantities have been restored.');
               loadCustomerOrders(); // Refresh the orders
             }
           }
@@ -754,6 +817,19 @@ export default function SellersProfileScreen() {
     if (!selectedCancellationOrder) return;
 
     try {
+      // First, get the order items to restore quantities
+      const { data: orderItems, error: itemsError } = await supabase
+        .from('order_items')
+        .select('product_id, quantity')
+        .eq('order_id', selectedCancellationOrder.id);
+
+      if (itemsError) {
+        console.error('Error fetching order items:', itemsError);
+        Alert.alert('Error', 'Failed to fetch order items. Please try again.');
+        return;
+      }
+
+      // Update order status to cancelled
       const { error } = await supabase
         .from('orders')
         .update({ 
@@ -769,8 +845,50 @@ export default function SellersProfileScreen() {
         return;
       }
 
+      // Restore quantities back to my_products
+      if (orderItems && orderItems.length > 0) {
+        for (const item of orderItems) {
+          try {
+            // Get current product quantity
+            const { data: productData, error: fetchError } = await supabase
+              .from('my_products')
+              .select('quantity')
+              .eq('id', item.product_id)
+              .single();
+
+            if (fetchError) {
+              console.error('Error fetching product quantity:', fetchError);
+              continue; // Skip this item but continue with others
+            }
+
+            if (productData) {
+              const currentStock = parseInt(productData.quantity);
+              const returnedQty = item.quantity;
+              
+              // Add back the quantity
+              const newQuantity = currentStock + returnedQty;
+              
+              // Update the product quantity
+              const { error: updateError } = await supabase
+                .from('my_products')
+                .update({ quantity: newQuantity.toString() })
+                .eq('id', item.product_id);
+
+              if (updateError) {
+                console.error('Error restoring product quantity:', updateError);
+              } else {
+                console.log(`Restored product ${item.product_id}: ${currentStock} -> ${newQuantity}`);
+              }
+            }
+          } catch (quantityErr) {
+            console.error('Quantity restoration error:', quantityErr);
+            // Don't fail the cancellation, just log the error
+          }
+        }
+      }
+
       setShowCancellationModal(false);
-      Alert.alert('Success', 'Cancellation request has been approved.');
+      Alert.alert('Success', 'Cancellation approved. Product quantities have been restored.');
       loadCustomerOrders(); // Refresh the orders list
     } catch (error) {
       console.error('Error approving cancellation:', error);
@@ -1326,6 +1444,20 @@ export default function SellersProfileScreen() {
                   )}
                 </View>
                 <Text style={styles.orderText}>Return/Refund</Text>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={styles.myOrderItem} 
+                onPress={() => router.push('/cancelled-declined-orders')}
+              >
+                <View style={styles.myOrderIconContainer}>
+                  <FontAwesome5 name="times-circle" size={20} color="#fff" />
+                  {orderCounts.cancelledDeclined > 0 && (
+                    <View style={styles.orderBadge}>
+                      <Text style={styles.orderBadgeText}>{orderCounts.cancelledDeclined}</Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={styles.orderText}>Cancelled</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -2886,5 +3018,95 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#F57C00',
     fontWeight: '500',
+  },
+  ordersListModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  ordersListModal: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    maxHeight: '80%',
+    paddingBottom: 20,
+  },
+  ordersListModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  ordersListModalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  ordersListContent: {
+    padding: 16,
+  },
+  orderListItem: {
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  orderListItemHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  orderListItemId: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  orderListItemStatus: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  orderListItemStatusText: {
+    fontSize: 12,
+    color: '#fff',
+    fontWeight: '600',
+  },
+  orderListItemDate: {
+    fontSize: 13,
+    color: '#666',
+    marginBottom: 4,
+  },
+  orderListItemCancelDate: {
+    fontSize: 12,
+    color: '#F44336',
+    marginBottom: 8,
+    fontStyle: 'italic',
+  },
+  orderListItemFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  orderListItemTotal: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#4CAF50',
+  },
+  orderListItemPayment: {
+    fontSize: 12,
+    color: '#666',
+    backgroundColor: '#e8f5e9',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
   },
 });

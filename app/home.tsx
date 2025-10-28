@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Animated, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { decryptText } from '../lib/encryptionUtils';
@@ -36,6 +36,7 @@ interface Product {
   rating?: number;
   reviewCount?: number;
   store_name?: string;
+  store_id?: string;
 }
 
 interface ProductDetail {
@@ -47,7 +48,9 @@ interface ProductDetail {
   description: string;
   discount: string;
   image_url: string;
+  store_id?: string;
   store?: {
+    id: string;
     store_name: string;
   };
 }
@@ -165,7 +168,7 @@ export default function HomeScreen() {
         .from('my_products')
         .select(`
           *,
-          store:"store-owner"!store_id(store_name)
+          store:"store-owner"!store_id(id, store_name)
         `)
         .eq('id', productId)
         .single();
@@ -250,13 +253,16 @@ export default function HomeScreen() {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [showProductDetail, setShowProductDetail] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<ProductDetail | null>(null);
-  const [showQuantityModal, setShowQuantityModal] = useState(false);
+  const [showQuantityModal, setShowQuantityModal] = useState<false | 'addToCart' | 'buyNow'>(false);
   const [selectedQuantity, setSelectedQuantity] = useState(1);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [recommendedProducts, setRecommendedProducts] = useState<Product[]>([]);
   const [similarProducts, setSimilarProducts] = useState<Product[]>([]);
   const [productReviews, setProductReviews] = useState<any[]>([]);
+  const [showCartSuccessModal, setShowCartSuccessModal] = useState(false);
+  const [cartSuccessMessage, setCartSuccessMessage] = useState('');
+  const [cartSuccessFadeAnim] = useState(new Animated.Value(0));
 
   // Helper function to get price unit based on category
   const getPriceUnit = (category?: string) => {
@@ -269,6 +275,23 @@ export default function HomeScreen() {
       return '/sack';
     }
     return '';
+  };
+
+  // Animation for cart success modal
+  const showCartSuccessAnimation = () => {
+    cartSuccessFadeAnim.setValue(0);
+    Animated.timing(cartSuccessFadeAnim, {
+      toValue: 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
+    setTimeout(() => {
+      Animated.timing(cartSuccessFadeAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+      }).start(() => setShowCartSuccessModal(false));
+    }, 2000);
   };
 
   // Check for persistent authentication on app startup
@@ -447,7 +470,8 @@ export default function HomeScreen() {
                   rating: undefined,
                   reviewCount: 0,
                   isFavorite: false,
-                  store_name: storeName
+                  store_name: storeName,
+                  store_id: product.store_id
                 };
               }
 
@@ -472,7 +496,8 @@ export default function HomeScreen() {
                   rating: undefined,
                   reviewCount: 0,
                   isFavorite: false,
-                  store_name: storeName
+                  store_name: storeName,
+                  store_id: product.store_id
                 };
               }
               
@@ -491,7 +516,8 @@ export default function HomeScreen() {
                 rating: averageRating,
                 reviewCount: reviews.length,
                 isFavorite: false,
-                store_name: storeName
+                store_name: storeName,
+                store_id: product.store_id
               };
             } catch (err) {
               console.error('Error getting reviews for product:', product.id, err);
@@ -516,7 +542,8 @@ export default function HomeScreen() {
                 rating: undefined,
                 reviewCount: 0,
                 isFavorite: false,
-                store_name: storeName
+                store_name: storeName,
+                store_id: product.store_id
               };
             }
           })
@@ -597,10 +624,14 @@ export default function HomeScreen() {
 
         if (updateError) {
           console.error('Error updating cart:', updateError);
-          Alert.alert('Error', 'Failed to update cart');
+          setCartSuccessMessage('Failed to update cart');
+          setShowCartSuccessModal(true);
+          showCartSuccessAnimation();
           return;
         }
-        Alert.alert('Success', `${product.name} quantity updated in cart!`);
+        setCartSuccessMessage(`${product.name} quantity updated in cart!`);
+        setShowCartSuccessModal(true);
+        showCartSuccessAnimation();
       } else {
         // Add new item
         const { error: insertError } = await supabase
@@ -620,10 +651,14 @@ export default function HomeScreen() {
 
         if (insertError) {
           console.error('Error adding to cart:', insertError);
-          Alert.alert('Error', 'Failed to add to cart');
+          setCartSuccessMessage('Failed to add to cart');
+          setShowCartSuccessModal(true);
+          showCartSuccessAnimation();
           return;
         }
-        Alert.alert('Success', `${product.name} added to cart!`);
+        setCartSuccessMessage(`${product.name} added to cart!`);
+        setShowCartSuccessModal(true);
+        showCartSuccessAnimation();
       }
     } catch (error) {
       console.error('Error adding to cart:', error);
@@ -649,11 +684,22 @@ export default function HomeScreen() {
           )}
         </View>
         <Text style={styles.recommendationProductName} numberOfLines={2}>{product.name}</Text>
-        {product.store_name && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+        {product.store_name && product.store_id && (
+          <TouchableOpacity 
+            style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}
+            onPress={() => {
+              router.push({
+                pathname: '/store-products',
+                params: {
+                  storeId: product.store_id,
+                  storeName: product.store_name
+                }
+              });
+            }}
+          >
             <FontAwesome5 name="store" size={9} color="#4CAF50" style={{ marginRight: 3 }} />
-            <Text style={{ fontSize: 10, color: '#4CAF50', fontWeight: '500' }} numberOfLines={1}>{product.store_name}</Text>
-          </View>
+            <Text style={{ fontSize: 10, color: '#4CAF50', fontWeight: '500', textDecorationLine: 'underline' }} numberOfLines={1}>{product.store_name}</Text>
+          </TouchableOpacity>
         )}
         <Text style={styles.recommendationProductPrice}>
           ₱{product.price ? Number(product.price).toFixed(2) : '0.00'}{getPriceUnit(product.category)}
@@ -680,7 +726,7 @@ export default function HomeScreen() {
       </TouchableOpacity>
       <TouchableOpacity 
         style={styles.recommendationAddToCartButton}
-        onPress={() => addToCart(product.id)}
+        onPress={() => handleRecommendationProductPress(product.id)}
       >
         <FontAwesome5 name="cart-plus" size={12} color="#4CAF50" />
         <Text style={styles.recommendationAddToCartText}>Add to Cart</Text>
@@ -1005,7 +1051,12 @@ export default function HomeScreen() {
       </ScrollView>
 
       {/* Product Detail Modal */}
-      <Modal visible={showProductDetail} animationType="slide" transparent={false}>
+      <Modal 
+        visible={showProductDetail} 
+        animationType="slide" 
+        transparent={false}
+        onRequestClose={() => setShowProductDetail(false)}
+      >
         {selectedProduct && (
           <View style={{ flex: 1, backgroundColor: '#f8f9fa' }}>
             <StatusBar backgroundColor="#4CAF50" barStyle="light-content" />
@@ -1054,12 +1105,26 @@ export default function HomeScreen() {
                   </View>
 
                   {selectedProduct.store?.store_name && (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+                    <TouchableOpacity 
+                      style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}
+                      onPress={() => {
+                        if (selectedProduct.store?.id) {
+                          setShowProductDetail(false);
+                          router.push({
+                            pathname: '/store-products',
+                            params: {
+                              storeId: selectedProduct.store.id,
+                              storeName: selectedProduct.store.store_name
+                            }
+                          });
+                        }
+                      }}
+                    >
                       <Ionicons name="storefront-outline" size={16} color="#4CAF50" style={{ marginRight: 6 }} />
                       <Text style={{ fontSize: 14, color: '#666' }}>
-                        Store: <Text style={{ fontWeight: '600', color: '#4CAF50' }}>{selectedProduct.store.store_name}</Text>
+                        Store: <Text style={{ fontWeight: '600', color: '#4CAF50', textDecorationLine: 'underline' }}>{selectedProduct.store.store_name}</Text>
                       </Text>
-                    </View>
+                    </TouchableOpacity>
                   )}
 
                   {selectedProduct.discount && selectedProduct.discount !== '0' && (
@@ -1148,59 +1213,9 @@ export default function HomeScreen() {
                 <TouchableOpacity
                   style={styles.addCartButton}
                   activeOpacity={0.8}
-                  onPress={async () => {
-                    if (!userId) {
-                      Alert.alert('Error', 'Please login to add items to cart');
-                      return;
-                    }
-                    
-                    try {
-                      const currentUserString = await AsyncStorage.getItem('currentUser');
-                      if (!currentUserString) {
-                        Alert.alert('Error', 'User session not found');
-                        return;
-                      }
-                      const currentUser = JSON.parse(currentUserString);
-                      
-                      const { error } = await supabase
-                        .from('add_to_cart')
-                        .insert([{
-                          product_id: selectedProduct.id,
-                          name: selectedProduct.name,
-                          price: parseFloat(selectedProduct.price),
-                          quantity: 1,
-                          category: selectedProduct.category,
-                          description: selectedProduct.description || '',
-                          discount: selectedProduct.discount ? parseFloat(selectedProduct.discount) : null,
-                          image_url: selectedProduct.image_url,
-                          user_email: currentUser.email || null,
-                          user_id: currentUser.id
-                        }]);
-
-                      if (error) {
-                        console.error('Error adding to cart:', error);
-                        Alert.alert('Error', 'Failed to add item to cart');
-                        return;
-                      }
-
-                      Alert.alert(
-                        'Added to Cart', 
-                        `${selectedProduct.name} has been added to your cart!`,
-                        [
-                          { text: 'Continue Shopping', style: 'cancel' },
-                          { 
-                            text: 'Go to Cart', 
-                            onPress: () => {
-                              setShowProductDetail(false);
-                              (navigation as any).navigate('cart');
-                            }
-                          }
-                        ]
-                      );
-                    } catch (error) {
-                      console.error('Error:', error);
-                      Alert.alert('Error', 'An unexpected error occurred');
-                    }
+                  onPress={() => {
+                    setSelectedQuantity(1);
+                    setShowQuantityModal('addToCart');
                   }}
                 >
                   <FontAwesome5 name="shopping-cart" size={18} color="#fff" style={{ marginRight: 8 }} />
@@ -1210,7 +1225,8 @@ export default function HomeScreen() {
                   style={styles.buyNowBtn}
                   activeOpacity={0.8}
                   onPress={() => {
-                    setShowQuantityModal(true);
+                    setSelectedQuantity(1);
+                    setShowQuantityModal('buyNow');
                   }}
                 >
                   <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 }}>Buy Now</Text>
@@ -1223,13 +1239,18 @@ export default function HomeScreen() {
 
       {/* Quantity Selection Modal */}
       <Modal
-        visible={showQuantityModal}
+        visible={!!showQuantityModal}
         transparent={true}
         animationType="fade"
         onRequestClose={() => setShowQuantityModal(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.quantityModalContent}>
+        <TouchableOpacity 
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setShowQuantityModal(false)}
+        >
+          <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.quantityModalContent}>
             <Text style={styles.quantityModalTitle}>Select Quantity</Text>
             
             {selectedProduct && (
@@ -1247,7 +1268,20 @@ export default function HomeScreen() {
                 <Text style={styles.quantityButtonText}>-</Text>
               </TouchableOpacity>
               
-              <Text style={styles.quantityText}>{selectedQuantity}</Text>
+              <TextInput
+                style={styles.quantityInput}
+                value={selectedQuantity.toString()}
+                onChangeText={(text) => {
+                  const num = parseInt(text);
+                  if (!isNaN(num) && num > 0) {
+                    setSelectedQuantity(num);
+                  } else if (text === '') {
+                    setSelectedQuantity(1);
+                  }
+                }}
+                keyboardType="numeric"
+                textAlign="center"
+              />
               
               <TouchableOpacity 
                 style={styles.quantityButton}
@@ -1286,30 +1320,219 @@ export default function HomeScreen() {
               
               <TouchableOpacity 
                 style={styles.proceedButton}
-                onPress={() => {
-                  setShowQuantityModal(false);
-                  setShowProductDetail(false);
-                  setSelectedQuantity(1);
-                  (navigation as any).navigate('checkout', { 
-                    productId: selectedProduct?.id,
-                    quantity: selectedQuantity,
-                    buyNow: true,
-                    subtotal: selectedProduct ? (() => {
-                      const basePrice = parseFloat(selectedProduct.price);
-                      const discount = selectedProduct.discount && parseFloat(selectedProduct.discount) > 0 
-                        ? parseFloat(selectedProduct.discount) 
-                        : 0;
-                      const discountedPrice = basePrice * (1 - discount / 100);
-                      return (discountedPrice * selectedQuantity).toFixed(2);
-                    })() : '0'
-                  });
+                onPress={async () => {
+                  if (showQuantityModal === 'buyNow') {
+                    // Buy Now logic - Deduct quantity from my_products
+                    if (!selectedProduct) return;
+                    
+                    try {
+                      // Get current product quantity
+                      const { data: productData, error: fetchError } = await supabase
+                        .from('my_products')
+                        .select('quantity')
+                        .eq('id', selectedProduct.id)
+                        .single();
+
+                      if (fetchError || !productData) {
+                        setShowQuantityModal(false);
+                        setCartSuccessMessage('Failed to check product availability');
+                        setShowCartSuccessModal(true);
+                        showCartSuccessAnimation();
+                        return;
+                      }
+
+                      const currentStock = parseInt(productData.quantity);
+                      
+                      // Check if enough stock
+                      if (currentStock < selectedQuantity) {
+                        setShowQuantityModal(false);
+                        setCartSuccessMessage(`Only ${currentStock} items available in stock`);
+                        setShowCartSuccessModal(true);
+                        showCartSuccessAnimation();
+                        return;
+                      }
+
+                      // Deduct the quantity
+                      const newQuantity = currentStock - selectedQuantity;
+                      const { error: updateError } = await supabase
+                        .from('my_products')
+                        .update({ quantity: newQuantity.toString() })
+                        .eq('id', selectedProduct.id);
+
+                      if (updateError) {
+                        console.error('Error updating product quantity:', updateError);
+                        setShowQuantityModal(false);
+                        setCartSuccessMessage('Failed to update product quantity');
+                        setShowCartSuccessModal(true);
+                        showCartSuccessAnimation();
+                        return;
+                      }
+
+                      // Navigate to checkout
+                      setShowQuantityModal(false);
+                      setShowProductDetail(false);
+                      setSelectedQuantity(1);
+                      (navigation as any).navigate('checkout', { 
+                        productId: selectedProduct?.id,
+                        quantity: selectedQuantity,
+                        buyNow: true,
+                        subtotal: selectedProduct ? (() => {
+                          const basePrice = parseFloat(selectedProduct.price);
+                          const discount = selectedProduct.discount && parseFloat(selectedProduct.discount) > 0 
+                            ? parseFloat(selectedProduct.discount) 
+                            : 0;
+                          const discountedPrice = basePrice * (1 - discount / 100);
+                          return (discountedPrice * selectedQuantity).toFixed(2);
+                        })() : '0'
+                      });
+                    } catch (error) {
+                      console.error('Error in buy now:', error);
+                      setShowQuantityModal(false);
+                      setCartSuccessMessage('An unexpected error occurred');
+                      setShowCartSuccessModal(true);
+                      showCartSuccessAnimation();
+                    }
+                  } else if (showQuantityModal === 'addToCart') {
+                    // Add to Cart logic
+                    if (!userId) {
+                      setShowQuantityModal(false);
+                      setCartSuccessMessage('Please login to add items to cart');
+                      setShowCartSuccessModal(true);
+                      showCartSuccessAnimation();
+                      return;
+                    }
+                    
+                    try {
+                      const currentUserString = await AsyncStorage.getItem('currentUser');
+                      if (!currentUserString) {
+                        setShowQuantityModal(false);
+                        setCartSuccessMessage('User session not found');
+                        setShowCartSuccessModal(true);
+                        showCartSuccessAnimation();
+                        return;
+                      }
+                      const currentUser = JSON.parse(currentUserString);
+                      
+                      if (!selectedProduct) return;
+                      
+                      // Check if item already exists in cart
+                      const { data: existingItem, error: checkError } = await supabase
+                        .from('add_to_cart')
+                        .select('id, quantity')
+                        .eq('product_id', selectedProduct.id)
+                        .eq('user_id', currentUser.id)
+                        .single();
+
+                      if (checkError && checkError.code !== 'PGRST116') {
+                        console.error('Error checking cart:', checkError);
+                        setShowQuantityModal(false);
+                        setCartSuccessMessage('Failed to check cart');
+                        setShowCartSuccessModal(true);
+                        showCartSuccessAnimation();
+                        return;
+                      }
+
+                      if (existingItem) {
+                        // Update quantity by adding the selected quantity
+                        const { error: updateError } = await supabase
+                          .from('add_to_cart')
+                          .update({ quantity: existingItem.quantity + selectedQuantity })
+                          .eq('id', existingItem.id);
+
+                        if (updateError) {
+                          console.error('Error updating cart:', updateError);
+                          setShowQuantityModal(false);
+                          setCartSuccessMessage('Failed to update cart');
+                          setShowCartSuccessModal(true);
+                          showCartSuccessAnimation();
+                          return;
+                        }
+                        setShowQuantityModal(false);
+                        setSelectedQuantity(1);
+                        setCartSuccessMessage(`${selectedProduct.name} quantity updated in cart!`);
+                        setShowCartSuccessModal(true);
+                        showCartSuccessAnimation();
+                      } else {
+                        // Add new item with selected quantity
+                        const { error: insertError } = await supabase
+                          .from('add_to_cart')
+                          .insert([{
+                            product_id: selectedProduct.id,
+                            name: selectedProduct.name,
+                            price: parseFloat(selectedProduct.price),
+                            quantity: selectedQuantity,
+                            category: selectedProduct.category,
+                            description: selectedProduct.description || '',
+                            discount: selectedProduct.discount ? parseFloat(selectedProduct.discount) : null,
+                            image_url: selectedProduct.image_url,
+                            user_email: currentUser.email || null,
+                            user_id: currentUser.id
+                          }]);
+
+                        if (insertError) {
+                          console.error('Error adding to cart:', insertError);
+                          setShowQuantityModal(false);
+                          setCartSuccessMessage('Failed to add to cart');
+                          setShowCartSuccessModal(true);
+                          showCartSuccessAnimation();
+                          return;
+                        }
+                        setShowQuantityModal(false);
+                        setSelectedQuantity(1);
+                        setCartSuccessMessage(`${selectedProduct.name} has been added to your cart!`);
+                        setShowCartSuccessModal(true);
+                        showCartSuccessAnimation();
+                      }
+                    } catch (error) {
+                      console.error('Error:', error);
+                      setShowQuantityModal(false);
+                      setCartSuccessMessage('An unexpected error occurred');
+                      setShowCartSuccessModal(true);
+                      showCartSuccessAnimation();
+                    }
+                  }
                 }}
               >
-                <Text style={styles.proceedButtonText}>Proceed to Checkout</Text>
+                <Text style={styles.proceedButtonText}>
+                  {showQuantityModal === 'buyNow' ? 'Proceed to Checkout' : 'Confirm'}
+                </Text>
               </TouchableOpacity>
             </View>
-          </View>
-        </View>
+            </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Cart Success Modal */}
+      <Modal
+        visible={showCartSuccessModal}
+        transparent={true}
+        animationType="none"
+        statusBarTranslucent={true}
+        onRequestClose={() => setShowCartSuccessModal(false)}
+      >
+        <TouchableOpacity 
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => {
+            setShowCartSuccessModal(false);
+            cartSuccessFadeAnim.setValue(0);
+          }}
+        >
+          <Animated.View style={[styles.cartSuccessModal, { opacity: cartSuccessFadeAnim }]}> 
+            <View style={styles.successIconContainer}>
+              <FontAwesome5
+                name={cartSuccessMessage.includes('added') || cartSuccessMessage.includes('updated') ? 'check-circle' : 'exclamation-circle'}
+                size={60}
+                color={cartSuccessMessage.includes('added') || cartSuccessMessage.includes('updated') ? '#4CAF50' : '#FF9800'}
+              />
+            </View>
+            <Text style={styles.successTitle}>
+              {cartSuccessMessage.includes('added') || cartSuccessMessage.includes('updated') ? 'Success!' : 'Error'}
+            </Text>
+            <Text style={styles.cartSuccessMessage}>{cartSuccessMessage}</Text>
+          </Animated.View>
+        </TouchableOpacity>
       </Modal>
 
       <BottomNavigation activeTab="home" />
@@ -1835,6 +2058,19 @@ const styles = StyleSheet.create({
     minWidth: 40,
     textAlign: 'center',
   },
+  quantityInput: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#333',
+    minWidth: 60,
+    textAlign: 'center',
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    backgroundColor: '#fff',
+  },
   subtotalContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1882,6 +2118,7 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '600',
+    textAlign: 'center',
   },
   authLoadingContainer: {
     flex: 1,
@@ -2173,5 +2410,36 @@ const styles = StyleSheet.create({
     height: 48,
     marginLeft: 6,
     flexDirection: 'row',
+  },
+  cartSuccessModal: {
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    padding: 28,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    elevation: 8,
+    width: 320,
+  },
+  successIconContainer: {
+    backgroundColor: '#E8F5E9',
+    borderRadius: 60,
+    padding: 22,
+    marginBottom: 20,
+  },
+  successTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#2E3A59',
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+  cartSuccessMessage: {
+    fontSize: 15,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 22,
   },
 });

@@ -538,7 +538,9 @@ const CheckoutScreen = () => {
         // coins_used: coinDeduction, // Temporarily commented out until DB column is added
         status: "pending",
         fullName: fullName || currentUser.fullName || userProfileData?.full_name || 'Unknown User', // Delivery recipient name
-        address: address || userProfileData?.address || currentUser.address || 'No address provided', // Delivery address - use database address as fallback
+        address: address || (userProfileData?.address || userProfileData?.barangay || userProfileData?.municipality 
+          ? `${userProfileData?.address ? userProfileData.address + ', ' : ''}${userProfileData?.barangay ? userProfileData.barangay + ', ' : ''}${userProfileData?.municipality || ''}`
+          : currentUser.address || 'No address provided'), // Delivery address - use combined address format
         phone: phone || currentUser.phoneNumber || userProfileData?.phone_number || 'No phone provided', // Delivery contact
         image: paymentMethod === 'emoney' ? emoneyImage : null, // Save base64 image for e-money payments
       };
@@ -588,6 +590,47 @@ const CheckoutScreen = () => {
         console.error(orderItemsError);
         Alert.alert("Error", "Order placed but failed to save items.");
         return;
+      }
+
+      // Deduct quantities from my_products for each ordered item
+      for (const item of orderItems) {
+        try {
+          // Get current product quantity
+          const { data: productData, error: fetchError } = await supabase
+            .from('my_products')
+            .select('quantity')
+            .eq('id', item.product_id)
+            .single();
+
+          if (fetchError) {
+            console.error('Error fetching product quantity:', fetchError);
+            continue; // Skip this item but continue processing others
+          }
+
+          if (productData) {
+            const currentStock = parseInt(productData.quantity);
+            const orderedQty = item.quantity;
+            
+            // Calculate new quantity (don't go below 0)
+            const newQuantity = Math.max(0, currentStock - orderedQty);
+            
+            // Update the product quantity
+            const { error: updateError } = await supabase
+              .from('my_products')
+              .update({ quantity: newQuantity.toString() })
+              .eq('id', item.product_id);
+
+            if (updateError) {
+              console.error('Error updating product quantity:', updateError);
+              // Don't fail the order, just log the error
+            } else {
+              console.log(`Updated product ${item.product_id}: ${currentStock} -> ${newQuantity}`);
+            }
+          }
+        } catch (quantityErr) {
+          console.error('Quantity deduction error:', quantityErr);
+          // Don't fail the order, just log the error
+        }
       }
 
       // Deduct coins if used
@@ -734,7 +777,9 @@ const CheckoutScreen = () => {
           <View style={{ flex: 1 }}>
             <Text style={{ fontWeight: 'bold', fontSize: 15, color: '#222', marginBottom: 3, letterSpacing: 0.2 }}>Delivery Address</Text>
             <Text style={{ color: '#444', fontSize: 14, lineHeight: 20 }} numberOfLines={3} ellipsizeMode="tail">
-              {address || userProfileData?.address || 'No address provided.'}
+              {address || (userProfileData?.address || userProfileData?.barangay || userProfileData?.municipality 
+                ? `${userProfileData?.address ? userProfileData.address + ', ' : ''}${userProfileData?.barangay ? userProfileData.barangay + ', ' : ''}${userProfileData?.municipality || ''}`
+                : 'No address provided.')}
             </Text>
             <Text style={{ color: '#666', fontSize: 13, marginTop: 6 }}>
               {fullName ? `Recipient: ${fullName}` : userProfileData?.full_name ? `Recipient: ${userProfileData.full_name}` : 'Recipient: -'}

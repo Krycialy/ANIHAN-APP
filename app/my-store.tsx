@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import { Alert, FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
-import { encryptText } from '../lib/encryptionUtils';
+import { decryptText, encryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
 interface StoreData {
   id: string;
@@ -65,6 +65,8 @@ export default function MyStoreScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [showAddProduct, setShowAddProduct] = useState(false);
+  const [showEditProduct, setShowEditProduct] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<DBProduct | null>(null);
   const [productName, setProductName] = useState('');
   const [productPrice, setProductPrice] = useState('');
   const [productDescription, setProductDescription] = useState('');
@@ -248,12 +250,32 @@ export default function MyStoreScreen() {
     const iconData = PRODUCT_ICONS[index % PRODUCT_ICONS.length];
     return (
       <TouchableOpacity style={styles.productCard}>
-        <TouchableOpacity 
-          style={styles.deleteButton}
-          onPress={() => handleDeleteProduct(item.id, item.name)}
-        >
-          <FontAwesome5 name="trash" size={14} color="#FF4444" />
-        </TouchableOpacity>
+        <View style={styles.productActions}>
+          <TouchableOpacity 
+            style={styles.editButton}
+            onPress={async () => {
+              setEditingProduct(item);
+              setProductName(item.name);
+              setProductPrice(item.price);
+              setProductQuantity(item.quantity);
+              setProductCategory(item.category);
+              // Decrypt the description before showing it
+              const decryptedDescription = item.description ? await decryptText(item.description) : '';
+              setProductDescription(decryptedDescription);
+              setProductDiscount(item.discount || '');
+              setSelectedImage(item.image_url || null);
+              setShowEditProduct(true);
+            }}
+          >
+            <FontAwesome5 name="edit" size={14} color="#4CAF50" />
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.deleteButton}
+            onPress={() => handleDeleteProduct(item.id, item.name)}
+          >
+            <FontAwesome5 name="trash" size={14} color="#FF4444" />
+          </TouchableOpacity>
+        </View>
         <View style={styles.productImageContainer}>
           {item.image_url ? (
             <Image source={{ uri: item.image_url }} style={{ width: 80, height: 80, borderRadius: 8, resizeMode: 'cover' }} />
@@ -418,6 +440,71 @@ export default function MyStoreScreen() {
         loadProducts();
       }
     } catch (e) {
+      Alert.alert('Error', 'An unexpected error occurred.');
+    }
+  };
+
+  const handleUpdateProduct = async () => {
+    if (!productName || !productPrice || !productQuantity || !productCategory) {
+      Alert.alert('Error', 'Please fill in all required fields.');
+      return;
+    }
+
+    if (!editingProduct) {
+      Alert.alert('Error', 'No product selected for editing.');
+      return;
+    }
+
+    try {
+      let imageUrl = selectedImage;
+
+      // Convert image to base64 if it's a new local file
+      if (selectedImage && (selectedImage.startsWith('file://') || selectedImage.startsWith('content://'))) {
+        try {
+          console.log('Converting image to base64...');
+          imageUrl = await convertImageToBase64(selectedImage);
+          console.log('Image converted to base64 successfully');
+        } catch (error) {
+          console.error('Error converting image:', error);
+          Alert.alert('Warning', 'Failed to process image. Product will be updated without changing the image.');
+          imageUrl = editingProduct.image_url; // Keep existing image
+        }
+      }
+
+      // Encrypt the product description before storing
+      const encryptedDescription = productDescription ? await encryptText(productDescription) : '';
+
+      const { error } = await supabase
+        .from('my_products')
+        .update({
+          name: productName,
+          price: productPrice,
+          quantity: productQuantity,
+          category: productCategory,
+          description: encryptedDescription,
+          discount: productDiscount,
+          image_url: imageUrl,
+        })
+        .eq('id', editingProduct.id);
+
+      if (error) {
+        console.error('Update error:', error);
+        Alert.alert('Error', 'Failed to update product.');
+      } else {
+        Alert.alert('Success', 'Product updated successfully!');
+        setShowEditProduct(false);
+        setEditingProduct(null);
+        setProductName('');
+        setProductPrice('');
+        setProductQuantity('');
+        setProductCategory('');
+        setProductDescription('');
+        setProductDiscount('');
+        setSelectedImage(null);
+        loadProducts();
+      }
+    } catch (e) {
+      console.error('Unexpected error:', e);
       Alert.alert('Error', 'An unexpected error occurred.');
     }
   };
@@ -588,6 +675,145 @@ export default function MyStoreScreen() {
                 
                 <TouchableOpacity style={styles.saveButton} onPress={handleSaveProduct}>
                   <Text style={styles.saveButtonText}>SAVE</Text>
+                </TouchableOpacity>
+
+              </ScrollView>
+            </View>
+          </Modal>
+
+          {/* Edit Product Modal */}
+          <Modal
+            visible={showEditProduct}
+            animationType="slide"
+            transparent
+            onRequestClose={() => {
+              setShowEditProduct(false);
+              setEditingProduct(null);
+              setProductName('');
+              setProductPrice('');
+              setProductQuantity('');
+              setProductCategory('');
+              setProductDescription('');
+              setProductDiscount('');
+              setSelectedImage(null);
+            }}
+          >
+            <TouchableOpacity 
+              style={styles.modalOverlay}
+              activeOpacity={1}
+              onPress={() => {
+                setShowEditProduct(false);
+                setEditingProduct(null);
+                setProductName('');
+                setProductPrice('');
+                setProductQuantity('');
+                setProductCategory('');
+                setProductDescription('');
+                setProductDiscount('');
+                setSelectedImage(null);
+              }}
+            >
+            </TouchableOpacity>
+            <View style={styles.modalContainer}>
+              <TouchableOpacity 
+                style={{ position: 'absolute', top: 10, right: 10, zIndex: 10 }}
+                onPress={() => {
+                  setShowEditProduct(false);
+                  setEditingProduct(null);
+                  setProductName('');
+                  setProductPrice('');
+                  setProductQuantity('');
+                  setProductCategory('');
+                  setProductDescription('');
+                  setProductDiscount('');
+                  setSelectedImage(null);
+                }}
+              >
+                <FontAwesome5 name="times" size={24} color="#666" />
+              </TouchableOpacity>
+              <ScrollView showsVerticalScrollIndicator={false}>
+                <Text style={{ fontSize: 20, fontWeight: 'bold', marginBottom: 12, color: '#333', textAlign: 'center', marginTop: 10 }}>
+                  Edit Product
+                </Text>
+
+                <TouchableOpacity style={styles.imageUploadBox} onPress={pickImage}>
+                  {selectedImage ? (
+                    <Image source={{ uri: selectedImage }} style={{ width: 100, height: 100, borderRadius: 8 }} />
+                  ) : (
+                    <>
+                      <FontAwesome5 name="camera" size={32} color="#4CAF50" />
+                      <Text style={{ marginTop: 8, color: '#4CAF50', fontSize: 14 }}>Upload Image</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <Text style={styles.inputLabel}>Product Name</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="Product Name"
+                  placeholderTextColor="#999"
+                  value={productName}
+                  onChangeText={setProductName}
+                />
+                
+                <Text style={styles.inputLabel}>Category</Text>
+                <View style={{ borderWidth: 1, borderColor: '#E0E0E0', borderRadius: 6, backgroundColor: '#FAFAFA', marginBottom: 12 }}>
+                  <Picker
+                    selectedValue={productCategory}
+                    onValueChange={(itemValue: string) => setProductCategory(itemValue)}
+                    style={{ color: '#333' }}
+                  >
+                    <Picker.Item label="Select Category" value="" />
+                    <Picker.Item label="Vegetable" value="Vegetable" />
+                    <Picker.Item label="Fruits" value="Fruits" />
+                    <Picker.Item label="Seeds" value="Seeds" />
+                    <Picker.Item label="Fertilizer" value="Fertilizer" />
+                    <Picker.Item label="Sapling" value="Sapling" />
+                    <Picker.Item label="Farming tools" value="Farming tools" />
+                  </Picker>
+                </View>
+                <Text style={styles.inputLabel}>{getPriceLabel()}</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder={getPriceLabel()}
+                  placeholderTextColor="#999"
+                  value={productPrice}
+                  onChangeText={setProductPrice}
+                  keyboardType="numeric"
+                />
+                <Text style={styles.inputLabel}>{getQuantityLabel()}</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder={getQuantityLabel()}
+                  placeholderTextColor="#999"
+                  value={productQuantity}
+                  onChangeText={setProductQuantity}
+                  keyboardType="numeric"
+                />
+                
+                <Text style={styles.inputLabel}>Description</Text>
+                <TextInput
+                  style={[styles.inputField, styles.descriptionField]}
+                  placeholder="Description"
+                  placeholderTextColor="#999"
+                  value={productDescription}
+                  onChangeText={setProductDescription}
+                  multiline={true}
+                  numberOfLines={4}
+                  textAlignVertical="top"
+                />
+                <Text style={styles.inputLabel}>Discount (%)</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="Enter discount percentage (e.g., 10 for 10%)"
+                  placeholderTextColor="#999"
+                  value={productDiscount}
+                  onChangeText={setProductDiscount}
+                  keyboardType="numeric"
+                />
+                
+                <TouchableOpacity style={styles.saveButton} onPress={handleUpdateProduct}>
+                  <Text style={styles.saveButtonText}>UPDATE</Text>
                 </TouchableOpacity>
 
               </ScrollView>
@@ -818,17 +1044,34 @@ const styles = StyleSheet.create({
     elevation: 3,
     position: 'relative',
   },
-  deleteButton: {
+  productActions: {
     position: 'absolute',
     top: 8,
     right: 8,
+    flexDirection: 'row',
+    gap: 8,
+    zIndex: 1,
+  },
+  editButton: {
     backgroundColor: '#fff',
     borderRadius: 15,
     width: 30,
     height: 30,
     justifyContent: 'center',
     alignItems: 'center',
-    zIndex: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  deleteButton: {
+    backgroundColor: '#fff',
+    borderRadius: 15,
+    width: 30,
+    height: 30,
+    justifyContent: 'center',
+    alignItems: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.2,

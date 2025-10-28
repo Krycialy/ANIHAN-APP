@@ -101,12 +101,16 @@ export default function LoginScreen() {
       return false;
     }
 
-    // Check if it's a phone number (starts with 09 and has 11 digits)
-    const phoneRegex = /^09\d{9}$/;
+    // Check if it's a phone number (starts with 09 or +639 and has correct length)
+    const phoneRegex09 = /^09\d{9}$/;
+    const phoneRegex63 = /^\+639\d{9}$/;
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     
-    if (!phoneRegex.test(emailOrPhone) && !emailRegex.test(emailOrPhone)) {
-      showError('Error', 'Please enter a valid email address or phone number (09XXXXXXXXX)');
+    const isPhoneNumber = phoneRegex09.test(emailOrPhone) || phoneRegex63.test(emailOrPhone);
+    const isEmail = emailRegex.test(emailOrPhone);
+    
+    if (!isPhoneNumber && !isEmail) {
+      showError('Error', 'Please enter a valid email address or phone number (09XXXXXXXXX or +639XXXXXXXXX)');
       return false;
     }
 
@@ -120,8 +124,16 @@ export default function LoginScreen() {
     
     try {
       // Determine if the input is a phone number or email
-      const phoneRegex = /^09\d{9}$/;
-      const isPhoneNumber = phoneRegex.test(emailOrPhone.trim());
+      const phoneRegex09 = /^09\d{9}$/;
+      const phoneRegex63 = /^\+639\d{9}$/;
+      let phoneNumber = emailOrPhone.trim();
+      
+      // Convert 09 format to +639 format
+      if (phoneRegex09.test(phoneNumber)) {
+        phoneNumber = '+63' + phoneNumber.substring(1); // Remove leading 0 and add +63
+      }
+      
+      const isPhoneNumber = phoneRegex09.test(emailOrPhone.trim()) || phoneRegex63.test(emailOrPhone.trim());
       
       // Query the user based on whether it's email or phone
       let userData, userError;
@@ -130,7 +142,7 @@ export default function LoginScreen() {
         const { data, error } = await supabase
           .from('users')
           .select('*')
-          .eq('phone_number', emailOrPhone.trim())
+          .eq('phone_number', phoneNumber)
           .maybeSingle();
         userData = data;
         userError = error;
@@ -228,7 +240,7 @@ export default function LoginScreen() {
       <View style={styles.inputContainer}>
         <TextInput
           style={styles.input}
-          placeholder="Email Address or Phone Number"
+          placeholder="Email or Phone (09XXXXXXXXX or +639XXXXXXXXX)"
           placeholderTextColor="#000"
           value={emailOrPhone}
           onChangeText={setEmailOrPhone}

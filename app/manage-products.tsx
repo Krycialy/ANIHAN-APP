@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Animated, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { decryptText } from '../lib/encryptionUtils';
@@ -60,11 +60,17 @@ export default function ManageProductsScreen() {
     toPay: 0,
     toReceive: 0,
     toReview: 0,
-    returnRefund: 0
+    returnRefund: 0,
+    cancelledDeclined: 0
   });
   const [showProductDetail, setShowProductDetail] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<ProductDetail | null>(null);
   const [productReviews, setProductReviews] = useState<any[]>([]);
+  const [showQuantityModal, setShowQuantityModal] = useState<false | 'addToCart' | 'buyNow'>(false);
+  const [selectedQuantity, setSelectedQuantity] = useState(1);
+  const [showCartSuccessModal, setShowCartSuccessModal] = useState(false);
+  const [cartSuccessMessage, setCartSuccessMessage] = useState('');
+  const [cartSuccessFadeAnim] = useState(new Animated.Value(0));
 
   const navigation = useNavigation();
 
@@ -79,6 +85,22 @@ export default function ManageProductsScreen() {
       return '/sack';
     }
     return '';
+  };
+
+  const showCartSuccessAnimation = () => {
+    cartSuccessFadeAnim.setValue(0);
+    Animated.timing(cartSuccessFadeAnim, {
+      toValue: 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
+    setTimeout(() => {
+      Animated.timing(cartSuccessFadeAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+      }).start(() => setShowCartSuccessModal(false));
+    }, 2000);
   };
 
   useEffect(() => {
@@ -169,7 +191,8 @@ export default function ManageProductsScreen() {
           toPay: orders.filter(order => order.status === 'pending' && order.payment_method === 'cod').length,
           toReceive: orders.filter(order => order.status === 'shipped').length,
           toReview: toReviewCount,
-          returnRefund: returnRequests ? returnRequests.length : 0
+          returnRefund: returnRequests ? returnRequests.length : 0,
+          cancelledDeclined: orders.filter(order => order.status === 'cancelled' || order.status === 'declined').length
         };
 
         setOrderCounts(counts);
@@ -577,7 +600,7 @@ export default function ManageProductsScreen() {
       )}
       <TouchableOpacity 
         style={styles.addToCartButton}
-        onPress={() => addToCart(product.id)}
+        onPress={() => handleProductPress(product.id)}
       >
         <FontAwesome5 name="cart-plus" size={12} color="#4CAF50" />
         <Text style={styles.addToCartText}>Add to Cart</Text>
@@ -685,6 +708,17 @@ export default function ManageProductsScreen() {
               </View>
               <Text style={styles.orderText}>Return/Refund</Text>
             </TouchableOpacity>
+            <TouchableOpacity style={styles.orderItem} onPress={() => router.push('/cancelled-declined-orders')}>
+              <View style={styles.orderIconContainer}>
+                <FontAwesome5 name="times-circle" size={20} color="#fff" />
+                {orderCounts.cancelledDeclined > 0 && (
+                  <View style={styles.orderBadge}>
+                    <Text style={styles.orderBadgeText}>{orderCounts.cancelledDeclined}</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={styles.orderText}>Cancelled</Text>
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -747,7 +781,12 @@ export default function ManageProductsScreen() {
       </ScrollView>
 
       {/* Product Detail Modal */}
-      <Modal visible={showProductDetail} animationType="slide" transparent={false}>
+      <Modal 
+        visible={showProductDetail} 
+        animationType="slide" 
+        transparent={false}
+        onRequestClose={() => setShowProductDetail(false)}
+      >
         {selectedProduct && (
           <View style={{ flex: 1, backgroundColor: '#f8f9fa' }}>
             <StatusBar backgroundColor="#4CAF50" barStyle="light-content" />
@@ -884,8 +923,8 @@ export default function ManageProductsScreen() {
                   style={styles.addCartButton}
                   activeOpacity={0.8}
                   onPress={() => {
-                    addToCart(selectedProduct.id);
-                    setShowProductDetail(false);
+                    setSelectedQuantity(1);
+                    setShowQuantityModal('addToCart');
                   }}
                 >
                   <FontAwesome5 name="shopping-cart" size={18} color="#fff" style={{ marginRight: 8 }} />
@@ -904,6 +943,232 @@ export default function ManageProductsScreen() {
             </View>
           </View>
         )}
+      </Modal>
+
+      {/* Quantity Selection Modal */}
+      <Modal
+        visible={!!showQuantityModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowQuantityModal(false)}
+      >
+        <TouchableOpacity 
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setShowQuantityModal(false)}
+        >
+          <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.quantityModalContent}>
+            <Text style={styles.quantityModalTitle}>Select Quantity</Text>
+            
+            {selectedProduct && (
+              <View style={styles.productSummary}>
+                <Text style={styles.productSummaryName}>{selectedProduct.name}</Text>
+                <Text style={styles.productSummaryPrice}>₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}</Text>
+              </View>
+            )}
+            
+            <View style={styles.quantitySelector}>
+              <TouchableOpacity 
+                style={styles.quantityButton}
+                onPress={() => setSelectedQuantity(Math.max(1, selectedQuantity - 1))}
+              >
+                <Text style={styles.quantityButtonText}>-</Text>
+              </TouchableOpacity>
+              
+              <TextInput
+                style={styles.quantityInput}
+                value={selectedQuantity.toString()}
+                onChangeText={(text) => {
+                  const num = parseInt(text);
+                  if (!isNaN(num) && num > 0) {
+                    setSelectedQuantity(num);
+                  } else if (text === '') {
+                    setSelectedQuantity(1);
+                  }
+                }}
+                keyboardType="numeric"
+                textAlign="center"
+              />
+              
+              <TouchableOpacity 
+                style={styles.quantityButton}
+                onPress={() => setSelectedQuantity(selectedQuantity + 1)}
+              >
+                <Text style={styles.quantityButtonText}>+</Text>
+              </TouchableOpacity>
+            </View>
+            
+            {selectedProduct && (
+              <View style={styles.subtotalContainer}>
+                <Text style={styles.subtotalLabel}>Subtotal:</Text>
+                <Text style={styles.subtotalAmount}>
+                  ₱{(() => {
+                    const basePrice = parseFloat(selectedProduct.price);
+                    const discount = selectedProduct.discount && parseFloat(selectedProduct.discount) > 0 
+                      ? parseFloat(selectedProduct.discount) 
+                      : 0;
+                    const discountedPrice = basePrice * (1 - discount / 100);
+                    return (discountedPrice * selectedQuantity).toFixed(2);
+                  })()}
+                </Text>
+              </View>
+            )}
+            
+            <View style={styles.quantityModalActions}>
+              <TouchableOpacity 
+                style={styles.cancelButton}
+                onPress={() => {
+                  setShowQuantityModal(false);
+                  setSelectedQuantity(1);
+                }}
+              >
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity 
+                style={styles.proceedButton}
+                onPress={async () => {
+                  if (!userData?.id) {
+                    setShowQuantityModal(false);
+                    setCartSuccessMessage('Please login to add items to cart');
+                    setShowCartSuccessModal(true);
+                    showCartSuccessAnimation();
+                    return;
+                  }
+                  
+                  try {
+                    const currentUserString = await AsyncStorage.getItem('currentUser');
+                    if (!currentUserString) {
+                      setShowQuantityModal(false);
+                      setCartSuccessMessage('User session not found');
+                      setShowCartSuccessModal(true);
+                      showCartSuccessAnimation();
+                      return;
+                    }
+                    const currentUser = JSON.parse(currentUserString);
+                    
+                    if (!selectedProduct) return;
+                    
+                    // Check if item already exists in cart
+                    const { data: existingItem, error: checkError } = await supabase
+                      .from('add_to_cart')
+                      .select('id, quantity')
+                      .eq('product_id', selectedProduct.id)
+                      .eq('user_id', currentUser.id)
+                      .single();
+
+                    if (checkError && checkError.code !== 'PGRST116') {
+                      console.error('Error checking cart:', checkError);
+                      setShowQuantityModal(false);
+                      setCartSuccessMessage('Failed to check cart');
+                      setShowCartSuccessModal(true);
+                      showCartSuccessAnimation();
+                      return;
+                    }
+
+                    if (existingItem) {
+                      // Update quantity by adding the selected quantity
+                      const { error: updateError } = await supabase
+                        .from('add_to_cart')
+                        .update({ quantity: existingItem.quantity + selectedQuantity })
+                        .eq('id', existingItem.id);
+
+                      if (updateError) {
+                        console.error('Error updating cart:', updateError);
+                        setShowQuantityModal(false);
+                        setCartSuccessMessage('Failed to update cart');
+                        setShowCartSuccessModal(true);
+                        showCartSuccessAnimation();
+                        return;
+                      }
+                      setShowQuantityModal(false);
+                      setSelectedQuantity(1);
+                      setCartSuccessMessage(`${selectedProduct.name} quantity updated in cart!`);
+                      setShowCartSuccessModal(true);
+                      showCartSuccessAnimation();
+                    } else {
+                      // Add new item with selected quantity
+                      const { error: insertError } = await supabase
+                        .from('add_to_cart')
+                        .insert([{
+                          product_id: selectedProduct.id,
+                          name: selectedProduct.name,
+                          price: parseFloat(selectedProduct.price),
+                          quantity: selectedQuantity,
+                          category: selectedProduct.category,
+                          description: selectedProduct.description || '',
+                          discount: selectedProduct.discount ? parseFloat(selectedProduct.discount) : null,
+                          image_url: selectedProduct.image_url,
+                          user_email: currentUser.email || null,
+                          user_id: currentUser.id
+                        }]);
+
+                      if (insertError) {
+                        console.error('Error adding to cart:', insertError);
+                        setShowQuantityModal(false);
+                        setCartSuccessMessage('Failed to add to cart');
+                        setShowCartSuccessModal(true);
+                        showCartSuccessAnimation();
+                        return;
+                      }
+                      setShowQuantityModal(false);
+                      setSelectedQuantity(1);
+                      setCartSuccessMessage(`${selectedProduct.name} has been added to your cart!`);
+                      setShowCartSuccessModal(true);
+                      showCartSuccessAnimation();
+                    }
+                  } catch (error) {
+                    console.error('Error:', error);
+                    setShowQuantityModal(false);
+                    setCartSuccessMessage('An unexpected error occurred');
+                    setShowCartSuccessModal(true);
+                    showCartSuccessAnimation();
+                  }
+                }}
+              >
+                <Text style={styles.proceedButtonText}>Confirm</Text>
+              </TouchableOpacity>
+            </View>
+            </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Cart Success Modal */}
+      <Modal
+        visible={showCartSuccessModal}
+        transparent={true}
+        animationType="none"
+        statusBarTranslucent={true}
+        onRequestClose={() => setShowCartSuccessModal(false)}
+      >
+        <TouchableOpacity 
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => {
+            setShowCartSuccessModal(false);
+            cartSuccessFadeAnim.setValue(0);
+          }}
+        >
+          <Animated.View 
+            style={[styles.cartSuccessModal, { opacity: cartSuccessFadeAnim }]}
+            onStartShouldSetResponder={() => true}
+            onTouchEnd={(e) => e.stopPropagation()}
+          >
+            <View style={styles.successIconContainer}>
+              <FontAwesome5 
+                name={cartSuccessMessage.includes('Failed') || cartSuccessMessage.includes('Error') || cartSuccessMessage.includes('Please') ? "exclamation-circle" : "check-circle"} 
+                size={48} 
+                color={cartSuccessMessage.includes('Failed') || cartSuccessMessage.includes('Error') || cartSuccessMessage.includes('Please') ? "#FF9800" : "#4CAF50"} 
+              />
+            </View>
+            <Text style={styles.successTitle}>
+              {cartSuccessMessage.includes('Failed') || cartSuccessMessage.includes('Error') || cartSuccessMessage.includes('Please') ? 'Notice' : 'Success!'}
+            </Text>
+            <Text style={styles.cartSuccessMessage}>{cartSuccessMessage}</Text>
+          </Animated.View>
+        </TouchableOpacity>
       </Modal>
 
       <BottomNavigation activeTab="profile" />
@@ -1386,5 +1651,173 @@ const styles = StyleSheet.create({
     height: 48,
     marginLeft: 6,
     flexDirection: 'row',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  quantityModalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 24,
+    width: 320,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+  quantityModalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  productSummary: {
+    marginBottom: 20,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  productSummaryName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 8,
+  },
+  productSummaryPrice: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#4CAF50',
+  },
+  quantitySelector: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  quantityButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#4CAF50',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  quantityButtonText: {
+    color: '#fff',
+    fontSize: 20,
+    fontWeight: 'bold',
+  },
+  quantityInput: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#333',
+    minWidth: 60,
+    textAlign: 'center',
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    backgroundColor: '#fff',
+    marginHorizontal: 16,
+  },
+  subtotalContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+    marginBottom: 16,
+  },
+  subtotalLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#666',
+  },
+  subtotalAmount: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#4CAF50',
+  },
+  quantityModalActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  cancelButton: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#ddd',
+    backgroundColor: '#f5f5f5',
+    alignItems: 'center',
+  },
+  cancelButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#666',
+  },
+  proceedButton: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+    backgroundColor: '#4CAF50',
+    alignItems: 'center',
+  },
+  proceedButtonText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#fff',
+    textAlign: 'center',
+  },
+  cartSuccessModal: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 24,
+    width: 320,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+  successIconContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#E8F5E9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  successTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  cartSuccessMessage: {
+    fontSize: 15,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 22,
   },
 });

@@ -292,11 +292,28 @@ export default function MapScreen() {
       popupContent.innerHTML = 
         '<h3>' + store.name + '</h3>' +
         '<p><b>Time:</b> ' + store.time + '</p>' +
-        '<p><b>Crops:</b> ' + store.crops + '</p>' +
-        '<p><b>Location:</b> ' + store.muni + '</p>';
+        '<p><b>Crops:</b> ' + store.crops + '</p>';
+      
+      var viewProductsBtn = document.createElement('button');
+      viewProductsBtn.className = 'btn';
+      viewProductsBtn.style.background = '#4CAF50';
+      viewProductsBtn.textContent = 'View Products';
+      viewProductsBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({
+            type: 'VIEW_PRODUCTS',
+            storeId: store.id,
+            storeName: store.name
+          }));
+        }
+      });
       
       var reportBtn = document.createElement('button');
       reportBtn.className = 'btn';
+      reportBtn.style.marginTop = '5px';
       reportBtn.textContent = 'Report Store';
       reportBtn.addEventListener('click', function(e) {
         e.preventDefault();
@@ -315,6 +332,7 @@ export default function MapScreen() {
         }
       });
       
+      popupContent.appendChild(viewProductsBtn);
       popupContent.appendChild(reportBtn);
       marker.bindPopup(popupContent, {
         maxWidth: 300,
@@ -452,6 +470,17 @@ export default function MapScreen() {
             try {
               const data = JSON.parse(message);
               
+              if (data.type === 'VIEW_PRODUCTS') {
+                // Navigate to store products page
+                router.push({
+                  pathname: '/store-products',
+                  params: {
+                    storeId: data.storeId.toString(),
+                    storeName: data.storeName
+                  }
+                });
+                return;
+              }
               
               if (data.type === 'REPORT_STORE') {
                 

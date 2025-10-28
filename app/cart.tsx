@@ -45,6 +45,8 @@ const CartScreen: React.FC = () => {
 
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userAddress, setUserAddress] = useState<string>('');
+  const [userMunicipality, setUserMunicipality] = useState<string>('');
+  const [userBarangay, setUserBarangay] = useState<string>('');
   const [userFullName, setUserFullName] = useState<string>('');
   const [userPhone, setUserPhone] = useState<string>('');
   const [editModalVisible, setEditModalVisible] = useState(false);
@@ -122,15 +124,20 @@ const CartScreen: React.FC = () => {
 
       const { data: userData, error: userError } = await supabase
         .from('users')
-        .select('address, full_name, phone_number, email')
-        .eq('email', email)
+        .select('address, municipality, barangay, full_name, phone_number, email')
+        .eq('id', userId)
         .single();
       if (!userError && userData) {
         setUserAddress(userData.address || '');
+        setUserMunicipality(userData.municipality || '');
+        setUserBarangay(userData.barangay || '');
         setUserFullName(userData.full_name || '');
         setUserPhone(userData.phone_number || '');
+        setUserEmail(userData.email || '');
       } else {
         setUserAddress('');
+        setUserMunicipality('');
+        setUserBarangay('');
         setUserFullName('');
         setUserPhone('');
       }
@@ -372,7 +379,11 @@ const CartScreen: React.FC = () => {
                     </View>
                     <View style={styles.addressDetailRow}>
                       <FontAwesome5 name="home" size={16} color="#888" style={{ marginRight: 8 }} />
-                      <Text style={styles.addressValuePro}>{userAddress ? userAddress : 'No address found'}</Text>
+                      <Text style={styles.addressValuePro}>
+                        {userAddress || userBarangay || userMunicipality 
+                          ? `${userAddress ? userAddress + ', ' : ''}${userBarangay ? userBarangay + ', ' : ''}${userMunicipality || ''}`
+                          : 'No address found'}
+                      </Text>
                     </View>
                     <View style={styles.addressDetailRow}>
                       <FontAwesome5 name="phone" size={16} color="#888" style={{ marginRight: 8 }} />
@@ -390,8 +401,13 @@ const CartScreen: React.FC = () => {
                 transparent
                 onRequestClose={() => setEditModalVisible(false)}
               >
-                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center' }}>
-                  <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 24, width: '85%' }}>
+                <TouchableOpacity 
+                  style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center' }}
+                  activeOpacity={1}
+                  onPress={() => setEditModalVisible(false)}
+                >
+                  <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+                    <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 24, width: '85%' }}>
                     <Text style={{ fontWeight: 'bold', fontSize: 18, marginBottom: 12 }}>Edit Details</Text>
                     <TextInput
                       value={newAddress}
@@ -447,8 +463,9 @@ const CartScreen: React.FC = () => {
                         <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 15 }}>{savingAddress ? 'Saving...' : 'Save'}</Text>
                       </TouchableOpacity>
                     </View>
-                  </View>
-                </View>
+                    </View>
+                  </TouchableOpacity>
+                </TouchableOpacity>
               </Modal>
             </View>
 
@@ -474,7 +491,9 @@ const CartScreen: React.FC = () => {
                 navigation.navigate('checkout', {
                   items: selected,
                   total,
-                  address: userAddress,
+                  address: userAddress || userBarangay || userMunicipality 
+                    ? `${userAddress ? userAddress + ', ' : ''}${userBarangay ? userBarangay + ', ' : ''}${userMunicipality || ''}`
+                    : '',
                   fullName: userFullName,
                   phone: userPhone,
                 });

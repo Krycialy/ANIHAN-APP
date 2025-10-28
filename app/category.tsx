@@ -1,6 +1,7 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import { useRouter } from 'expo-router';
 import React, { useLayoutEffect, useState } from 'react';
 import {
     ActivityIndicator,
@@ -33,8 +34,10 @@ interface DBProduct {
   image_url: string;
   ratings?: number; 
   store?: {
+    id: string;
     store_name: string;
   };
+  store_id?: string;
 }
 
 export interface CategoryItem {
@@ -55,6 +58,7 @@ const categories: CategoryItem[] = [
 
 const CategoryScreen: React.FC = () => {
   const navigation = useNavigation();
+  const router = useRouter();
   const route = useRoute();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [products, setProducts] = useState<DBProduct[]>([]);
@@ -142,7 +146,7 @@ const CategoryScreen: React.FC = () => {
     setModalVisible(true);
     let query = supabase.from('my_products').select(`
       *,
-      store:"store-owner"!store_id(store_name)
+      store:"store-owner"!store_id(id, store_name)
     `);
 
     // Handle "All" category to fetch all products
@@ -287,7 +291,12 @@ const CategoryScreen: React.FC = () => {
         ))}
       </ScrollView>
 
-      <Modal visible={modalVisible} animationType="slide" transparent={false}>
+      <Modal 
+        visible={modalVisible} 
+        animationType="slide" 
+        transparent={false}
+        onRequestClose={() => setModalVisible(false)}
+      >
         <View style={styles.modalContainer}>
           <StatusBar backgroundColor="#4CAF50" barStyle="light-content" />
           <AppHeader 
@@ -370,7 +379,12 @@ const CategoryScreen: React.FC = () => {
         </View>
       </Modal>
 
-      <Modal visible={!!selectedProduct} animationType="slide" transparent={false}>
+      <Modal 
+        visible={!!selectedProduct} 
+        animationType="slide" 
+        transparent={false}
+        onRequestClose={() => setSelectedProduct(null)}
+      >
         {selectedProduct && (
           <View style={{ flex: 1, backgroundColor: '#f8f9fa' }}>
             <StatusBar backgroundColor="#4CAF50" barStyle="light-content" />
@@ -423,12 +437,26 @@ const CategoryScreen: React.FC = () => {
                   </View>
 
                   {selectedProduct.store?.store_name && (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+                    <TouchableOpacity 
+                      style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}
+                      onPress={() => {
+                        if (selectedProduct.store?.id) {
+                          setModalVisible(false);
+                          router.push({
+                            pathname: '/store-products',
+                            params: {
+                              storeId: selectedProduct.store.id,
+                              storeName: selectedProduct.store.store_name
+                            }
+                          });
+                        }
+                      }}
+                    >
                       <FontAwesome5 name="store" size={14} color="#4CAF50" style={{ marginRight: 6 }} />
                       <Text style={{ fontSize: 14, color: '#666' }}>
-                        Store: <Text style={{ fontWeight: '600', color: '#4CAF50' }}>{selectedProduct.store.store_name}</Text>
+                        Store: <Text style={{ fontWeight: '600', color: '#4CAF50', textDecorationLine: 'underline' }}>{selectedProduct.store.store_name}</Text>
                       </Text>
-                    </View>
+                    </TouchableOpacity>
                   )}
 
                   {selectedProduct.discount && selectedProduct.discount !== '0' && (
@@ -544,9 +572,19 @@ const CategoryScreen: React.FC = () => {
       </Modal>
 
       {/* Quantity Modal */}
-      <Modal visible={!!quantityModalVisible} transparent animationType="fade">
-        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center' }}>
-          <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 24, width: 300, alignItems: 'center' }}>
+      <Modal 
+        visible={!!quantityModalVisible} 
+        transparent 
+        animationType="fade"
+        onRequestClose={() => setQuantityModalVisible(false)}
+      >
+        <TouchableOpacity 
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center' }}
+          activeOpacity={1}
+          onPress={() => setQuantityModalVisible(false)}
+        >
+          <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+            <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 24, width: 300, alignItems: 'center' }}>
             <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 12 }}>Enter Quantity</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}>
               <TouchableOpacity
@@ -593,6 +631,109 @@ const CategoryScreen: React.FC = () => {
                     return;
                   }
                   if (quantityModalVisible === 'buyNow') {
+                    // Buy Now - Deduct quantity from my_products
+                    if (!selectedProduct) return;
+                    
+                    try {
+                      // Get current product quantity
+                      const { data: productData, error: fetchError } = await supabase
+                        .from('my_products')
+                        .select('quantity')
+                        .eq('id', selectedProduct.id)
+                        .single();
+
+                      if (fetchError || !productData) {
+                        setQuantityModalVisible(false);
+                        setCartSuccessMessage('Failed to check product availability');
+                        setShowCartSuccessModal(true);
+                        cartSuccessFadeAnim.setValue(0);
+                        Animated.timing(cartSuccessFadeAnim, {
+                          toValue: 1,
+                          duration: 300,
+                          useNativeDriver: true,
+                        }).start();
+                        setTimeout(() => {
+                          Animated.timing(cartSuccessFadeAnim, {
+                            toValue: 0,
+                            duration: 200,
+                            useNativeDriver: true,
+                          }).start(() => setShowCartSuccessModal(false));
+                        }, 2000);
+                        return;
+                      }
+
+                      const currentStock = parseInt(productData.quantity);
+                      const requestedQty = Number(cartQuantity);
+                      
+                      // Check if enough stock
+                      if (currentStock < requestedQty) {
+                        setQuantityModalVisible(false);
+                        setCartSuccessMessage(`Only ${currentStock} items available in stock`);
+                        setShowCartSuccessModal(true);
+                        cartSuccessFadeAnim.setValue(0);
+                        Animated.timing(cartSuccessFadeAnim, {
+                          toValue: 1,
+                          duration: 300,
+                          useNativeDriver: true,
+                        }).start();
+                        setTimeout(() => {
+                          Animated.timing(cartSuccessFadeAnim, {
+                            toValue: 0,
+                            duration: 200,
+                            useNativeDriver: true,
+                          }).start(() => setShowCartSuccessModal(false));
+                        }, 2000);
+                        return;
+                      }
+
+                      // Deduct the quantity
+                      const newQuantity = currentStock - requestedQty;
+                      const { error: updateError } = await supabase
+                        .from('my_products')
+                        .update({ quantity: newQuantity.toString() })
+                        .eq('id', selectedProduct.id);
+
+                      if (updateError) {
+                        console.error('Error updating product quantity:', updateError);
+                        setQuantityModalVisible(false);
+                        setCartSuccessMessage('Failed to update product quantity');
+                        setShowCartSuccessModal(true);
+                        cartSuccessFadeAnim.setValue(0);
+                        Animated.timing(cartSuccessFadeAnim, {
+                          toValue: 1,
+                          duration: 300,
+                          useNativeDriver: true,
+                        }).start();
+                        setTimeout(() => {
+                          Animated.timing(cartSuccessFadeAnim, {
+                            toValue: 0,
+                            duration: 200,
+                            useNativeDriver: true,
+                          }).start(() => setShowCartSuccessModal(false));
+                        }, 2000);
+                        return;
+                      }
+                    } catch (error) {
+                      console.error('Error in buy now:', error);
+                      setQuantityModalVisible(false);
+                      setCartSuccessMessage('An unexpected error occurred');
+                      setShowCartSuccessModal(true);
+                      cartSuccessFadeAnim.setValue(0);
+                      Animated.timing(cartSuccessFadeAnim, {
+                        toValue: 1,
+                        duration: 300,
+                        useNativeDriver: true,
+                      }).start();
+                      setTimeout(() => {
+                        Animated.timing(cartSuccessFadeAnim, {
+                          toValue: 0,
+                          duration: 200,
+                          useNativeDriver: true,
+                        }).start(() => setShowCartSuccessModal(false));
+                      }, 2000);
+                      return;
+                    }
+                    
                     setQuantityModalVisible(false);
                    
                     let address = '';
@@ -602,11 +743,15 @@ const CategoryScreen: React.FC = () => {
                       if (userEmail) {
                         const { data: userData, error } = await supabase
                           .from('users')
-                          .select('address, full_name, phone_number')
+                          .select('address, municipality, barangay, full_name, phone_number')
                           .eq('email', userEmail)
                           .maybeSingle();
                         if (!error && userData) {
-                          address = userData.address || '';
+                          const street = userData.address || '';
+                          const barangay = userData.barangay || '';
+                          const municipality = userData.municipality || '';
+                          const addressParts = [street, barangay, municipality].filter(Boolean);
+                          address = addressParts.join(', ');
                           fullName = userData.full_name || '';
                           phone = userData.phone_number || '';
                         }
@@ -707,11 +852,12 @@ const CategoryScreen: React.FC = () => {
                   }, 2000);
                 }}
               >
-                <Text style={{ color: '#fff', fontWeight: 'bold' }}>Confirm</Text>
+                <Text style={{ color: '#fff', fontWeight: 'bold', textAlign: 'center' }}>Confirm</Text>
               </TouchableOpacity>
             </View>
-          </View>
-        </View>
+            </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
       </Modal>
 
       <BottomNavigation activeTab="home" />
@@ -721,8 +867,16 @@ const CategoryScreen: React.FC = () => {
         transparent={true}
         animationType="none"
         statusBarTranslucent={true}
+        onRequestClose={() => setShowCartSuccessModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <TouchableOpacity 
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => {
+            setShowCartSuccessModal(false);
+            cartSuccessFadeAnim.setValue(0);
+          }}
+        >
           <Animated.View style={[styles.successModal, { opacity: cartSuccessFadeAnim }]}> 
             <View style={styles.successIconContainer}>
               <FontAwesome5
@@ -736,7 +890,7 @@ const CategoryScreen: React.FC = () => {
             </Text>
             <Text style={styles.successMessage}>{cartSuccessMessage}</Text>
           </Animated.View>
-        </View>
+        </TouchableOpacity>
       </Modal>
     </View>
   );
