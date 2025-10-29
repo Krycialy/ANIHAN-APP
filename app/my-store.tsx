@@ -333,21 +333,17 @@ export default function MyStoreScreen() {
       return 'Price per Kilo';
     } else if (productCategory === 'Sapling' || productCategory === 'Farming tools') {
       return 'Price per Piece';
-    } else if (productCategory === 'Seeds' || productCategory === 'Fertilizer') {
+    } else if (productCategory === 'Seeds') {
+      return 'Price per Pack';
+    } else if (productCategory === 'Fertilizer') {
       return 'Price per Sack';
     }
     return 'Price';
   };
 
   const getQuantityLabel = () => {
-    if (productCategory === 'Vegetable' || productCategory === 'Fruits') {
-      return 'Quantity per Kilo';
-    } else if (productCategory === 'Sapling' || productCategory === 'Farming tools') {
-      return 'Quantity per Piece';
-    } else if (productCategory === 'Seeds' || productCategory === 'Fertilizer') {
-      return 'Quantity per Sack';
-    }
-    return 'Quantity';
+    // Always show as Stock regardless of category
+    return 'Stock';
   };
 
   const handleSaveProduct = async () => {

@@ -1,11 +1,13 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   Alert,
   FlatList,
+  Image,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -60,6 +62,7 @@ interface ReviewData {
   orderId: string;
   rating: number;
   comment: string;
+  imageBase64?: string;
 }
 
 export default function OrdersToReviewScreen() {
@@ -76,6 +79,41 @@ export default function OrdersToReviewScreen() {
   });
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [submittingReview, setSubmittingReview] = useState(false);
+
+  // Function to pick and convert image to base64
+  const pickImage = async () => {
+    try {
+      // Request permission
+      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      
+      if (permissionResult.granted === false) {
+        Alert.alert('Permission Required', 'Permission to access camera roll is required!');
+        return;
+      }
+
+      // Launch image picker
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.8,
+        base64: true,
+      });
+
+      if (!result.canceled && result.assets[0] && result.assets[0].base64) {
+        const base64 = result.assets[0].base64;
+        setReviewData(prev => ({ ...prev, imageBase64: base64 }));
+      }
+    } catch (error) {
+      console.error('Error picking image:', error);
+      Alert.alert('Error', 'Failed to pick image');
+    }
+  };
+
+  // Function to remove selected image
+  const removeImage = () => {
+    setReviewData(prev => ({ ...prev, imageBase64: undefined }));
+  };
 
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -207,22 +245,24 @@ export default function OrdersToReviewScreen() {
       return;
     }
 
-    if (!reviewData.comment.trim()) {
-      Alert.alert('Error', 'Please write a review comment');
+    // Make comment optional - only require rating
+    if (!reviewData.comment.trim() && !reviewData.imageBase64) {
+      Alert.alert('Error', 'Please write a review comment or upload a photo');
       return;
     }
 
     try {
       setSubmittingReview(true);
 
-      // Submit review to database (you'll need to create a reviews table)
+      // Submit review to database
       const { error } = await supabase
         .from('reviews')
         .insert({
           order_id: reviewData.orderId,
           user_id: userData?.id,
           rating: reviewData.rating,
-          comment: reviewData.comment.trim(),
+          comment: reviewData.comment.trim() || null,
+          img_url: reviewData.imageBase64 || undefined,
           created_at: new Date().toISOString()
         });
 
@@ -425,6 +465,32 @@ export default function OrdersToReviewScreen() {
               onChangeText={(text) => setReviewData(prev => ({ ...prev, comment: text }))}
               textAlignVertical="top"
             />
+          </View>
+
+          <View style={styles.photoSection}>
+            <Text style={styles.photoTitle}>Upload Photo (Optional)</Text>
+            {reviewData.imageBase64 ? (
+              <View style={styles.imagePreviewContainer}>
+                <Image 
+                  source={{ uri: `data:image/jpeg;base64,${reviewData.imageBase64}` }} 
+                  style={styles.imagePreview}
+                />
+                <TouchableOpacity 
+                  style={styles.removeImageButton}
+                  onPress={removeImage}
+                >
+                  <FontAwesome5 name="times" size={16} color="#fff" />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity 
+                style={styles.uploadButton}
+                onPress={pickImage}
+              >
+                <FontAwesome5 name="camera" size={24} color="#4CAF50" />
+                <Text style={styles.uploadButtonText}>Tap to upload photo</Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           <View style={styles.submitSection}>
@@ -742,6 +808,55 @@ const styles = StyleSheet.create({
     color: '#333',
     minHeight: 100,
     backgroundColor: '#f8f9fa',
+  },
+  photoSection: {
+    backgroundColor: '#fff',
+    margin: 16,
+    padding: 16,
+    borderRadius: 12,
+  },
+  photoTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 12,
+  },
+  uploadButton: {
+    borderWidth: 2,
+    borderColor: '#4CAF50',
+    borderStyle: 'dashed',
+    borderRadius: 8,
+    padding: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f8f9fa',
+  },
+  uploadButtonText: {
+    fontSize: 14,
+    color: '#4CAF50',
+    marginTop: 8,
+    fontWeight: '500',
+  },
+  imagePreviewContainer: {
+    position: 'relative',
+    alignItems: 'center',
+  },
+  imagePreview: {
+    width: 200,
+    height: 150,
+    borderRadius: 8,
+    resizeMode: 'cover',
+  },
+  removeImageButton: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: '#FF5722',
+    borderRadius: 15,
+    width: 30,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   submitSection: {
     padding: 16,

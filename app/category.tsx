@@ -4,19 +4,19 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import React, { useLayoutEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Animated,
-    Dimensions,
-    FlatList,
-    Image,
-    Modal,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Animated,
+  Dimensions,
+  FlatList,
+  Image,
+  Modal,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -31,6 +31,7 @@ interface DBProduct {
   category: string;
   description: string;
   discount: string;
+  user_id?: string;
   image_url: string;
   ratings?: number; 
   store?: {
@@ -73,6 +74,8 @@ const CategoryScreen: React.FC = () => {
   const [cartSuccessFadeAnim] = useState(new Animated.Value(0));
   const [cartSuccessMessage, setCartSuccessMessage] = useState('');
   const [productReviews, setProductReviews] = useState<any[]>([]);
+  const [imageViewer, setImageViewer] = useState<{ visible: boolean; uri: string }>({ visible: false, uri: '' });
+  const [selectedStoreInfo, setSelectedStoreInfo] = useState<{ id: string; name: string } | null>(null);
 
   // Helper function to get price unit based on category
   const getPriceUnit = (category?: string) => {
@@ -81,7 +84,9 @@ const CategoryScreen: React.FC = () => {
       return '/kilo';
     } else if (category === 'Sapling' || category === 'Farming tools') {
       return '/piece';
-    } else if (category === 'Seeds' || category === 'Fertilizer') {
+    } else if (category === 'Seeds') {
+      return '/pack';
+    } else if (category === 'Fertilizer') {
       return '/sack';
     }
     return '';
@@ -320,6 +325,19 @@ const CategoryScreen: React.FC = () => {
                   <TouchableOpacity
                     onPress={() => {
                       setSelectedProduct(product);
+                      // Try to resolve store by user_id -> store-owner
+                      if (product.user_id) {
+                        supabase
+                          .from('store-owner')
+                          .select('id, store_name')
+                          .eq('user_id', product.user_id)
+                          .maybeSingle()
+                          .then(({ data }) => {
+                            if (data) setSelectedStoreInfo({ id: String(data.id), name: String(data.store_name) });
+                          });
+                      } else {
+                        setSelectedStoreInfo(null);
+                      }
                       fetchProductReviews(product.id);
                     }}
                     style={styles.productCard}
@@ -335,6 +353,13 @@ const CategoryScreen: React.FC = () => {
                         <FontAwesome5 name="box" size={36} color="#bbb" />
                       </View>
                     )}
+                    
+                    {parseInt(product.quantity) === 0 && (
+                      <View style={styles.outOfStockOverlay}>
+                        <Text style={styles.outOfStockText}>OUT OF STOCK</Text>
+                      </View>
+                    )}
+                    
                     <View style={styles.productInfo}>
                       <Text numberOfLines={1} style={styles.productName}>
                         {product.name}
@@ -394,176 +419,175 @@ const CategoryScreen: React.FC = () => {
               onBackPress={() => setSelectedProduct(null)}
             />
             <View style={{ flex: 1 }}>
-              <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-                <View style={{ backgroundColor: '#fff', alignItems: 'center', paddingBottom: 8 }}>
-                  <Image
-                    source={{ uri: selectedProduct.image_url }}
-                    style={{ width: 400, height: 300, backgroundColor: '#fff' }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View
-                  style={styles.detailsCardShopee}
-                >
-                  <View
-                    style={styles.detailsRowShopee}
-                  >
-                    <Text
-                      numberOfLines={2}
-                      style={{ fontSize: 20, fontWeight: 'bold', color: '#222', flex: 1, marginRight: 8 }}
-                    >
-                      {selectedProduct.name}
-                    </Text>
-                    {selectedProduct.discount && selectedProduct.discount !== '0' ? (
-                      <View style={{ marginTop: 2 }}>
-                        <Text
-                          style={{ color: '#999', fontSize: 16, marginLeft: 4, textDecorationLine: 'line-through' }}
-                        >
-                          ₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}
-                        </Text>
-                        <Text
-                          style={{ color: '#FF5722', fontWeight: 'bold', fontSize: 22, marginLeft: 4, marginTop: 2 }}
-                        >
-                          ₱{(parseFloat(selectedProduct.price) * (1 - parseFloat(selectedProduct.discount) / 100)).toFixed(2)}{getPriceUnit(selectedProduct.category)}
-                        </Text>
-                      </View>
-                    ) : (
-                      <Text
-                        style={{ color: '#FF5722', fontWeight: 'bold', fontSize: 22, marginLeft: 4, marginTop: 2 }}
-                      >
-                        ₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}
-                      </Text>
-                    )}
-                  </View>
+              <ScrollView showsVerticalScrollIndicator={false}>
+                <Image 
+                  source={{ uri: selectedProduct.image_url }} 
+                  style={{ width: '100%', height: 300, backgroundColor: '#f0f0f0' }} 
+                  resizeMode="cover" 
+                />
 
-                  {selectedProduct.store?.store_name && (
-                    <TouchableOpacity 
-                      style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}
-                      onPress={() => {
-                        if (selectedProduct.store?.id) {
-                          setModalVisible(false);
-                          router.push({
-                            pathname: '/store-products',
-                            params: {
-                              storeId: selectedProduct.store.id,
-                              storeName: selectedProduct.store.store_name
-                            }
-                          });
-                        }
-                      }}
+                <View style={{ padding: 20 }}>
+                  <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#333', marginBottom: 12 }}>
+                    {selectedProduct.name}
+                  </Text>
+
+                  {(() => {
+                    const price = parseFloat(String(selectedProduct.price)) || 0;
+                    const discount = parseFloat(String(selectedProduct.discount)) || 0;
+                    const discountedPrice = discount > 0 ? price * (1 - discount / 100) : price;
+                    return (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+                        {discount > 0 ? (
+                          <>
+                            <Text style={{ fontSize: 16, color: '#999', textDecorationLine: 'line-through', marginRight: 10 }}>
+                              ₱{price.toFixed(2)}{getPriceUnit(selectedProduct.category)}
+                            </Text>
+                            <Text style={{ fontSize: 24, fontWeight: 'bold', color: '#F44336' }}>
+                              ₱{discountedPrice.toFixed(2)}{getPriceUnit(selectedProduct.category)}
+                            </Text>
+                          </>
+                        ) : (
+                          <Text style={{ fontSize: 24, fontWeight: 'bold', color: '#4CAF50' }}>
+                            ₱{price.toFixed(2)}{getPriceUnit(selectedProduct.category)}
+                          </Text>
+                        )}
+                      </View>
+                    );
+                  })()}
+
+                  {(() => {
+                    const discount = parseFloat(String(selectedProduct.discount)) || 0;
+                    if (discount > 0) {
+                      return (
+                        <View style={{ backgroundColor: '#FFE0E0', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6, alignSelf: 'flex-start', marginBottom: 16 }}>
+                          <Text style={{ color: '#F44336', fontSize: 14, fontWeight: 'bold' }}>Discount: {discount}%</Text>
+                        </View>
+                      );
+                    }
+                    return null;
+                  })()}
+
+                  {selectedStoreInfo && (
+                    <TouchableOpacity
+                      style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}
+                      onPress={() => router.push({ pathname: '/store-products', params: { storeId: selectedStoreInfo.id, storeName: selectedStoreInfo.name } })}
                     >
-                      <FontAwesome5 name="store" size={14} color="#4CAF50" style={{ marginRight: 6 }} />
-                      <Text style={{ fontSize: 14, color: '#666' }}>
-                        Store: <Text style={{ fontWeight: '600', color: '#4CAF50', textDecorationLine: 'underline' }}>{selectedProduct.store.store_name}</Text>
+                      <FontAwesome5 name="store" size={16} color="#4CAF50" />
+                      <Text style={{ fontSize: 15, color: '#2e7d32', marginLeft: 10, fontWeight: '700' }}>
+                        Store: {selectedStoreInfo.name || 'View Store'}
                       </Text>
                     </TouchableOpacity>
                   )}
 
-                  {selectedProduct.discount && selectedProduct.discount !== '0' && (
-                    <View style={styles.detailsDiscount}>
-                      <Text style={styles.detailsDiscountText}>Discount: {selectedProduct.discount}%</Text>
+                  <View style={{ marginBottom: 20 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                      <FontAwesome5 name="box" size={16} color="#666" />
+                      <Text style={{ fontSize: 15, color: '#666', marginLeft: 10 }}>Stock: {selectedProduct.quantity}</Text>
                     </View>
-                  )}
-                </View>
-                <View
-                  style={{
-                    backgroundColor: '#fff',
-                    marginTop: 10,
-                    paddingHorizontal: 18,
-                    paddingVertical: 10,
-                    borderTopWidth: 1,
-                    borderColor: '#f0f0f0',
-                  }}
-                >
-                  <Text style={{ fontWeight: 'bold', fontSize: 15, color: '#222', marginBottom: 6 }}>
-                    Product Description
-                  </Text>
-                  <Text style={{ fontSize: 15, color: '#444' }}>{selectedProduct.description}</Text>
-                </View>
-
-                {/* Reviews Section */}
-                <View style={styles.reviewsSection}>
-                  <View style={styles.reviewsHeader}>
-                    <Text style={styles.reviewsTitle}>Customer Reviews</Text>
-                    <Text style={styles.reviewsCount}>
-                      ({productReviews.length} {productReviews.length === 1 ? 'review' : 'reviews'})
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                      <FontAwesome5 name="tag" size={16} color="#666" />
+                      <Text style={{ fontSize: 15, color: '#666', marginLeft: 10 }}>Category: {selectedProduct.category}</Text>
+                    </View>
                   </View>
-                  
-                  {productReviews.length > 0 ? (
-                    <View style={styles.reviewsList}>
-                      {productReviews.map((review, index) => (
-                        <View key={review.id || index} style={styles.reviewItem}>
-                          <View style={styles.reviewHeader}>
-                            <View style={styles.reviewUserInfo}>
-                              <View style={styles.reviewAvatar}>
-                                <FontAwesome5 name="user" size={16} color="#fff" />
-                              </View>
-                              <View>
-                                <Text style={styles.reviewUserName}>
-                                  {review.users?.full_name || 'Anonymous User'}
-                                </Text>
-                                <View style={styles.reviewRating}>
-                                  {[1, 2, 3, 4, 5].map((star) => (
-                                    <FontAwesome5
-                                      key={star}
-                                      name="star"
-                                      size={12}
-                                      color={star <= review.rating ? "#FFD700" : "#E0E0E0"}
-                                      solid
-                                      style={{ marginRight: 2 }}
-                                    />
-                                  ))}
+
+                  <View style={{ marginBottom: 20 }}>
+                    <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#333', marginBottom: 10 }}>Description</Text>
+                    <Text style={{ fontSize: 15, color: '#666', lineHeight: 22 }}>{selectedProduct.description}</Text>
+                  </View>
+
+                  {/* Reviews Section (unchanged logic, same UI as store-products) */}
+                  <View style={styles.reviewsSection}>
+                    <View style={styles.reviewsHeader}>
+                      <Text style={styles.reviewsTitle}>Customer Reviews</Text>
+                      <Text style={styles.reviewsCount}>
+                        ({productReviews.length} {productReviews.length === 1 ? 'review' : 'reviews'})
+                      </Text>
+                    </View>
+
+                    {productReviews.length > 0 ? (
+                      <View style={styles.reviewsList}>
+                        {productReviews.map((review, index) => (
+                          <View key={review.id || index} style={styles.reviewItem}>
+                            <View style={styles.reviewHeader}>
+                              <View style={styles.reviewUserInfo}>
+                                <View style={styles.reviewAvatar}>
+                                  <FontAwesome5 name="user" size={16} color="#fff" />
+                                </View>
+                                <View>
+                                  <Text style={styles.reviewUserName}>
+                                    {review.users?.full_name || 'Anonymous User'}
+                                  </Text>
+                                  <View style={styles.reviewRating}>
+                                    {[1, 2, 3, 4, 5].map((star) => (
+                                      <FontAwesome5
+                                        key={star}
+                                        name="star"
+                                        size={12}
+                                        color={star <= review.rating ? "#FFD700" : "#E0E0E0"}
+                                        solid
+                                        style={{ marginRight: 2 }}
+                                      />
+                                    ))}
+                                  </View>
                                 </View>
                               </View>
+                              <Text style={styles.reviewDate}>
+                                {new Date(review.created_at).toLocaleDateString('en-US', {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  year: 'numeric'
+                                })}
+                              </Text>
                             </View>
-                            <Text style={styles.reviewDate}>
-                              {new Date(review.created_at).toLocaleDateString('en-US', {
-                                month: 'short',
-                                day: 'numeric',
-                                year: 'numeric'
-                              })}
-                            </Text>
+                            {review.comment && (
+                              <Text style={styles.reviewComment}>{review.comment}</Text>
+                            )}
+                            {review.img_url && (
+                              <TouchableOpacity 
+                                style={styles.reviewImageContainer}
+                                onPress={() => setImageViewer({ visible: true, uri: `data:image/jpeg;base64,${review.img_url}` })}
+                              >
+                                <Image 
+                                  source={{ uri: `data:image/jpeg;base64,${review.img_url}` }} 
+                                  style={styles.reviewImage}
+                                  resizeMode="cover"
+                                />
+                              </TouchableOpacity>
+                            )}
                           </View>
-                          {review.comment && (
-                            <Text style={styles.reviewComment}>{review.comment}</Text>
-                          )}
-                        </View>
-                      ))}
-                    </View>
-                  ) : (
-                    <View style={styles.noReviewsContainer}>
-                      <FontAwesome5 name="star-half-alt" size={40} color="#E0E0E0" />
-                      <Text style={styles.noReviewsText}>No reviews yet</Text>
-                      <Text style={styles.noReviewsSubtext}>Be the first to review this product!</Text>
-                    </View>
-                  )}
+                        ))}
+                      </View>
+                    ) : (
+                      <View style={styles.noReviewsContainer}>
+                        <FontAwesome5 name="star-half-alt" size={40} color="#E0E0E0" />
+                        <Text style={styles.noReviewsText}>No reviews yet</Text>
+                        <Text style={styles.noReviewsSubtext}>Be the first to review this product!</Text>
+                      </View>
+                    )}
+                  </View>
                 </View>
-                
               </ScrollView>
-              <View
-                style={styles.detailsActionBar}
-              >
-                <TouchableOpacity
-                  style={styles.addCartButton}
-                  activeOpacity={0.8}
+
+              <View style={{ flexDirection: 'row', padding: 16, borderTopWidth: 1, borderTopColor: '#e0e0e0', backgroundColor: '#fff' }}>
+                <TouchableOpacity 
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 14, borderRadius: 8, marginHorizontal: 6, backgroundColor: '#4CAF50' }}
                   onPress={() => {
                     setCartQuantity('1');
                     setQuantityModalVisible('addToCart');
                   }}
                 >
                   <FontAwesome5 name="shopping-cart" size={18} color="#fff" style={{ marginRight: 8 }} />
-                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 }}>Add to Cart</Text>
+                  <Text style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>Add to Cart</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.buyNowButton}
-                  activeOpacity={0.8}
+                <TouchableOpacity 
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 14, borderRadius: 8, marginHorizontal: 6, backgroundColor: '#FF5722' }}
                   onPress={() => {
                     setCartQuantity('1');
                     setQuantityModalVisible('buyNow');
                   }}
                 >
-                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 }}>Buy Now</Text>
+                  <FontAwesome5 name="shopping-bag" size={18} color="#fff" style={{ marginRight: 8 }} />
+                  <Text style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>Buy Now</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -586,7 +610,7 @@ const CategoryScreen: React.FC = () => {
           <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
             <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 24, width: 300, alignItems: 'center' }}>
             <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 12 }}>Enter Quantity</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
               <TouchableOpacity
                 style={{ backgroundColor: '#eee', borderRadius: 8, padding: 8, marginRight: 8, width: 36, alignItems: 'center' }}
                 onPress={() => {
@@ -616,6 +640,20 @@ const CategoryScreen: React.FC = () => {
                 <Text style={{ fontSize: 22, color: '#4CAF50', fontWeight: 'bold' }}>+</Text>
               </TouchableOpacity>
             </View>
+            {selectedProduct && (
+              (() => {
+                const basePrice = parseFloat(String(selectedProduct.price)) || 0;
+                const discount = parseFloat(String(selectedProduct.discount)) || 0;
+                const finalPrice = discount > 0 ? basePrice * (1 - discount / 100) : basePrice;
+                const subtotal = (finalPrice * (parseInt(cartQuantity) || 1)).toFixed(2);
+                return (
+                  <View style={{ width: '100%', marginBottom: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ color: '#666', fontSize: 14 }}>Subtotal</Text>
+                    <Text style={{ color: '#222', fontSize: 16, fontWeight: '700' }}>₱{subtotal}</Text>
+                  </View>
+                );
+              })()
+            )}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%' }}>
               <TouchableOpacity
                 style={{ flex: 1, backgroundColor: '#eee', borderRadius: 8, padding: 10, marginRight: 8, alignItems: 'center' }}
@@ -857,6 +895,15 @@ const CategoryScreen: React.FC = () => {
             </View>
             </View>
           </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Full-screen Image Viewer */}
+      <Modal visible={imageViewer.visible} transparent animationType="fade" onRequestClose={() => setImageViewer({ visible: false, uri: '' })}>
+        <TouchableOpacity style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', justifyContent: 'center', alignItems: 'center' }} activeOpacity={1} onPress={() => setImageViewer({ visible: false, uri: '' })}>
+          {!!imageViewer.uri && (
+            <Image source={{ uri: imageViewer.uri }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+          )}
         </TouchableOpacity>
       </Modal>
 
@@ -1365,6 +1412,14 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginTop: 4,
   },
+  reviewImageContainer: {
+    marginTop: 8,
+  },
+  reviewImage: {
+    width: 120,
+    height: 90,
+    borderRadius: 8,
+  },
   noReviewsContainer: {
     alignItems: 'center',
     paddingVertical: 40,
@@ -1379,6 +1434,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#BBB',
     marginTop: 4,
+  },
+  outOfStockOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 12,
+  },
+  outOfStockText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: 'bold',
   },
 });
 

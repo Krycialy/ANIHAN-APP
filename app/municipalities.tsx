@@ -1,7 +1,7 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -54,40 +54,40 @@ export default function MunicipalitiesScreen() {
   };
 
   const [municipalities] = useState<Municipality[]>([
-    { id: '1', name: 'Santo Tomas\nCity', image: 'santo-tomas' },
-    { id: '2', name: 'Batangas City', image: 'batangas-city' },
-    { id: '3', name: 'Malvar', image: 'malvar' },
-    { id: '4', name: 'Tuy', image: 'tuy' },
-    { id: '5', name: 'Balayan', image: 'balayan' },
-    { id: '6', name: 'Calatagan', image: 'calatagan' },
-    { id: '7', name: 'Lemery', image: 'lemery' },
-    { id: '8', name: 'Lian', image: 'lian' },
-    { id: '9', name: 'Nasugbu', image: 'nasugbu' },
-    { id: '10', name: 'Taal', image: 'taal' },
-    { id: '11', name: 'Bauan', image: 'bauan' },
-    { id: '12', name: 'Lobo', image: 'lobo' },
-    { id: '13', name: 'Mabini', image: 'mabini' },
-    { id: '14', name: 'San Luis', image: 'sanluis' },
-    { id: '15', name: 'San Pascual', image: 'sanpascual' },
-    { id: '16', name: 'Tingloy', image: 'tingloy' },
-    { id: '17', name: 'Tanauan City', image: 'tanauan-city' },
     { id: '18', name: 'Agoncillo', image: 'agoncillo' },
     { id: '19', name: 'Alitagtag', image: 'alitagtag' },
+    { id: '5', name: 'Balayan', image: 'balayan' },
     { id: '20', name: 'Balete', image: 'balete' },
+    { id: '2', name: 'Batangas City', image: 'batangas-city' },
+    { id: '11', name: 'Bauan', image: 'bauan' },
+    { id: '34', name: 'Calaca City', image: 'calaca' },
+    { id: '6', name: 'Calatagan', image: 'calatagan' },
     { id: '21', name: 'Cuenca', image: 'cuenca' },
-    { id: '22', name: 'Laurel', image: 'laurel' },
-    { id: '23', name: 'Mataas na Kahoy', image: 'mataasnakahoy' },
-    { id: '24', name: 'San Nicolas', image: 'sannicolas' },
-    { id: '25', name: 'Sta. Teresita', image: 'staterisita' },
-    { id: '26', name: 'Talisay', image: 'talisay' },
     { id: '27', name: 'Ibaan', image: 'ibaan' },
+    { id: '22', name: 'Laurel', image: 'laurel' },
+    { id: '7', name: 'Lemery', image: 'lemery' },
+    { id: '8', name: 'Lian', image: 'lian' },
+    { id: '33', name: 'Lipa City', image: 'lipa-city' },
+    { id: '12', name: 'Lobo', image: 'lobo' },
+    { id: '13', name: 'Mabini', image: 'mabini' },
+    { id: '3', name: 'Malvar', image: 'malvar' },
+    { id: '23', name: 'Mataas na Kahoy', image: 'mataasnakahoy' },
+    { id: '9', name: 'Nasugbu', image: 'nasugbu' },
     { id: '28', name: 'Padre Garcia', image: 'padregarcia' },
     { id: '29', name: 'Rosario', image: 'rosario' },
     { id: '30', name: 'San Jose', image: 'sanjose' },
     { id: '31', name: 'San Juan', image: 'sanjuan' },
+    { id: '14', name: 'San Luis', image: 'sanluis' },
+    { id: '24', name: 'San Nicolas', image: 'sannicolas' },
+    { id: '15', name: 'San Pascual', image: 'sanpascual' },
+    { id: '1', name: 'Santo Tomas\nCity', image: 'santo-tomas' },
+    { id: '25', name: 'Sta. Teresita', image: 'staterisita' },
+    { id: '10', name: 'Taal', image: 'taal' },
+    { id: '17', name: 'Tanauan City', image: 'tanauan-city' },
+    { id: '26', name: 'Talisay', image: 'talisay' },
     { id: '32', name: 'Taysan', image: 'taysan' },
-    { id: '33', name: 'Lipa City', image: 'lipa-city' },
-    { id: '34', name: 'Calaca City', image: 'calaca' },
+    { id: '16', name: 'Tingloy', image: 'tingloy' },
+    { id: '4', name: 'Tuy', image: 'tuy' },
   ]);
 
   const [searchQuery, setSearchQuery] = useState<string>('');

@@ -1,9 +1,10 @@
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
+import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Animated, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Animated, Image, KeyboardAvoidingView, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { decryptText } from '../lib/encryptionUtils';
@@ -97,40 +98,40 @@ export default function HomeScreen() {
   };
 
   const [locations] = useState<Location[]>([
-    { id: '1', name: 'Balayan', image: 'balayan' },
-    { id: '2', name: 'Calaca City', image: 'calaca' },
-    { id: '3', name: 'Calatagan', image: 'calatagan' },
-    { id: '4', name: 'Lemery', image: 'lemery' },
-    { id: '5', name: 'Lian', image: 'lian' },
-    { id: '6', name: 'Nasugbu', image: 'nasugbu' },
-    { id: '7', name: 'Taal', image: 'taal' },
-    { id: '8', name: 'Tuy', image: 'tuy' },
-    { id: '9', name: 'Bauan', image: 'bauan' },
-    { id: '10', name: 'Lobo', image: 'lobo' },
-    { id: '11', name: 'Mabini', image: 'mabini' },
-    { id: '12', name: 'San Luis', image: 'sanluis' },
-    { id: '13', name: 'San Pascual', image: 'sanpascual' },
-    { id: '14', name: 'Tingloy', image: 'tingloy' },
-    { id: '15', name: 'Tanauan City', image: 'tanauan-city' },
     { id: '16', name: 'Agoncillo', image: 'agoncillo' },
     { id: '17', name: 'Alitagtag', image: 'alitagtag' },
+    { id: '1', name: 'Balayan', image: 'balayan' },
     { id: '18', name: 'Balete', image: 'balete' },
+    { id: '33', name: 'Batangas City', image: 'batangas-city' },
+    { id: '9', name: 'Bauan', image: 'bauan' },
+    { id: '2', name: 'Calaca City', image: 'calaca' },
+    { id: '3', name: 'Calatagan', image: 'calatagan' },
     { id: '19', name: 'Cuenca', image: 'cuenca' },
+    { id: '27', name: 'Ibaan', image: 'ibaan' },
+    { id: '4', name: 'Lemery', image: 'lemery' },
+    { id: '5', name: 'Lian', image: 'lian' },
+    { id: '34', name: 'Lipa City', image: 'lipa-city' },
+    { id: '10', name: 'Lobo', image: 'lobo' },
     { id: '20', name: 'Laurel', image: 'laurel' },
+    { id: '11', name: 'Mabini', image: 'mabini' },
     { id: '21', name: 'Malvar', image: 'malvar' },
     { id: '22', name: 'Mataas na Kahoy', image: 'mataasnakahoy' },
-    { id: '23', name: 'San Nicolas', image: 'sannicolas' },
-    { id: '24', name: 'Sta. Teresita', image: 'staterisita' },
-    { id: '25', name: 'Sto. Tomas City', image: 'santo-tomas' },
-    { id: '26', name: 'Talisay', image: 'talisay' },
-    { id: '27', name: 'Ibaan', image: 'ibaan' },
+    { id: '6', name: 'Nasugbu', image: 'nasugbu' },
     { id: '28', name: 'Padre Garcia', image: 'padregarcia' },
     { id: '29', name: 'Rosario', image: 'rosario' },
     { id: '30', name: 'San Jose', image: 'sanjose' },
     { id: '31', name: 'San Juan', image: 'sanjuan' },
+    { id: '12', name: 'San Luis', image: 'sanluis' },
+    { id: '23', name: 'San Nicolas', image: 'sannicolas' },
+    { id: '13', name: 'San Pascual', image: 'sanpascual' },
+    { id: '24', name: 'Sta. Teresita', image: 'staterisita' },
+    { id: '25', name: 'Sto. Tomas City', image: 'santo-tomas' },
+    { id: '7', name: 'Taal', image: 'taal' },
+    { id: '15', name: 'Tanauan City', image: 'tanauan-city' },
+    { id: '26', name: 'Talisay', image: 'talisay' },
     { id: '32', name: 'Taysan', image: 'taysan' },
-    { id: '33', name: 'Batangas City', image: 'batangas-city' },
-    { id: '34', name: 'Lipa City', image: 'lipa-city' },
+    { id: '14', name: 'Tingloy', image: 'tingloy' },
+    { id: '8', name: 'Tuy', image: 'tuy' },
   ]);
 
   const categories: { id: string; name: string; icon: string; iconColor: string }[] = [
@@ -189,6 +190,11 @@ export default function HomeScreen() {
       }
       
       setSelectedProduct(data);
+      if (data?.store?.id || data?.store_id) {
+        setSelectedStoreInfo({ id: String(data.store?.id || data.store_id), name: String(data.store?.store_name || '') });
+      } else {
+        setSelectedStoreInfo(null);
+      }
       
       // Get all order items for this specific product
       const { data: orderItems, error: orderItemsError } = await supabase
@@ -250,6 +256,10 @@ export default function HomeScreen() {
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [searchText, setSearchText] = useState('');
   const [userId, setUserId] = useState<string | null>(null);
+  const [stores, setStores] = useState<any[]>([]);
+  const [showStoreResults, setShowStoreResults] = useState<boolean>(false);
+  const [filteredStores, setFilteredStores] = useState<any[]>([]);
+  const [userLocation, setUserLocation] = useState<{latitude: number, longitude: number} | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [showProductDetail, setShowProductDetail] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<ProductDetail | null>(null);
@@ -260,6 +270,8 @@ export default function HomeScreen() {
   const [recommendedProducts, setRecommendedProducts] = useState<Product[]>([]);
   const [similarProducts, setSimilarProducts] = useState<Product[]>([]);
   const [productReviews, setProductReviews] = useState<any[]>([]);
+  const [imageViewer, setImageViewer] = useState<{ visible: boolean; uri: string }>({ visible: false, uri: '' });
+  const [selectedStoreInfo, setSelectedStoreInfo] = useState<{ id: string; name: string } | null>(null);
   const [showCartSuccessModal, setShowCartSuccessModal] = useState(false);
   const [cartSuccessMessage, setCartSuccessMessage] = useState('');
   const [cartSuccessFadeAnim] = useState(new Animated.Value(0));
@@ -271,10 +283,48 @@ export default function HomeScreen() {
       return '/kilo';
     } else if (category === 'Sapling' || category === 'Farming tools') {
       return '/piece';
-    } else if (category === 'Seeds' || category === 'Fertilizer') {
+    } else if (category === 'Seeds') {
+      return '/pack';
+    } else if (category === 'Fertilizer') {
       return '/sack';
     }
     return '';
+  };
+
+  // Calculate distance between two coordinates
+  const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+    const R = 6371; // Earth's radius in kilometers
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = 
+      Math.sin(dLat/2) * Math.sin(dLat/2) +
+      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+      Math.sin(dLon/2) * Math.sin(dLon/2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    const distance = R * c; 
+    return distance;
+  };
+
+  // Get user's current location
+  const getCurrentLocation = async () => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        console.log('Location permission denied');
+        return;
+      }
+
+      const location = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      
+      setUserLocation({
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude
+      });
+    } catch (error) {
+      console.error('Error getting location:', error);
+    }
   };
 
   // Animation for cart success modal
@@ -382,7 +432,7 @@ export default function HomeScreen() {
 
         const { data, error } = await supabase
           .from('my_products')
-          .select('id, name, image_url, user_id, category');
+          .select('id, name, image_url, user_id, category, quantity');
         if (error) {
           setProducts([]);
           setAllProducts([]);
@@ -395,6 +445,7 @@ export default function HomeScreen() {
               image: item.image_url,
               isFavorite: favoriteIds.includes(item.id),
               category: item.category,
+              quantity: item.quantity,
             }));
           
           // Debug: Log unique categories
@@ -410,26 +461,118 @@ export default function HomeScreen() {
       }
     };
     fetchProductsAndFavorites();
+    fetchStores();
+    getCurrentLocation();
   }, [userId]);
+
+  const fetchStores = async () => {
+    try {
+      const { data: storeOwnersData, error } = await supabase
+        .from('store-owner')
+        .select('*')
+        .not('latitude', 'is', null)
+        .not('longitude', 'is', null)
+        .eq('status', 'accepted');
+
+      if (error) {
+        console.error('Error fetching stores:', error);
+        setStores([]);
+      } else {
+        setStores(storeOwnersData || []);
+      }
+    } catch (error) {
+      console.error('Error fetching stores:', error);
+      setStores([]);
+    }
+  };
+
+  const searchStores = (query: string) => {
+    if (!query.trim()) {
+      setFilteredStores([]);
+      setShowStoreResults(false);
+      return;
+    }
+
+    const filtered = stores.filter(store => 
+      store.store_name?.toLowerCase().includes(query.toLowerCase()) ||
+      store.municipality?.toLowerCase().includes(query.toLowerCase()) ||
+      store.crops_type?.toLowerCase().includes(query.toLowerCase())
+    );
+
+    setFilteredStores(filtered);
+    setShowStoreResults(true);
+  };
+
+  const handleStoreSearch = (store: any) => {
+    setShowStoreResults(false);
+    setSearchText('');
+    
+    // Navigate to store-products.tsx
+    router.push({
+      pathname: '/store-products',
+      params: {
+        storeId: store.id,
+        storeName: store.store_name,
+      },
+    });
+  };
+
+  const clearSearch = () => {
+    setSearchText('');
+    setShowStoreResults(false);
+    setFilteredStores([]);
+  };
 
   useEffect(() => {
     if (!searchText) {
       setProducts(allProducts);
+      setShowStoreResults(false);
+      setFilteredStores([]);
     } else {
-      setProducts(
-        allProducts.filter((product) =>
-          product.name.toLowerCase().includes(searchText.toLowerCase())
-        )
+      // Search both products and stores simultaneously
+      // Products search
+      const filteredProducts = allProducts.filter((product) =>
+        product.name.toLowerCase().includes(searchText.toLowerCase())
       );
+      setProducts(filteredProducts);
+      
+      // Store search
+      searchStores(searchText);
     }
-  }, [searchText, allProducts]);
+  }, [searchText, allProducts, stores]);
 
   const loadRecommendations = async () => {
     try {
-      const { data: allProducts, error } = await supabase
+      // First, get nearby stores within 10km if user location is available
+      let nearbyStoreIds: string[] = [];
+      
+      if (userLocation && stores.length > 0) {
+        nearbyStoreIds = stores
+          .filter(store => {
+            if (!store.latitude || !store.longitude) return false;
+            const distance = calculateDistance(
+              userLocation.latitude,
+              userLocation.longitude,
+              parseFloat(store.latitude),
+              parseFloat(store.longitude)
+            );
+            return distance <= 10; // Within 10km
+          })
+          .map(store => store.id);
+      }
+
+      // If no nearby stores or no location, get all products
+      let query = supabase
         .from('my_products')
         .select('id, name, price, image_url, description, category, store_id')
         .limit(20);
+
+      // If we have nearby stores, filter by them
+      if (nearbyStoreIds.length > 0) {
+        query = query.in('store_id', nearbyStoreIds);
+      }
+
+      const { data: allProducts, error } = await query;
 
       if (error) {
         console.error('Error loading products:', error);
@@ -437,9 +580,16 @@ export default function HomeScreen() {
       }
 
       if (allProducts && allProducts.length > 0) {
+        // Filter out products that belong to the current user
+        const filteredProducts = allProducts.filter(product => {
+          // Get the store owner's user_id for this product
+          const store = stores.find(s => s.id === product.store_id);
+          return store && store.user_id !== userId;
+        });
+        
         // Get product ratings
         const productsWithRatings = await Promise.all(
-          allProducts.map(async (product) => {
+          filteredProducts.map(async (product) => {
             try {
               // Get store name
               let storeName = '';
@@ -552,15 +702,47 @@ export default function HomeScreen() {
         // Filter products with ratings (only products that have been reviewed)
         const productsWithActualRatings = productsWithRatings.filter(p => p.rating !== undefined && p.rating > 0);
         
+        // If no products with ratings, use all products
+        const productsToShow = productsWithActualRatings.length > 0 ? productsWithActualRatings : productsWithRatings;
+        
         // Sort by rating (highest first) for recommendations - only show high-rated products
-        const sortedByRating = [...productsWithActualRatings].sort((a, b) => (b.rating || 0) - (a.rating || 0));
+        const sortedByRating = [...productsToShow].sort((a, b) => (b.rating || 0) - (a.rating || 0));
         
         // Get top-rated products for "Recommended Products" section
         setRecommendedProducts(sortedByRating.slice(0, 6));
         
-        // Get random products for "You May Also Like" section
-        const shuffledAllProducts = [...productsWithRatings].sort(() => 0.5 - Math.random());
-        setSimilarProducts(shuffledAllProducts.slice(0, 6));
+        // You May Also Like: use random products from the entire catalog (NOT location-limited)
+        const { data: allForSimilar } = await supabase
+          .from('my_products')
+          .select('id, name, price, image_url, description, category, store_id')
+          .limit(60);
+
+        if (allForSimilar && allForSimilar.length > 0) {
+          const filteredForSimilar = allForSimilar.filter(p => {
+            const store = stores.find(s => s.id === p.store_id);
+            return store && store.user_id !== userId; // exclude own products
+          });
+          const mappedSimilar = filteredForSimilar.map(p => ({
+            id: p.id,
+            name: p.name,
+            price: typeof p.price === 'number' ? p.price : parseFloat(p.price) || 0,
+            image_url: p.image_url,
+            image: p.image_url,
+            description: p.description,
+            category: p.category,
+            rating: undefined,
+            reviewCount: 0,
+            isFavorite: false,
+            store_name: '',
+            store_id: p.store_id,
+          }));
+          const shuffledAllProducts = mappedSimilar.sort(() => 0.5 - Math.random());
+          setSimilarProducts(shuffledAllProducts.slice(0, 6));
+        } else {
+          // Fallback: shuffle already loaded products
+          const shuffledAllProducts = [...productsWithRatings].sort(() => 0.5 - Math.random());
+          setSimilarProducts(shuffledAllProducts.slice(0, 6));
+        }
       }
     } catch (error) {
       console.error('Error loading recommendations:', error);
@@ -571,7 +753,7 @@ export default function HomeScreen() {
     if (isLoggedIn && userId) {
       loadRecommendations();
     }
-  }, [isLoggedIn, userId]);
+  }, [isLoggedIn, userId, userLocation, stores]);
 
   const handleRecommendationProductPress = (productId: string) => {
     // Navigate to product details or show product info
@@ -791,8 +973,12 @@ export default function HomeScreen() {
   }
 
   return (
-    <View style={styles.container}>
-
+    <View style={styles.mainContainer}>
+      <KeyboardAvoidingView 
+        style={styles.keyboardAvoidingView} 
+        behavior="padding"
+        keyboardVerticalOffset={0}
+      >
       <AppHeader 
         title="AniHan" 
         showBackButton={false}
@@ -805,7 +991,7 @@ export default function HomeScreen() {
           <Ionicons name="search" size={20} color="#999" style={styles.searchIcon} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search products"
+            placeholder="Search products and stores"
             placeholderTextColor="#999"
             value={searchText}
             onChangeText={setSearchText}
@@ -813,6 +999,11 @@ export default function HomeScreen() {
             autoCorrect={false}
             autoCapitalize="none"
           />
+          {searchText.length > 0 && (
+            <TouchableOpacity onPress={clearSearch} style={styles.clearButton}>
+              <Ionicons name="close" size={18} color="#999" />
+            </TouchableOpacity>
+          )}
         </View>
         <View style={styles.headerIcons}>
           <TouchableOpacity
@@ -837,6 +1028,40 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
       </View>
+
+      {/* Store Search Results */}
+      {showStoreResults && (
+        <View style={styles.storeSearchResultsContainer}>
+          <ScrollView style={styles.storeSearchResults} showsVerticalScrollIndicator={false}>
+            {filteredStores.length > 0 ? (
+              filteredStores.map((store) => (
+                <TouchableOpacity
+                  key={store.id}
+                  style={styles.storeSearchResultItem}
+                  onPress={() => handleStoreSearch(store)}
+                >
+                  <View style={styles.storeSearchResultContent}>
+                    <Text style={styles.storeSearchResultName}>{store.store_name}</Text>
+                    <Text style={styles.storeSearchResultDetails}>
+                      {store.municipality}
+                    </Text>
+                    {store.operation_time && (
+                      <Text style={styles.storeSearchResultTime}>
+                        Open: {store.operation_time}
+                      </Text>
+                    )}
+                  </View>
+                  <Ionicons name="location-outline" size={20} color="#4CAF50" />
+                </TouchableOpacity>
+              ))
+            ) : (
+              <View style={styles.noStoreResultsContainer}>
+                <Text style={styles.noStoreResultsText}>No stores found matching "{searchText}"</Text>
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      )}
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.section}>
@@ -963,6 +1188,7 @@ export default function HomeScreen() {
                     {selectedCategory === 'All' ? 'No products found.' : `No ${selectedCategory.toLowerCase()} products found.`}
                   </Text>
                 </View>
+                
               ) : (
                 getProductsByCategory(selectedCategory).map((product) => (
                   <TouchableOpacity
@@ -1003,6 +1229,11 @@ export default function HomeScreen() {
                         </TouchableOpacity>
                       </View>
                     </View>
+                    {parseInt(product.quantity || '0') === 0 && (
+                      <View style={styles.outOfStockOverlay}>
+                        <Text style={styles.outOfStockText}>OUT OF STOCK</Text>
+                      </View>
+                    )}
                     <Text style={styles.productName}>{product.name}</Text>
                   </TouchableOpacity>
                 ))
@@ -1066,170 +1297,183 @@ export default function HomeScreen() {
               onBackPress={() => setShowProductDetail(false)}
             />
             <View style={{ flex: 1 }}>
-              <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-                <View style={{ backgroundColor: '#fff', alignItems: 'center', paddingBottom: 8 }}>
-                  <Image
-                    source={{ uri: selectedProduct.image_url }}
-                    style={{ width: 400, height: 300, backgroundColor: '#fff' }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View style={styles.detailsCardShopee}>
-                  <View style={styles.detailsRowShopee}>
-                    <Text
-                      numberOfLines={2}
-                      style={{ fontSize: 20, fontWeight: 'bold', color: '#222', flex: 1, marginRight: 8 }}
-                    >
-                      {selectedProduct.name}
-                    </Text>
-                    {selectedProduct.discount && selectedProduct.discount !== '0' ? (
-                      <View style={{ marginTop: 2 }}>
-                        <Text
-                          style={{ color: '#999', fontSize: 16, marginLeft: 4, textDecorationLine: 'line-through' }}
-                        >
-                          ₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}
-                        </Text>
-                        <Text
-                          style={{ color: '#FF5722', fontWeight: 'bold', fontSize: 22, marginLeft: 4, marginTop: 2 }}
-                        >
-                          ₱{(parseFloat(selectedProduct.price) * (1 - parseFloat(selectedProduct.discount) / 100)).toFixed(2)}{getPriceUnit(selectedProduct.category)}
-                        </Text>
-                      </View>
-                    ) : (
-                      <Text
-                        style={{ color: '#FF5722', fontWeight: 'bold', fontSize: 22, marginLeft: 4, marginTop: 2 }}
-                      >
-                        ₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}
-                      </Text>
-                    )}
-                  </View>
+              <ScrollView showsVerticalScrollIndicator={false}>
+                <Image 
+                  source={{ uri: selectedProduct.image_url }} 
+                  style={{ width: '100%', height: 300, backgroundColor: '#f0f0f0' }} 
+                  resizeMode="cover" 
+                />
 
-                  {selectedProduct.store?.store_name && (
-                    <TouchableOpacity 
-                      style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}
-                      onPress={() => {
-                        if (selectedProduct.store?.id) {
-                          setShowProductDetail(false);
-                          router.push({
-                            pathname: '/store-products',
-                            params: {
-                              storeId: selectedProduct.store.id,
-                              storeName: selectedProduct.store.store_name
-                            }
-                          });
-                        }
-                      }}
+                <View style={{ padding: 20 }}>
+                  <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#333', marginBottom: 12 }}>
+                    {selectedProduct.name}
+                  </Text>
+
+                  {(() => {
+                    const price = parseFloat(String(selectedProduct.price)) || 0;
+                    const discount = parseFloat(String(selectedProduct.discount)) || 0;
+                    const discountedPrice = discount > 0 ? price * (1 - discount / 100) : price;
+                    return (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+                        {discount > 0 ? (
+                          <>
+                            <Text style={{ fontSize: 16, color: '#999', textDecorationLine: 'line-through', marginRight: 10 }}>
+                              ₱{price.toFixed(2)}{getPriceUnit(selectedProduct.category)}
+                            </Text>
+                            <Text style={{ fontSize: 24, fontWeight: 'bold', color: '#F44336' }}>
+                              ₱{discountedPrice.toFixed(2)}{getPriceUnit(selectedProduct.category)}
+                            </Text>
+                          </>
+                        ) : (
+                          <Text style={{ fontSize: 24, fontWeight: 'bold', color: '#4CAF50' }}>
+                            ₱{price.toFixed(2)}{getPriceUnit(selectedProduct.category)}
+                          </Text>
+                        )}
+                      </View>
+                    );
+                  })()}
+
+                  {(() => {
+                    const discount = parseFloat(String(selectedProduct.discount)) || 0;
+                    if (discount > 0) {
+                      return (
+                        <View style={{ backgroundColor: '#FFE0E0', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6, alignSelf: 'flex-start', marginBottom: 16 }}>
+                          <Text style={{ color: '#F44336', fontSize: 14, fontWeight: 'bold' }}>Discount: {discount}%</Text>
+                        </View>
+                      );
+                    }
+                    return null;
+                  })()}
+
+                  {selectedStoreInfo && (
+                    <TouchableOpacity
+                      style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}
+                      onPress={() => router.push({ pathname: '/store-products', params: { storeId: selectedStoreInfo.id, storeName: selectedStoreInfo.name } })}
                     >
-                      <Ionicons name="storefront-outline" size={16} color="#4CAF50" style={{ marginRight: 6 }} />
-                      <Text style={{ fontSize: 14, color: '#666' }}>
-                        Store: <Text style={{ fontWeight: '600', color: '#4CAF50', textDecorationLine: 'underline' }}>{selectedProduct.store.store_name}</Text>
+                      <FontAwesome5 name="store" size={16} color="#4CAF50" />
+                      <Text style={{ fontSize: 15, color: '#2e7d32', marginLeft: 10, fontWeight: '700' }}>
+                        Store: {selectedStoreInfo.name || 'View Store'}
                       </Text>
                     </TouchableOpacity>
                   )}
 
-                  {selectedProduct.discount && selectedProduct.discount !== '0' && (
-                    <View style={styles.detailsDiscount}>
-                      <Text style={styles.detailsDiscountText}>Discount: {selectedProduct.discount}%</Text>
+                  <View style={{ marginBottom: 20 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                      <FontAwesome5 name="box" size={16} color="#666" />
+                      <Text style={{ fontSize: 15, color: '#666', marginLeft: 10 }}>Stock: {selectedProduct.quantity}</Text>
                     </View>
-                  )}
-                </View>
-                <View
-                  style={{
-                    backgroundColor: '#fff',
-                    marginTop: 10,
-                    paddingHorizontal: 18,
-                    paddingVertical: 10,
-                    borderTopWidth: 1,
-                    borderColor: '#f0f0f0',
-                  }}
-                >
-                  <Text style={{ fontWeight: 'bold', fontSize: 15, color: '#222', marginBottom: 6 }}>
-                    Product Description
-                  </Text>
-                  <Text style={{ fontSize: 15, color: '#444' }}>{selectedProduct.description}</Text>
-                </View>
-
-                {/* Reviews Section */}
-                <View style={styles.reviewsSection}>
-                  <View style={styles.reviewsHeader}>
-                    <Text style={styles.reviewsTitle}>Customer Reviews</Text>
-                    <Text style={styles.reviewsCount}>
-                      ({productReviews.length} {productReviews.length === 1 ? 'review' : 'reviews'})
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                      <FontAwesome5 name="tag" size={16} color="#666" />
+                      <Text style={{ fontSize: 15, color: '#666', marginLeft: 10 }}>Category: {selectedProduct.category}</Text>
+                    </View>
                   </View>
-                  
-                  {productReviews.length > 0 ? (
-                    <View style={styles.reviewsList}>
-                      {productReviews.map((review, index) => (
-                        <View key={review.id || index} style={styles.reviewItem}>
-                          <View style={styles.reviewHeader}>
-                            <View style={styles.reviewUserInfo}>
-                              <View style={styles.reviewAvatar}>
-                                <FontAwesome5 name="user" size={16} color="#fff" />
-                              </View>
-                              <View>
-                                <Text style={styles.reviewUserName}>
-                                  {review.users?.full_name || 'Anonymous User'}
-                                </Text>
-                                <View style={styles.reviewRating}>
-                                  {[1, 2, 3, 4, 5].map((star) => (
-                                    <FontAwesome5
-                                      key={star}
-                                      name="star"
-                                      size={12}
-                                      color={star <= review.rating ? "#FFD700" : "#E0E0E0"}
-                                      solid
-                                      style={{ marginRight: 2 }}
-                                    />
-                                  ))}
+
+                  <View style={{ marginBottom: 20 }}>
+                    <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#333', marginBottom: 10 }}>Description</Text>
+                    <Text style={{ fontSize: 15, color: '#666', lineHeight: 22 }}>{selectedProduct.description}</Text>
+                  </View>
+
+                  {/* Reviews Section (unchanged logic, same UI as store-products) */}
+                  <View style={styles.reviewsSection}>
+                    <View style={styles.reviewsHeader}>
+                      <Text style={styles.reviewsTitle}>Customer Reviews</Text>
+                      <Text style={styles.reviewsCount}>
+                        ({productReviews.length} {productReviews.length === 1 ? 'review' : 'reviews'})
+                      </Text>
+                    </View>
+
+                    {productReviews.length > 0 ? (
+                      <View style={styles.reviewsList}>
+                        {productReviews.map((review, index) => (
+                          <View key={review.id || index} style={styles.reviewItem}>
+                            <View style={styles.reviewHeader}>
+                              <View style={styles.reviewUserInfo}>
+                                <View style={styles.reviewAvatar}>
+                                  <FontAwesome5 name="user" size={16} color="#fff" />
+                                </View>
+                                <View>
+                                  <Text style={styles.reviewUserName}>
+                                    {review.users?.full_name || 'Anonymous User'}
+                                  </Text>
+                                  <View style={styles.reviewRating}>
+                                    {[1, 2, 3, 4, 5].map((star) => (
+                                      <FontAwesome5
+                                        key={star}
+                                        name="star"
+                                        size={12}
+                                        color={star <= review.rating ? "#FFD700" : "#E0E0E0"}
+                                        solid
+                                        style={{ marginRight: 2 }}
+                                      />
+                                    ))}
+                                  </View>
                                 </View>
                               </View>
+                              <Text style={styles.reviewDate}>
+                                {new Date(review.created_at).toLocaleDateString('en-US', {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  year: 'numeric'
+                                })}
+                              </Text>
                             </View>
-                            <Text style={styles.reviewDate}>
-                              {new Date(review.created_at).toLocaleDateString('en-US', {
-                                month: 'short',
-                                day: 'numeric',
-                                year: 'numeric'
-                              })}
-                            </Text>
+                            {review.comment && (
+                              <Text style={styles.reviewComment}>{review.comment}</Text>
+                            )}
+                            {review.img_url && (
+                              <TouchableOpacity 
+                                style={styles.reviewImageContainer}
+                                onPress={() => setImageViewer({ visible: true, uri: `data:image/jpeg;base64,${review.img_url}` })}
+                              >
+                                <Image 
+                                  source={{ uri: `data:image/jpeg;base64,${review.img_url}` }} 
+                                  style={styles.reviewImage}
+                                  resizeMode="cover"
+                                />
+                              </TouchableOpacity>
+                            )}
                           </View>
-                          {review.comment && (
-                            <Text style={styles.reviewComment}>{review.comment}</Text>
-                          )}
-                        </View>
-                      ))}
-                    </View>
-                  ) : (
-                    <View style={styles.noReviewsContainer}>
-                      <FontAwesome5 name="star-half-alt" size={40} color="#E0E0E0" />
-                      <Text style={styles.noReviewsText}>No reviews yet</Text>
-                      <Text style={styles.noReviewsSubtext}>Be the first to review this product!</Text>
-                    </View>
+                        ))}
+                      </View>
+                    ) : (
+                      <View style={styles.noReviewsContainer}>
+                        <FontAwesome5 name="star-half-alt" size={40} color="#E0E0E0" />
+                        <Text style={styles.noReviewsText}>No reviews yet</Text>
+                        <Text style={styles.noReviewsSubtext}>Be the first to review this product!</Text>
+                      </View>
+                    )}
+                  </View>
+              {/* Full-screen Image Viewer */}
+              <Modal visible={imageViewer.visible} transparent animationType="fade" onRequestClose={() => setImageViewer({ visible: false, uri: '' })}>
+                <TouchableOpacity style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', justifyContent: 'center', alignItems: 'center' }} activeOpacity={1} onPress={() => setImageViewer({ visible: false, uri: '' })}>
+                  {!!imageViewer.uri && (
+                    <Image source={{ uri: imageViewer.uri }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
                   )}
+                </TouchableOpacity>
+              </Modal>
                 </View>
-                
               </ScrollView>
-              <View style={styles.detailsActionBar}>
-                <TouchableOpacity
-                  style={styles.addCartButton}
-                  activeOpacity={0.8}
+
+              <View style={{ flexDirection: 'row', padding: 16, borderTopWidth: 1, borderTopColor: '#e0e0e0', backgroundColor: '#fff' }}>
+                <TouchableOpacity 
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 14, borderRadius: 8, marginHorizontal: 6, backgroundColor: '#4CAF50' }}
                   onPress={() => {
                     setSelectedQuantity(1);
                     setShowQuantityModal('addToCart');
                   }}
                 >
                   <FontAwesome5 name="shopping-cart" size={18} color="#fff" style={{ marginRight: 8 }} />
-                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 }}>Add to Cart</Text>
+                  <Text style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>Add to Cart</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.buyNowBtn}
-                  activeOpacity={0.8}
+                <TouchableOpacity 
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 14, borderRadius: 8, marginHorizontal: 6, backgroundColor: '#FF5722' }}
                   onPress={() => {
                     setSelectedQuantity(1);
                     setShowQuantityModal('buyNow');
                   }}
                 >
-                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 }}>Buy Now</Text>
+                  <FontAwesome5 name="shopping-bag" size={18} color="#fff" style={{ marginRight: 8 }} />
+                  <Text style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>Buy Now</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -1237,7 +1481,7 @@ export default function HomeScreen() {
         )}
       </Modal>
 
-      {/* Quantity Selection Modal */}
+      {/* Quantity Selection Modal - Updated to match store-products design */}
       <Modal
         visible={!!showQuantityModal}
         transparent={true}
@@ -1245,81 +1489,71 @@ export default function HomeScreen() {
         onRequestClose={() => setShowQuantityModal(false)}
       >
         <TouchableOpacity 
-          style={styles.modalOverlay}
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center' }}
           activeOpacity={1}
           onPress={() => setShowQuantityModal(false)}
         >
           <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.quantityModalContent}>
-            <Text style={styles.quantityModalTitle}>Select Quantity</Text>
-            
-            {selectedProduct && (
-              <View style={styles.productSummary}>
-                <Text style={styles.productSummaryName}>{selectedProduct.name}</Text>
-                <Text style={styles.productSummaryPrice}>₱{selectedProduct.price}{getPriceUnit(selectedProduct.category)}</Text>
-              </View>
-            )}
-            
-            <View style={styles.quantitySelector}>
-              <TouchableOpacity 
-                style={styles.quantityButton}
-                onPress={() => setSelectedQuantity(Math.max(1, selectedQuantity - 1))}
-              >
-                <Text style={styles.quantityButtonText}>-</Text>
-              </TouchableOpacity>
-              
-              <TextInput
-                style={styles.quantityInput}
-                value={selectedQuantity.toString()}
-                onChangeText={(text) => {
-                  const num = parseInt(text);
-                  if (!isNaN(num) && num > 0) {
-                    setSelectedQuantity(num);
-                  } else if (text === '') {
-                    setSelectedQuantity(1);
-                  }
+            <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 24, width: 300, alignItems: 'center' }}>
+            <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 12 }}>Enter Quantity</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+              <TouchableOpacity
+                style={{ backgroundColor: '#eee', borderRadius: 8, padding: 8, marginRight: 8, width: 36, alignItems: 'center' }}
+                onPress={() => {
+                  const newQty = Math.max(1, selectedQuantity - 1);
+                  setSelectedQuantity(newQty);
                 }}
-                keyboardType="numeric"
-                textAlign="center"
-              />
-              
-              <TouchableOpacity 
-                style={styles.quantityButton}
-                onPress={() => setSelectedQuantity(selectedQuantity + 1)}
               >
-                <Text style={styles.quantityButtonText}>+</Text>
+                <Text style={{ fontSize: 22, color: '#4CAF50', fontWeight: 'bold' }}>-</Text>
+              </TouchableOpacity>
+              <TextInput
+                style={{ borderWidth: 1, borderColor: '#8BC17C', borderRadius: 8, width: 60, textAlign: 'center', fontSize: 18, color: '#222' }}
+                keyboardType="numeric"
+                value={selectedQuantity.toString()}
+                onChangeText={text => {
+                  const cleaned = text.replace(/[^0-9]/g, '').replace(/^0+/, '');
+                  setSelectedQuantity(cleaned === '' ? 1 : parseInt(cleaned) || 1);
+                }}
+                maxLength={5}
+              />
+              <TouchableOpacity
+                style={{ backgroundColor: '#eee', borderRadius: 8, padding: 8, marginLeft: 8, width: 36, alignItems: 'center' }}
+                onPress={() => {
+                  const newQty = selectedQuantity + 1;
+                  setSelectedQuantity(newQty);
+                }}
+              >
+                <Text style={{ fontSize: 22, color: '#4CAF50', fontWeight: 'bold' }}>+</Text>
               </TouchableOpacity>
             </View>
-            
             {selectedProduct && (
-              <View style={styles.subtotalContainer}>
-                <Text style={styles.subtotalLabel}>Subtotal:</Text>
-                <Text style={styles.subtotalAmount}>
-                  ₱{(() => {
-                    const basePrice = parseFloat(selectedProduct.price);
-                    const discount = selectedProduct.discount && parseFloat(selectedProduct.discount) > 0 
-                      ? parseFloat(selectedProduct.discount) 
-                      : 0;
-                    const discountedPrice = basePrice * (1 - discount / 100);
-                    return (discountedPrice * selectedQuantity).toFixed(2);
-                  })()}
-                </Text>
-              </View>
+              (() => {
+                const basePrice = parseFloat(selectedProduct.price);
+                const discount = selectedProduct.discount && parseFloat(selectedProduct.discount) > 0 
+                  ? parseFloat(selectedProduct.discount) 
+                  : 0;
+                const finalPrice = discount > 0 ? basePrice * (1 - discount / 100) : basePrice;
+                const subtotal = (finalPrice * selectedQuantity).toFixed(2);
+                return (
+                  <View style={{ width: '100%', marginBottom: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ color: '#666', fontSize: 14 }}>Subtotal</Text>
+                    <Text style={{ color: '#222', fontSize: 16, fontWeight: '700' }}>₱{subtotal}</Text>
+                  </View>
+                );
+              })()
             )}
-            
-            <View style={styles.quantityModalActions}>
-              <TouchableOpacity 
-                style={styles.cancelButton}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%' }}>
+              <TouchableOpacity
+                style={{ flex: 1, backgroundColor: '#eee', borderRadius: 8, padding: 10, marginRight: 8, alignItems: 'center' }}
                 onPress={() => {
                   setShowQuantityModal(false);
                   setSelectedQuantity(1);
                 }}
               >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
+                <Text style={{ color: '#888', fontWeight: 'bold' }}>Cancel</Text>
               </TouchableOpacity>
-              
-              <TouchableOpacity 
-                style={styles.proceedButton}
+              <TouchableOpacity
+                style={{ flex: 1, backgroundColor: '#4CAF50', borderRadius: 8, padding: 10, marginLeft: 8, alignItems: 'center' }}
                 onPress={async () => {
                   if (showQuantityModal === 'buyNow') {
                     // Buy Now logic - Deduct quantity from my_products
@@ -1493,7 +1727,7 @@ export default function HomeScreen() {
                   }
                 }}
               >
-                <Text style={styles.proceedButtonText}>
+                <Text style={{ color: '#fff', fontWeight: 'bold' }}>
                   {showQuantityModal === 'buyNow' ? 'Proceed to Checkout' : 'Confirm'}
                 </Text>
               </TouchableOpacity>
@@ -1535,12 +1769,20 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </Modal>
 
+      </KeyboardAvoidingView>
       <BottomNavigation activeTab="home" />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  mainContainer: {
+    flex: 1,
+    backgroundColor: '#f8f9fa',
+  },
+  keyboardAvoidingView: {
+    flex: 1,
+  },
   container: {
     flex: 1,
     backgroundColor: '#f8f9fa',
@@ -1572,6 +1814,54 @@ const styles = StyleSheet.create({
     paddingTop: 14.5,
     fontSize: 13,
     color: '#333',
+  },
+  clearButton: {
+    padding: 5,
+    marginLeft: 5,
+  },
+  storeSearchResultsContainer: {
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
+    maxHeight: 200,
+  },
+  storeSearchResults: {
+    maxHeight: 200,
+  },
+  storeSearchResultItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  storeSearchResultContent: {
+    flex: 1,
+  },
+  storeSearchResultName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 2,
+  },
+  storeSearchResultDetails: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 2,
+  },
+  storeSearchResultTime: {
+    fontSize: 12,
+    color: '#999',
+  },
+  noStoreResultsContainer: {
+    padding: 20,
+    alignItems: 'center',
+  },
+  noStoreResultsText: {
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'center',
   },
   headerIcons: {
     flexDirection: 'row',
@@ -2308,6 +2598,14 @@ const styles = StyleSheet.create({
     color: '#666',
     lineHeight: 20,
   },
+  reviewImageContainer: {
+    marginTop: 8,
+  },
+  reviewImage: {
+    width: 120,
+    height: 90,
+    borderRadius: 8,
+  },
   noReviewsContainer: {
     alignItems: 'center',
     paddingVertical: 40,
@@ -2441,5 +2739,21 @@ const styles = StyleSheet.create({
     color: '#666',
     textAlign: 'center',
     lineHeight: 22,
+  },
+  outOfStockOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 12,
+  },
+  outOfStockText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: 'bold',
   },
 });

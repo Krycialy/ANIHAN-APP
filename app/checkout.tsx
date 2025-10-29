@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -85,8 +86,104 @@ const CheckoutScreen = () => {
   const [voucherDiscount, setVoucherDiscount] = useState(0);
   const [userProfileData, setUserProfileData] = useState<any>(null);
   
+  // Location and shipping related states
+  const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [storeLocations, setStoreLocations] = useState<{ [userId: string]: { latitude: number; longitude: number } }>({});
+  const [locationLoading, setLocationLoading] = useState(true);
+  
   // Get user's coin balance
   const { coinsData, loading: coinsLoading } = useDailyCoins();
+  
+  // Calculate distance between two coordinates using Haversine formula
+  const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
+    const R = 6371; // Earth's radius in kilometers
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = 
+      Math.sin(dLat/2) * Math.sin(dLat/2) +
+      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+      Math.sin(dLon/2) * Math.sin(dLon/2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    return R * c; // Distance in kilometers
+  };
+
+  // Calculate shipping fee based on distance
+  const calculateShippingFee = (distance: number): number => {
+    if (distance <= 5) return 55;
+    if (distance <= 10) return 60;
+    if (distance <= 15) return 70;
+    return 80; // 16km and above
+  };
+
+  // Get user's current location
+  const getCurrentLocation = async () => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        setLocationLoading(false);
+        return;
+      }
+
+      const location = await Location.getCurrentPositionAsync({});
+      setUserLocation({
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude
+      });
+    } catch (error) {
+      console.error('Error getting location:', error);
+    } finally {
+      setLocationLoading(false);
+    }
+  };
+
+  // Fetch store locations for all sellers in the order
+  const fetchStoreLocations = async () => {
+    try {
+      let userIds: string[] = [];
+      
+      if (isBuyNow && buyNowProduct) {
+        // For Buy Now scenario
+        userIds = [buyNowProduct.user_id];
+      } else {
+        // For cart scenario - get unique user IDs (sellers)
+        const productIds = items.map(item => item.product_id);
+        const { data: products, error } = await supabase
+          .from('my_products')
+          .select('user_id')
+          .in('id', productIds);
+        
+        if (error || !products) {
+          return;
+        }
+        
+        userIds = [...new Set(products.map(p => p.user_id))];
+      }
+
+      // Fetch store locations using user_id field (not id field)
+      const { data: stores, error } = await supabase
+        .from('store-owner')
+        .select('user_id, latitude, longitude')
+        .in('user_id', userIds);
+
+      if (error) {
+        return;
+      }
+
+      const locations: { [userId: string]: { latitude: number; longitude: number } } = {};
+      stores.forEach(store => {
+        if (store.latitude && store.longitude) {
+          locations[store.user_id] = {
+            latitude: parseFloat(store.latitude),
+            longitude: parseFloat(store.longitude)
+          };
+        }
+      });
+
+      setStoreLocations(locations);
+    } catch (error) {
+      console.error('Error fetching store locations:', error);
+    }
+  };
   
   const pickEmoneyImage = async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -443,17 +540,67 @@ const CheckoutScreen = () => {
     checkSameSeller();
   }, [items, isBuyNow, buyNowProduct]);
 
+  // Initialize location data
+  useEffect(() => {
+    const initializeLocation = async () => {
+      await Promise.all([
+        getCurrentLocation(),
+        fetchStoreLocations()
+      ]);
+    };
+    
+    initializeLocation();
+  }, [items, isBuyNow, buyNowProduct]);
+
   // Calculate subtotal based on scenario
   const subtotal = isBuyNow ? parseFloat(buyNowSubtotal) : total;
   
   // Calculate shipping fee - free if Pick Up or Free Shipping voucher is applied
-  const baseShippingFee = 55.0;
   const shipping = useMemo(() => {
-    const calculatedShipping = paymentMethod === 'pickup' || selectedVoucher?.voucher.voucher_type?.toLowerCase().includes('free shipping') ? 0 : baseShippingFee;
+    // Free shipping for pickup or free shipping voucher
+    if (paymentMethod === 'pickup' || selectedVoucher?.voucher.voucher_type?.toLowerCase().includes('free shipping')) {
+      return 0;
+    }
+
+    // If no location data available, use base fee
+    if (!userLocation || Object.keys(storeLocations).length === 0) {
+      return 55.0; // Default base fee
+    }
+
+    // Calculate shipping based on distance to stores
+    let maxDistance = 0;
     
-    
-    return calculatedShipping;
-  }, [paymentMethod, selectedVoucher]);
+    if (isBuyNow && buyNowProduct) {
+      // For Buy Now scenario - single store
+      const storeLocation = storeLocations[buyNowProduct.user_id];
+      if (storeLocation) {
+        const distance = calculateDistance(
+          userLocation.latitude,
+          userLocation.longitude,
+          storeLocation.latitude,
+          storeLocation.longitude
+        );
+        maxDistance = distance;
+      }
+    } else {
+      // For cart scenario - multiple stores, use the farthest store
+      Object.keys(storeLocations).forEach(userId => {
+        const storeLocation = storeLocations[userId];
+        if (storeLocation) {
+          const distance = calculateDistance(
+            userLocation.latitude,
+            userLocation.longitude,
+            storeLocation.latitude,
+            storeLocation.longitude
+          );
+          maxDistance = Math.max(maxDistance, distance);
+        }
+      });
+    }
+
+    const calculatedFee = calculateShippingFee(maxDistance);
+    return calculatedFee;
+  }, [paymentMethod, selectedVoucher, userLocation, storeLocations, items, isBuyNow, buyNowProduct]);
   
   // Calculate initial bag total (subtotal + shipping)
   const initialBagTotal = subtotal + shipping;
@@ -745,22 +892,22 @@ const CheckoutScreen = () => {
         <Text style={styles.itemName}>{item.name}</Text>
         {item.discount && item.discount > 0 && (
           <Text style={[styles.itemQty, { color: '#E53935', fontWeight: '600' }]}>
-            {item.discount}% OFF
+            {`${item.discount}% OFF`}
           </Text>
         )}
-        <Text style={styles.itemQty}>Qty: {item.quantity}</Text>
+        <Text style={styles.itemQty}>{`Qty: ${item.quantity}`}</Text>
       </View>
       {item.discount && item.discount > 0 ? (
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={[styles.itemPrice, { textDecorationLine: 'line-through', color: '#999', fontSize: 12 }]}>
-            ₱{item.price.toFixed(2)}
+            {`₱${item.price.toFixed(2)}`}
           </Text>
           <Text style={styles.itemPrice}>
-            ₱{(item.price * (1 - item.discount / 100)).toFixed(2)}
+            {`₱${(item.price * (1 - item.discount / 100)).toFixed(2)}`}
           </Text>
         </View>
       ) : (
-        <Text style={styles.itemPrice}>₱{item.price.toFixed(2)}</Text>
+        <Text style={styles.itemPrice}>{`₱${item.price.toFixed(2)}`}</Text>
       )}
     </View>
   );
@@ -807,21 +954,21 @@ const CheckoutScreen = () => {
                   <Text style={styles.itemName}>{buyNowProduct.name}</Text>
                   {buyNowProduct.discount && parseFloat(buyNowProduct.discount) > 0 ? (
                     <>
-                      <Text style={styles.itemQuantity}>Discount: {String(buyNowProduct.discount)}%</Text>
+                      <Text style={styles.itemQuantity}>{`Discount: ${String(buyNowProduct.discount)}%`}</Text>
                       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
                         <Text style={[styles.itemPrice, { textDecorationLine: 'line-through', color: '#999', fontSize: 13, marginRight: 6 }]}>
-                          ₱{parseFloat(String(buyNowProduct.price)).toFixed(2)}
+                          {`₱${parseFloat(String(buyNowProduct.price)).toFixed(2)}`}
                         </Text>
                         <Text style={styles.itemPrice}>
-                          ₱{(parseFloat(String(buyNowProduct.price)) * (1 - parseFloat(String(buyNowProduct.discount)) / 100)).toFixed(2)}
+                          {`₱${(parseFloat(String(buyNowProduct.price)) * (1 - parseFloat(String(buyNowProduct.discount)) / 100)).toFixed(2)}`}
                         </Text>
                       </View>
                     </>
                   ) : (
-                    <Text style={styles.itemPrice}>₱{String(buyNowProduct.price)}</Text>
+                    <Text style={styles.itemPrice}>{`₱${String(buyNowProduct.price)}`}</Text>
                   )}
-                  <Text style={styles.itemQuantity}>Quantity: {buyNowQuantity}</Text>
-                  <Text style={styles.itemSubtotal}>Subtotal: ₱{buyNowSubtotal}</Text>
+                  <Text style={styles.itemQuantity}>{`Quantity: ${buyNowQuantity}`}</Text>
+                  <Text style={styles.itemSubtotal}>{`Subtotal: ₱${buyNowSubtotal}`}</Text>
                 </View>
               </View>
             ) : (
@@ -1040,6 +1187,9 @@ const CheckoutScreen = () => {
           <View style={styles.summaryRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Text style={styles.summaryLabel}>Shipping</Text>
+              {locationLoading && (
+                <ActivityIndicator size="small" color="#4CAF50" style={{ marginLeft: 8 }} />
+              )}
               {paymentMethod === 'pickup' && (
                 <View style={styles.pickupBadge}>
                   <Text style={styles.pickupText}>PICK UP</Text>
@@ -1051,17 +1201,24 @@ const CheckoutScreen = () => {
                 </View>
               )}
             </View>
-            <Text style={[
-              styles.summaryValue,
-              shipping === 0 && styles.freeShippingValue
-            ]}>
-              ₱{shipping.toFixed(2)}
-            </Text>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={[
+                styles.summaryValue,
+                shipping === 0 && styles.freeShippingValue
+              ]}>
+                ₱{shipping.toFixed(2)}
+              </Text>
+              {!locationLoading && userLocation && Object.keys(storeLocations).length > 0 && paymentMethod !== 'pickup' && !selectedVoucher?.voucher.voucher_type?.toLowerCase().includes('free shipping') && (
+                <Text style={{ fontSize: 10, color: '#666', marginTop: 2 }}>
+                  {'Distance-based fee'}
+                </Text>
+              )}
+            </View>
           </View>
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Bag Total</Text>
             <Text style={styles.summaryValue}>
-              ( {isBuyNow ? 1 : items.length} items ) ₱{bagTotal.toFixed(2)}
+              ({isBuyNow ? 1 : items.length} items) ₱{bagTotal.toFixed(2)}
             </Text>
           </View>
         </View>
@@ -1144,8 +1301,7 @@ const CheckoutScreen = () => {
                               </Text>
                             ) : (
                               <Text style={styles.voucherModalSavings}>
-                                You'll save: ₱{Number(discount).toFixed(2)}
-                                {isPercentageDiscount ? <Text> (applied to total)</Text> : null}
+                                You'll save: ₱{Number(discount).toFixed(2)}{isPercentageDiscount ? ' (applied to total)' : ''}
                               </Text>
                             )
                           ) : (

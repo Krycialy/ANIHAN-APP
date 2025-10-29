@@ -34,8 +34,10 @@ export default function StoreProductsScreen() {
   const [quantityModalVisible, setQuantityModalVisible] = useState<false | 'addToCart' | 'buyNow'>(false);
   const [cartQuantity, setCartQuantity] = useState('1');
   const [showCartSuccessModal, setShowCartSuccessModal] = useState(false);
+  const [productReviews, setProductReviews] = useState<any[]>([]);
   const [cartSuccessFadeAnim] = useState(new Animated.Value(0));
   const [cartSuccessMessage, setCartSuccessMessage] = useState('');
+  const [imageViewer, setImageViewer] = useState<{ visible: boolean; uri: string }>({ visible: false, uri: '' });
 
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -144,8 +146,55 @@ export default function StoreProductsScreen() {
     return '';
   };
 
-  const handleProductPress = (product: Product) => {
+  const fetchProductReviews = async (productId: string) => {
+    try {
+      // Find orders that include this product
+      const { data: orderItems, error: orderItemsError } = await supabase
+        .from('order_items')
+        .select('order_id')
+        .eq('product_id', productId);
+
+      if (orderItemsError || !orderItems || orderItems.length === 0) {
+        setProductReviews([]);
+        return;
+      }
+
+      const orderIds = [...new Set(orderItems.map((item: any) => item.order_id))];
+
+      const { data: reviewsData, error: reviewsError } = await supabase
+        .from('reviews')
+        .select(`
+          *,
+          users!reviews_user_id_fkey (
+            full_name,
+            email
+          ),
+          orders!reviews_order_id_fkey (
+            id,
+            created_at
+          )
+        `)
+        .in('order_id', orderIds)
+        .order('created_at', { ascending: false });
+
+      if (reviewsError) {
+        setProductReviews([]);
+        return;
+      }
+
+      const reviewsWithItems = (reviewsData || []).map((review: any) => {
+        const relatedItems = orderItems.filter((it: any) => it.order_id === review.order_id);
+        return { ...review, order_items: relatedItems };
+      });
+      setProductReviews(reviewsWithItems);
+    } catch (e) {
+      setProductReviews([]);
+    }
+  };
+
+  const handleProductPress = async (product: Product) => {
     setSelectedProduct(product);
+    await fetchProductReviews(product.id);
     setShowProductDetail(true);
   };
 
@@ -466,6 +515,14 @@ export default function StoreProductsScreen() {
                 })()}
 
                 <View style={styles.modalInfoSection}>
+                  <TouchableOpacity
+                    style={styles.modalInfoRow}
+                    onPress={() => router.push({ pathname: '/store-products', params: { storeId: String(storeId), storeName: String(storeName) } })}
+                    activeOpacity={0.7}
+                  >
+                    <FontAwesome5 name="store" size={16} color="#4CAF50" />
+                    <Text style={[styles.modalInfoText, { color: '#2e7d32', fontWeight: '700' }]}>Store: {storeName || 'View Store'}</Text>
+                  </TouchableOpacity>
                   <View style={styles.modalInfoRow}>
                     <FontAwesome5 name="box" size={16} color="#666" />
                     <Text style={styles.modalInfoText}>Stock: {selectedProduct.quantity}</Text>
@@ -480,6 +537,85 @@ export default function StoreProductsScreen() {
                   <Text style={styles.modalSectionTitle}>Description</Text>
                   <Text style={styles.modalDescription}>{selectedProduct.description}</Text>
                 </View>
+
+              {/* Reviews Section (parity with category) */}
+              <View style={styles.reviewsSection}>
+                <View style={styles.reviewsHeader}>
+                  <Text style={styles.reviewsTitle}>Customer Reviews</Text>
+                  <Text style={styles.reviewsCount}>
+                    ({productReviews.length} {productReviews.length === 1 ? 'review' : 'reviews'})
+                  </Text>
+                </View>
+
+                {productReviews.length > 0 ? (
+                  <View style={styles.reviewsList}>
+                    {productReviews.map((review, index) => (
+                      <View key={review.id || index} style={styles.reviewItem}>
+                        <View style={styles.reviewHeader}>
+                          <View style={styles.reviewUserInfo}>
+                            <View style={styles.reviewAvatar}>
+                              <FontAwesome5 name="user" size={16} color="#fff" />
+                            </View>
+                            <View>
+                              <Text style={styles.reviewUserName}>
+                                {review.users?.full_name || 'Anonymous User'}
+                              </Text>
+                              <View style={styles.reviewRating}>
+                                {[1, 2, 3, 4, 5].map((star) => (
+                                  <FontAwesome5
+                                    key={star}
+                                    name="star"
+                                    size={12}
+                                    color={star <= review.rating ? '#FFD700' : '#E0E0E0'}
+                                    solid
+                                    style={{ marginRight: 2 }}
+                                  />
+                                ))}
+                              </View>
+                            </View>
+                          </View>
+                          <Text style={styles.reviewDate}>
+                            {new Date(review.created_at).toLocaleDateString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric'
+                            })}
+                          </Text>
+                        </View>
+                        {review.comment && (
+                          <Text style={styles.reviewComment}>{review.comment}</Text>
+                        )}
+                        {review.img_url && (
+                          <TouchableOpacity 
+                            style={styles.reviewImageContainer}
+                            onPress={() => setImageViewer({ visible: true, uri: `data:image/jpeg;base64,${review.img_url}` })}
+                          >
+                            <Image 
+                              source={{ uri: `data:image/jpeg;base64,${review.img_url}` }} 
+                              style={styles.reviewImage}
+                              resizeMode="cover"
+                            />
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <View style={styles.noReviewsContainer}>
+                    <FontAwesome5 name="star-half-alt" size={40} color="#E0E0E0" />
+                    <Text style={styles.noReviewsText}>No reviews yet</Text>
+                    <Text style={styles.noReviewsSubtext}>Be the first to review this product!</Text>
+                  </View>
+                )}
+              </View>
+              {/* Full-screen Image Viewer */}
+              <Modal visible={imageViewer.visible} transparent animationType="fade" onRequestClose={() => setImageViewer({ visible: false, uri: '' })}>
+                <TouchableOpacity style={styles.imageModalOverlay} activeOpacity={1} onPress={() => setImageViewer({ visible: false, uri: '' })}>
+                  {!!imageViewer.uri && (
+                    <Image source={{ uri: imageViewer.uri }} style={styles.imageModalImage} resizeMode="contain" />
+                  )}
+                </TouchableOpacity>
+              </Modal>
               </View>
             </ScrollView>
 
@@ -510,39 +646,83 @@ export default function StoreProductsScreen() {
         </Modal>
       )}
 
-      {/* Quantity Modal */}
-      <Modal
-        visible={quantityModalVisible !== false}
-        transparent={true}
+      {/* Quantity Modal (parity with category) */}
+      <Modal 
+        visible={!!quantityModalVisible} 
+        transparent 
         animationType="fade"
         onRequestClose={() => setQuantityModalVisible(false)}
       >
-        <View style={styles.quantityModalOverlay}>
-          <View style={styles.quantityModalContent}>
-            <Text style={styles.quantityModalTitle}>Enter Quantity</Text>
-            <TextInput
-              style={styles.quantityInput}
-              value={cartQuantity}
-              onChangeText={setCartQuantity}
-              keyboardType="number-pad"
-              placeholder="1"
-            />
-            <View style={styles.quantityModalButtons}>
-              <TouchableOpacity 
-                style={[styles.quantityModalButton, styles.quantityCancelButton]}
-                onPress={() => setQuantityModalVisible(false)}
+        <TouchableOpacity 
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center' }}
+          activeOpacity={1}
+          onPress={() => setQuantityModalVisible(false)}
+        >
+          <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+            <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 24, width: 300, alignItems: 'center' }}>
+            <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 12 }}>Enter Quantity</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+              <TouchableOpacity
+                style={{ backgroundColor: '#eee', borderRadius: 8, padding: 8, marginRight: 8, width: 36, alignItems: 'center' }}
+                onPress={() => {
+                  const newQty = Math.max(1, Number(cartQuantity) - 1);
+                  setCartQuantity(String(newQty));
+                }}
               >
-                <Text style={styles.quantityCancelButtonText}>Cancel</Text>
+                <Text style={{ fontSize: 22, color: '#4CAF50', fontWeight: 'bold' }}>-</Text>
               </TouchableOpacity>
-              <TouchableOpacity 
-                style={[styles.quantityModalButton, styles.quantityConfirmButton]}
-                onPress={quantityModalVisible === 'buyNow' ? handleBuyNow : handleAddToCart}
+              <TextInput
+                style={{ borderWidth: 1, borderColor: '#8BC17C', borderRadius: 8, width: 60, textAlign: 'center', fontSize: 18, color: '#222' }}
+                keyboardType="numeric"
+                value={cartQuantity}
+                onChangeText={text => {
+                  const cleaned = text.replace(/[^0-9]/g, '').replace(/^0+/, '');
+                  setCartQuantity(cleaned === '' ? '1' : cleaned);
+                }}
+                maxLength={5}
+              />
+              <TouchableOpacity
+                style={{ backgroundColor: '#eee', borderRadius: 8, padding: 8, marginLeft: 8, width: 36, alignItems: 'center' }}
+                onPress={() => {
+                  const newQty = Number(cartQuantity) + 1;
+                  setCartQuantity(String(newQty));
+                }}
               >
-                <Text style={styles.quantityConfirmButtonText}>Confirm</Text>
+                <Text style={{ fontSize: 22, color: '#4CAF50', fontWeight: 'bold' }}>+</Text>
               </TouchableOpacity>
             </View>
-          </View>
-        </View>
+            {selectedProduct && (
+              (() => {
+                const basePrice = parseFloat(String(selectedProduct.price)) || 0;
+                const discount = parseFloat(String(selectedProduct.discount)) || 0;
+                const finalPrice = discount > 0 ? basePrice * (1 - discount / 100) : basePrice;
+                const qty = Math.max(1, Number(cartQuantity) || 1);
+                const subtotal = (finalPrice * qty).toFixed(2);
+                return (
+                  <View style={{ width: '100%', marginBottom: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ color: '#666', fontSize: 14 }}>Subtotal</Text>
+                    <Text style={{ color: '#222', fontSize: 16, fontWeight: '700' }}>₱{subtotal}</Text>
+                  </View>
+                );
+              })()
+            )}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%' }}>
+              <TouchableOpacity
+                style={{ flex: 1, backgroundColor: '#eee', borderRadius: 8, padding: 10, marginRight: 8, alignItems: 'center' }}
+                onPress={() => setQuantityModalVisible(false)}
+              >
+                <Text style={{ color: '#888', fontWeight: 'bold' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ flex: 1, backgroundColor: '#4CAF50', borderRadius: 8, padding: 10, marginLeft: 8, alignItems: 'center' }}
+                onPress={quantityModalVisible === 'buyNow' ? handleBuyNow : handleAddToCart}
+              >
+                <Text style={{ color: '#fff', fontWeight: 'bold' }}>Confirm</Text>
+              </TouchableOpacity>
+            </View>
+            </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
       </Modal>
 
       {/* Cart Success Modal */}
@@ -904,5 +1084,107 @@ const styles = StyleSheet.create({
     color: '#333',
     marginLeft: 12,
     flex: 1,
+  },
+  // Reviews styles (copied to match category)
+  reviewsSection: {
+    backgroundColor: '#fff',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderColor: '#f0f0f0',
+  },
+  reviewsHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  reviewsTitle: {
+    fontWeight: 'bold',
+    fontSize: 16,
+    color: '#222',
+  },
+  reviewsCount: {
+    color: '#666',
+    fontSize: 13,
+  },
+  reviewsList: {
+    marginTop: 4,
+  },
+  reviewItem: {
+    backgroundColor: '#fafafa',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#f0f0f0',
+  },
+  reviewHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  reviewUserInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  reviewAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#8BC17C',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 8,
+  },
+  reviewUserName: {
+    fontWeight: '600',
+    color: '#333',
+  },
+  reviewRating: {
+    flexDirection: 'row',
+    marginTop: 2,
+  },
+  reviewDate: {
+    color: '#999',
+    fontSize: 12,
+  },
+  reviewComment: {
+    color: '#444',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  reviewImageContainer: {
+    marginTop: 8,
+  },
+  reviewImage: {
+    width: 120,
+    height: 90,
+    borderRadius: 8,
+  },
+  imageModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.9)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  imageModalImage: {
+    width: '100%',
+    height: '100%',
+  },
+  noReviewsContainer: {
+    alignItems: 'center',
+    paddingVertical: 16,
+  },
+  noReviewsText: {
+    marginTop: 8,
+    color: '#888',
+    fontWeight: '600',
+  },
+  noReviewsSubtext: {
+    color: '#aaa',
+    fontSize: 12,
+    marginTop: 2,
   },
 });

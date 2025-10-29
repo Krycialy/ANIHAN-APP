@@ -37,6 +37,20 @@ interface Task {
   created_at: string;
 }
 
+interface CropYield {
+  id: string;
+  crop_name: string;
+  number_of_harvested: number;
+  land_cultivated: number;
+  land_unit: string;
+  avg_weight_per_piece: number;
+  total_tons: number;
+  shop_sellable_tons: number;
+  overproduction: number | null;
+  hectares: number;
+  created_at: string;
+}
+
 export default function JournalScreen() {
   const currentDate = new Date();
   const [displayedDate, setDisplayedDate] = useState(new Date());
@@ -61,7 +75,9 @@ export default function JournalScreen() {
   const [isLoadingWeather, setIsLoadingWeather] = useState(true);
   const [fields, setFields] = useState<Field[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [cropYields, setCropYields] = useState<CropYield[]>([]);
   const [isLoadingFields, setIsLoadingFields] = useState(true);
+  const [isLoadingYields, setIsLoadingYields] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const navigation = useNavigation();
@@ -78,6 +94,7 @@ export default function JournalScreen() {
     fetchWeatherData();
     fetchJournalEntries();
     fetchTasks();
+    fetchCropYields();
   }, []);
 
   // Fetch journal entries from database
@@ -141,6 +158,40 @@ export default function JournalScreen() {
       setTasks(tasksData || []);
     } catch (error) {
       console.error('Error fetching tasks:', error);
+    }
+  };
+
+  // Fetch crop yields from database
+  const fetchCropYields = async () => {
+    try {
+      setIsLoadingYields(true);
+      
+      // Get store owner data
+      const storeStatus = await checkStoreStatus();
+      if (!storeStatus.hasStore || !storeStatus.storeData) {
+        setIsLoadingYields(false);
+        return;
+      }
+
+      // Fetch crop yields for this store owner
+      const { data: yieldsData, error } = await supabase
+        .from('crop_yield_tracker')
+        .select('*')
+        .eq('user_id', storeStatus.storeData.user_id)
+        .order('created_at', { ascending: false })
+        .limit(5); // Limit to 5 most recent entries
+
+      if (error) {
+        console.error('Error fetching crop yields:', error);
+        setIsLoadingYields(false);
+        return;
+      }
+
+      setCropYields(yieldsData || []);
+      setIsLoadingYields(false);
+    } catch (error) {
+      console.error('Error fetching crop yields:', error);
+      setIsLoadingYields(false);
     }
   };
 
@@ -312,11 +363,12 @@ export default function JournalScreen() {
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      // Refresh weather, journal data, and tasks
+      // Refresh weather, journal data, tasks, and crop yields
       await Promise.all([
         fetchWeatherData(),
         fetchJournalEntries(),
-        fetchTasks()
+        fetchTasks(),
+        fetchCropYields()
       ]);
     } catch (error) {
       console.error('Error refreshing data:', error);
@@ -501,6 +553,13 @@ export default function JournalScreen() {
               >
                 <Text style={styles.newFieldButtonText}>New Field +</Text>
               </TouchableOpacity>
+              <TouchableOpacity 
+                style={styles.cropYieldButton}
+                onPress={() => router.push('/crop-yield-tracker')}
+              >
+                <FontAwesome5 name="calculator" size={12} color="#fff" />
+                <Text style={styles.cropYieldButtonText}>Yield Tracker</Text>
+              </TouchableOpacity>
             </View>
             <View style={styles.bottomHeaderRow}>
               <TouchableOpacity style={styles.fieldsHeaderButton}>
@@ -570,6 +629,71 @@ export default function JournalScreen() {
                     </TouchableOpacity>
                   );
                 })
+              )}
+            </View>
+          </ScrollView>
+        </View>
+
+        {/* Yield Tracker Section */}
+        <View style={styles.yieldTrackerContainer}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.bottomHeaderRow}>
+              <TouchableOpacity style={styles.fieldsHeaderButton}>
+                <Text style={styles.fieldsHeaderTitle}>Yield Tracker</Text>
+                <View style={styles.fieldsIconContainer}>
+                  <FontAwesome5 name="chart-line" size={12} color="#4CAF50" />
+                </View>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => router.push('/crop-yield-tracker')}>
+                <Text style={styles.seeAllText}>Add New</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.fieldsScroll}>
+            <View style={styles.fieldsContainer}>
+              {isLoadingYields ? (
+                // Loading skeleton
+                <View style={styles.fieldCard}>
+                  <View style={styles.fieldIconDisplay}>
+                    <Text style={styles.loadingText}>Loading...</Text>
+                  </View>
+                  <View style={styles.fieldInfo}>
+                    <Text style={styles.fieldName}>Loading yields...</Text>
+                    <Text style={styles.fieldProgress}>Please wait</Text>
+                  </View>
+                </View>
+              ) : cropYields.length === 0 ? (
+                // Empty state
+                <View style={styles.emptyFieldCard}>
+                  <View style={styles.emptyFieldIconDisplay}>
+                    <FontAwesome5 name="chart-line" size={24} color="#ccc" />
+                  </View>
+                  <View style={styles.fieldInfo}>
+                    <Text style={styles.emptyFieldText}>No yield data yet</Text>
+                    <Text style={styles.emptyFieldSubText}>Track your crop yields</Text>
+                  </View>
+                </View>
+              ) : (
+                cropYields.map((cropYield) => (
+                  <TouchableOpacity key={cropYield.id} style={styles.fieldCard}>
+                    <View style={styles.fieldIconDisplay}>
+                      <Text style={styles.fieldMainIcon}>{getCropEmoji(cropYield.crop_name)}</Text>
+                    </View>
+                    <View style={styles.fieldInfo}>
+                      <Text style={styles.fieldName}>{cropYield.crop_name}</Text>
+                      <Text style={styles.fieldProgress}>{cropYield.total_tons.toFixed(2)} tons</Text>
+                      <Text style={styles.fieldValue}>
+                        {cropYield.land_cultivated} {cropYield.land_unit}
+                      </Text>
+                      {cropYield.overproduction && cropYield.overproduction > 0 && (
+                        <Text style={styles.overproductionText}>
+                          ⚠️ +{cropYield.overproduction.toFixed(2)}t over
+                        </Text>
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                ))
               )}
             </View>
           </ScrollView>
@@ -842,10 +966,10 @@ const styles = StyleSheet.create({
   },
   topButtonsRow: {
     flexDirection: 'row',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 12,
-    gap: 110,
+    gap: 8,
   },
   bottomHeaderRow: {
     flexDirection: 'row',
@@ -873,7 +997,7 @@ const styles = StyleSheet.create({
   },
   myJournalButton: {
     backgroundColor: '#fff',
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1,
@@ -883,17 +1007,16 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 2,
     elevation: 2,
-    
+    flex: 1,
   },
   myJournalButtonText: {
-    fontSize: 13,
+    fontSize: 11,
     color: '#333',
     fontWeight: '500',
-    
   },
   newFieldButton: {
     backgroundColor: '#4CAF50',
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
     shadowColor: '#000',
@@ -901,9 +1024,30 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.15,
     shadowRadius: 2,
     elevation: 2,
+    flex: 1,
   },
   newFieldButtonText: {
-    fontSize: 13,
+    fontSize: 11,
+    color: '#fff',
+    fontWeight: '500',
+  },
+  cropYieldButton: {
+    backgroundColor: '#FF9800',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.15,
+    shadowRadius: 2,
+    elevation: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flex: 1,
+  },
+  cropYieldButtonText: {
+    fontSize: 11,
     color: '#fff',
     fontWeight: '500',
   },
@@ -911,6 +1055,28 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#4CAF50',
     fontWeight: '600',
+  },
+  sectionContainer: {
+    backgroundColor: '#fff',
+    marginHorizontal: 20,
+    marginBottom: 20,
+    borderRadius: 12,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  sectionHeader: {
+    marginBottom: 12,
+  },
+  yieldTrackerContainer: {
+    marginHorizontal: 20,
+    marginBottom: 20,
   },
   fieldsScroll: {
     marginHorizontal: -20,
@@ -1033,6 +1199,12 @@ const styles = StyleSheet.create({
   fieldValue: {
     fontSize: 11,
     color: '#4CAF50',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  overproductionText: {
+    fontSize: 10,
+    color: '#FF5722',
     fontWeight: '600',
     marginTop: 2,
   },

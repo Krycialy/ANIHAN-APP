@@ -12,7 +12,7 @@ export default function ReportProblem({ onBack }: ReportProblemProps) {
   const handleEmailPress = () => {
     const email = 'anihanv2@gmail.com';
     const subject = 'Problem Report - Anihan App';
-    const body = 'Hello Anihan Team,\n\nI would like to report the following issue:\n\n[Please describe your problem here]\n\nThank you!';
+    const body = 'Hello Customer Service,\n\nI would like to report the following issue:\n\n[Please describe your problem here, and provide screenshots or proof of concern]\n\nThank you!';
     
     const mailtoUrl = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     
@@ -35,7 +35,7 @@ export default function ReportProblem({ onBack }: ReportProblemProps) {
           <FontAwesome5 name="envelope" size={48} color="#4CAF50" style={styles.welcomeIcon} />
           <Text style={styles.welcomeTitle}>Need Help?</Text>
           <Text style={styles.welcomeText}>
-            We're here to help! Follow these simple steps to get in touch with our development team.
+            We're here to help! Follow these simple steps to get in touch with our customer support team.
           </Text>
         </View>
 
@@ -69,9 +69,9 @@ export default function ReportProblem({ onBack }: ReportProblemProps) {
               <Text style={styles.stepNumberText}>3</Text>
             </View>
             <View style={styles.stepContent}>
-              <Text style={styles.stepTitle}>Contact Our Team</Text>
+              <Text style={styles.stepTitle}>Contact Our Customer Service</Text>
               <Text style={styles.stepDescription}>
-                Click the button below to send us an email with your problem details.
+                Click the button below to send an email to our customer service with your problem details.
               </Text>
             </View>
           </View>
@@ -80,7 +80,7 @@ export default function ReportProblem({ onBack }: ReportProblemProps) {
         <View style={styles.contactSection}>
           <TouchableOpacity style={styles.emailButton} onPress={handleEmailPress}>
             <FontAwesome5 name="envelope" size={20} color="#fff" />
-            <Text style={styles.emailButtonText}>Send Email to Developers</Text>
+            <Text style={styles.emailButtonText}>Contact Customer Service</Text>
             <FontAwesome5 name="external-link-alt" size={14} color="#fff" />
           </TouchableOpacity>
           
