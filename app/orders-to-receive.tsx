@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, FlatList, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, Modal, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -50,6 +50,28 @@ export default function OrdersToReceiveScreen() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
+
   useEffect(() => {
     if (navigation && navigation.setOptions) {
       navigation.setOptions({ 
@@ -66,7 +88,7 @@ export default function OrdersToReceiveScreen() {
       const currentUserString = await AsyncStorage.getItem('currentUser');
       
       if (!currentUserString) {
-        Alert.alert('Error', 'You must be logged in to view orders');
+        showAlert('Error', 'You must be logged in to view orders');
         return;
       }
 
@@ -96,7 +118,7 @@ export default function OrdersToReceiveScreen() {
           hint: ordersError.hint,
           code: ordersError.code
         });
-        Alert.alert('Error', 'Failed to load orders');
+        showAlert('Error', 'Failed to load orders');
         return;
       }
 
@@ -224,7 +246,7 @@ export default function OrdersToReceiveScreen() {
       setOrders(ordersWithItems);
     } catch (error) {
       console.error('Error loading to receive orders:', error);
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
     } finally {
       setIsLoading(false);
     }
@@ -232,34 +254,28 @@ export default function OrdersToReceiveScreen() {
 
   const handleOrderReceived = async (orderId: string) => {
     try {
-      Alert.alert(
+      showAlert(
         'Confirm Receipt',
         'Are you sure you have received this order?',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Confirm',
-            onPress: async () => {
-              const { error } = await supabase
-                .from('orders')
-                .update({ status: 'delivered' })
-                .eq('id', orderId);
+        async () => {
+          const { error } = await supabase
+            .from('orders')
+            .update({ status: 'delivered' })
+            .eq('id', orderId);
 
-              if (error) {
-                console.error('Error updating order status:', error);
-                Alert.alert('Error', 'Failed to update order status');
-                return;
-              }
-
-              Alert.alert('Success', 'Order marked as received');
-              loadToReceiveOrders(); // Refresh the orders
-            }
+          if (error) {
+            console.error('Error updating order status:', error);
+            showAlert('Error', 'Failed to update order status');
+            return;
           }
-        ]
+
+          showAlert('Success', 'Order marked as received');
+          loadToReceiveOrders(); // Refresh the orders
+        }
       );
     } catch (error) {
       console.error('Error confirming order receipt:', error);
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
     }
   };
 
@@ -462,6 +478,28 @@ export default function OrdersToReceiveScreen() {
           />
         )}
       </View>
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       <BottomNavigation activeTab="profile" />
     </View>
@@ -765,4 +803,29 @@ const styles = StyleSheet.create({
     color: '#666',
     fontStyle: 'italic',
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+

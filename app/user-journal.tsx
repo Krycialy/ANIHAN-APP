@@ -3,7 +3,7 @@ import { useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 
@@ -64,6 +64,28 @@ export default function JournalScreen() {
   });
   const [isLoadingWeather, setIsLoadingWeather] = useState(true);
 
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
+
   const navigation = useNavigation();
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -122,7 +144,7 @@ export default function JournalScreen() {
       
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission denied', 'Location permission is required for weather data');
+        showAlert('Permission denied', 'Location permission is required for weather data');
         setWeatherForecast(prev => ({
           current: {
             ...prev.current,
@@ -479,6 +501,28 @@ export default function JournalScreen() {
       </ScrollView>
 
       <BottomNavigation />
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -777,4 +821,30 @@ const styles = StyleSheet.create({
     color: '#4CAF50',
     fontWeight: '500',
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+
+

@@ -1,6 +1,6 @@
 import { FontAwesome5 } from '@expo/vector-icons';
-import React, { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { checkStoreStatus, getStoreStatusMessage, StoreStatus } from '../lib/storeUtils';
 
 interface StoreStatusBannerProps {
@@ -10,6 +10,28 @@ interface StoreStatusBannerProps {
 export default function StoreStatusBanner({ onStatusChange }: StoreStatusBannerProps) {
   const [storeStatus, setStoreStatus] = useState<StoreStatus>({ hasStore: false, status: null });
   const [loading, setLoading] = useState(true);
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
   useEffect(() => {
     loadStoreStatus();
@@ -28,10 +50,9 @@ export default function StoreStatusBanner({ onStatusChange }: StoreStatusBannerP
   };
 
   const showStatusDetails = () => {
-    Alert.alert(
+    showAlert(
       'Store Status',
-      getStoreStatusMessage(storeStatus.status),
-      [{ text: 'OK' }]
+      getStoreStatusMessage(storeStatus.status)
     );
   };
 
@@ -79,6 +100,7 @@ export default function StoreStatusBanner({ onStatusChange }: StoreStatusBannerP
   };
 
   return (
+    <>
     <TouchableOpacity 
       style={[styles.banner, { backgroundColor: getStatusColor() + '15', borderColor: getStatusColor() }]}
       onPress={showStatusDetails}
@@ -98,6 +120,29 @@ export default function StoreStatusBanner({ onStatusChange }: StoreStatusBannerP
         </View>
       </View>
     </TouchableOpacity>
+
+    {/* Custom Alert Modal */}
+    <Modal
+      visible={showAlertModal}
+      transparent
+      animationType="fade"
+      onRequestClose={hideAlert}
+    >
+      <TouchableOpacity 
+        style={styles.alertOverlay}
+        activeOpacity={1}
+        onPress={hideAlert}
+      >
+        <View style={styles.alertBox}>
+          <Text style={styles.alertTitle}>{alertTitle}</Text>
+          <Text style={styles.alertMessage}>{alertMessage}</Text>
+          <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+            <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+          </TouchableOpacity>
+        </View>
+      </TouchableOpacity>
+    </Modal>
+    </>
   );
 }
 
@@ -127,4 +172,30 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#666',
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+
+

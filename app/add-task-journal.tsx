@@ -5,7 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import * as Crypto from 'expo-crypto';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { encryptText } from '../lib/encryptionUtils';
 import { checkStoreStatus } from '../lib/storeUtils';
@@ -27,6 +27,28 @@ function AddTaskJournalScreen() {
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
   const [storeOwnerId, setStoreOwnerId] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
   const navigation = useNavigation();
 
@@ -71,9 +93,9 @@ function AddTaskJournalScreen() {
             
             // Check if it's because no rows found vs other error
             if (error.code === 'PGRST116') {
-              Alert.alert('Error', 'No store found for this user. Please complete store registration first.');
+              showAlert('Error', 'No store found for this user. Please complete store registration first.');
             } else {
-              Alert.alert('Error', `Database error: ${error.message}`);
+              showAlert('Error', `Database error: ${error.message}`);
             }
             return;
           }
@@ -84,15 +106,15 @@ function AddTaskJournalScreen() {
             setUserId(user.id); // Set the user ID for tasks
           } else {
             
-            Alert.alert('Error', 'Store owner data not found.');
+            showAlert('Error', 'Store owner data not found.');
           }
         } else {
           
-          Alert.alert('Error', 'Please log in again.');
+          showAlert('Error', 'Please log in again.');
         }
       } catch (error) {
         console.error('Error getting store owner data:', error);
-        Alert.alert('Error', 'Failed to load store owner data.');
+        showAlert('Error', 'Failed to load store owner data.');
       }
     };
     
@@ -146,17 +168,17 @@ function AddTaskJournalScreen() {
 
   const createTask = async () => {
     if (!newTaskTitle.trim()) {
-      Alert.alert('Error', 'Please enter a task title');
+      showAlert('Error', 'Please enter a task title');
       return;
     }
 
     if (!userId) {
-      Alert.alert('Error', 'User not found. Please log in again.');
+      showAlert('Error', 'User not found. Please log in again.');
       return;
     }
 
     if (!storeOwnerId) {
-      Alert.alert('Error', 'Store owner not found. Please complete store registration.');
+      showAlert('Error', 'Store owner not found. Please complete store registration.');
       return;
     }
 
@@ -192,27 +214,22 @@ function AddTaskJournalScreen() {
         
         // If it's a foreign key constraint error, provide helpful message
         if (error.code === '23503') {
-          Alert.alert(
+          showAlert(
             'Database Configuration Issue', 
             'The database schema needs to be updated to support multiple tasks. Please run the SQL commands in fix_add_task_schema.sql file.'
           );
         } else {
-          Alert.alert('Error', 'Failed to create task. Please try again.');
+          showAlert('Error', 'Failed to create task. Please try again.');
         }
         return;
       }
 
       
-      Alert.alert('Success', 'Task created successfully!', [
-        {
-          text: 'OK',
-          onPress: () => navigation.goBack()
-        }
-      ]);
+      showAlert('Success', 'Task created successfully!', () => navigation.goBack());
 
     } catch (error) {
       console.error('Error creating task:', error);
-      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+      showAlert('Error', 'An unexpected error occurred. Please try again.');
     }
   };
 
@@ -364,6 +381,19 @@ function AddTaskJournalScreen() {
           </View>
         </Modal>
       )}
+
+      {/* Custom Alert Modal */}
+      <Modal visible={showAlertModal} transparent animationType="fade" onRequestClose={hideAlert}>
+        <TouchableOpacity style={styles.alertOverlay} activeOpacity={1} onPress={hideAlert}>
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -524,6 +554,31 @@ const styles = StyleSheet.create({
     height: 300,
     backgroundColor: '#fff',
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
 
 export default AddTaskJournalScreen;
+

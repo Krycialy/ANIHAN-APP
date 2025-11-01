@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Alert, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { supabase } from '../lib/supabase';
 
@@ -34,6 +34,28 @@ export default function VouchersScreen() {
   const [activeTab, setActiveTab] = useState<'available' | 'my'>('available');
   const [currentUser, setCurrentUser] = useState<any>(null);
   
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
+
   const navigation = useNavigation();
   const router = useRouter();
 
@@ -79,7 +101,7 @@ export default function VouchersScreen() {
 
         if (error) {
           console.error('Error loading vouchers:', error);
-          Alert.alert('Error', 'Failed to load vouchers');
+          showAlert('Error', 'Failed to load vouchers');
           return;
         }
 
@@ -94,7 +116,7 @@ export default function VouchersScreen() {
 
         if (error) {
           console.error('Error loading user vouchers:', error);
-          Alert.alert('Error', 'Failed to load your vouchers');
+          showAlert('Error', 'Failed to load your vouchers');
           return;
         }
 
@@ -109,7 +131,7 @@ export default function VouchersScreen() {
 
           if (vouchersError) {
             console.error('Error loading voucher details:', vouchersError);
-            Alert.alert('Error', 'Failed to load voucher details');
+            showAlert('Error', 'Failed to load voucher details');
             return;
           }
 
@@ -126,7 +148,7 @@ export default function VouchersScreen() {
       }
     } catch (error) {
       console.error('Error:', error);
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
     } finally {
       setLoading(false);
     }
@@ -144,12 +166,12 @@ export default function VouchersScreen() {
 
       if (checkError) {
         console.error('Error checking voucher:', checkError);
-        Alert.alert('Error', 'Failed to check voucher status');
+        showAlert('Error', 'Failed to check voucher status');
         return;
       }
 
       if (existingVoucher) {
-        Alert.alert('Already Claimed', 'You have already claimed this voucher!');
+        showAlert('Already Claimed', 'You have already claimed this voucher!');
         return;
       }
 
@@ -163,7 +185,7 @@ export default function VouchersScreen() {
 
       if (error) {
         console.error('Error claiming voucher:', error);
-        Alert.alert('Error', 'Failed to claim voucher');
+        showAlert('Error', 'Failed to claim voucher');
         return;
       }
 
@@ -185,11 +207,11 @@ export default function VouchersScreen() {
         }
       }
 
-      Alert.alert('Success', 'Voucher claimed successfully!');
+      showAlert('Success', 'Voucher claimed successfully!');
       loadVouchers(); // Refresh the list
     } catch (error) {
       console.error('Error:', error);
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
     }
   };
 
@@ -373,6 +395,28 @@ export default function VouchersScreen() {
           />
         )}
       </ScrollView>
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -538,4 +582,31 @@ const styles = StyleSheet.create({
     marginTop: 8,
     textAlign: 'center',
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+
+
+

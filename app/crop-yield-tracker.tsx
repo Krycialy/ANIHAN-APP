@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Picker } from '@react-native-picker/picker';
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -42,6 +42,28 @@ export default function CropYieldTrackerScreen() {
   const [avgWeightPerPiece, setAvgWeightPerPiece] = useState('');
   const [shopSellableTons, setShopSellableTons] = useState('');
 
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
+
   // Calculate tons
   const calculateTons = (): number => {
     const harvested = parseFloat(numberOfHarvested) || 0;
@@ -77,23 +99,23 @@ export default function CropYieldTrackerScreen() {
 
   const handleSave = async () => {
     if (!cropName.trim()) {
-      Alert.alert('Missing Information', 'Please enter the crop name.');
+      showAlert('Missing Information', 'Please enter the crop name.');
       return;
     }
     if (!numberOfHarvested || parseFloat(numberOfHarvested) <= 0) {
-      Alert.alert('Invalid Data', 'Please enter a valid number of harvested pieces.');
+      showAlert('Invalid Data', 'Please enter a valid number of harvested pieces.');
       return;
     }
     if (!landCultivated || parseFloat(landCultivated) <= 0) {
-      Alert.alert('Invalid Data', 'Please enter a valid land cultivation area.');
+      showAlert('Invalid Data', 'Please enter a valid land cultivation area.');
       return;
     }
     if (!avgWeightPerPiece || parseFloat(avgWeightPerPiece) <= 0) {
-      Alert.alert('Invalid Data', 'Please enter a valid average weight per piece.');
+      showAlert('Invalid Data', 'Please enter a valid average weight per piece.');
       return;
     }
     if (!shopSellableTons || parseFloat(shopSellableTons) <= 0) {
-      Alert.alert('Invalid Data', 'Please enter shop sellable tons.');
+      showAlert('Invalid Data', 'Please enter shop sellable tons.');
       return;
     }
 
@@ -103,7 +125,7 @@ export default function CropYieldTrackerScreen() {
       // Get user ID from AsyncStorage
       const userStr = await AsyncStorage.getItem('currentUser');
       if (!userStr) {
-        Alert.alert('Error', 'Please login to save crop yield data.');
+        showAlert('Error', 'Please login to save crop yield data.');
         return;
       }
       
@@ -128,7 +150,7 @@ export default function CropYieldTrackerScreen() {
 
       if (error) {
         console.error('Error saving crop yield:', error);
-        Alert.alert('Error', 'Failed to save crop yield data. Please try again.');
+        showAlert('Error', 'Failed to save crop yield data. Please try again.');
         setSaving(false);
         return;
       }
@@ -142,7 +164,7 @@ export default function CropYieldTrackerScreen() {
       }, 2000);
     } catch (error) {
       console.error('Error in handleSave:', error);
-      Alert.alert('Error', 'Failed to save crop yield data. Please try again.');
+      showAlert('Error', 'Failed to save crop yield data. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -170,6 +192,7 @@ export default function CropYieldTrackerScreen() {
             <TextInput
               style={styles.textInput}
               placeholder="e.g., Rice, Corn, Vegetables"
+              placeholderTextColor="#999"
               value={cropName}
               onChangeText={setCropName}
             />
@@ -181,6 +204,7 @@ export default function CropYieldTrackerScreen() {
             <TextInput
               style={styles.textInput}
               placeholder="Enter number of pieces harvested"
+              placeholderTextColor="#999"
               keyboardType="numeric"
               value={numberOfHarvested}
               onChangeText={setNumberOfHarvested}
@@ -194,6 +218,7 @@ export default function CropYieldTrackerScreen() {
               <TextInput
                 style={[styles.textInput, { flex: 1, marginRight: 8 }]}
                 placeholder="Enter land area"
+                placeholderTextColor="#999"
                 keyboardType="numeric"
                 value={landCultivated}
                 onChangeText={setLandCultivated}
@@ -223,6 +248,7 @@ export default function CropYieldTrackerScreen() {
             <TextInput
               style={styles.textInput}
               placeholder="Enter average weight in kg"
+              placeholderTextColor="#999"
               keyboardType="numeric"
               value={avgWeightPerPiece}
               onChangeText={setAvgWeightPerPiece}
@@ -243,6 +269,7 @@ export default function CropYieldTrackerScreen() {
             <TextInput
               style={styles.textInput}
               placeholder="Enter sellable tons"
+              placeholderTextColor="#999"
               keyboardType="numeric"
               value={shopSellableTons}
               onChangeText={setShopSellableTons}
@@ -340,6 +367,19 @@ export default function CropYieldTrackerScreen() {
             </Text>
           </View>
         </View>
+      </Modal>
+
+      {/* Custom Alert Modal */}
+      <Modal visible={showAlertModal} transparent animationType="fade" onRequestClose={hideAlert}>
+        <TouchableOpacity style={styles.alertOverlay} activeOpacity={1} onPress={hideAlert}>
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
       </Modal>
     </View>
   );
@@ -557,5 +597,30 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     fontFamily: 'Poppins',
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+
 

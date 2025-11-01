@@ -4,7 +4,6 @@ import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-    Alert,
     FlatList,
     Modal,
     RefreshControl,
@@ -71,6 +70,28 @@ export default function ReturnRefundScreen() {
   const [returnReason, setReturnReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
+
   useEffect(() => {
     if (navigation && navigation.setOptions) {
       navigation.setOptions({ 
@@ -87,7 +108,7 @@ export default function ReturnRefundScreen() {
       const currentUserString = await AsyncStorage.getItem('currentUser');
       
       if (!currentUserString) {
-        Alert.alert('Error', 'You must be logged in to view orders');
+        showAlert('Error', 'You must be logged in to view orders');
         return;
       }
 
@@ -216,7 +237,7 @@ export default function ReturnRefundScreen() {
 
   const submitReturnRequest = async () => {
     if (!selectedOrder || !returnReason.trim()) {
-      Alert.alert('Error', 'Please provide a reason for the return/refund request');
+      showAlert('Error', 'Please provide a reason for the return/refund request');
       return;
     }
 
@@ -237,28 +258,23 @@ export default function ReturnRefundScreen() {
 
       if (error) {
         console.error('Error submitting return request:', error);
-        Alert.alert('Error', 'Failed to submit return request. Please try again.');
+        showAlert('Error', 'Failed to submit return request. Please try again.');
         return;
       }
 
-      Alert.alert(
+      showAlert(
         'Return Request Submitted',
         'Your return/refund request has been submitted successfully. We will review it and get back to you soon.',
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              setShowReturnModal(false);
-              setSelectedOrder(null);
-              setReturnReason('');
-              loadOrders(); // Refresh the orders list
-            }
-          }
-        ]
+        () => {
+          setShowReturnModal(false);
+          setSelectedOrder(null);
+          setReturnReason('');
+          loadOrders(); // Refresh the orders list
+        }
       );
     } catch (error) {
       console.error('Error submitting return request:', error);
-      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+      showAlert('Error', 'An unexpected error occurred. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -420,6 +436,28 @@ export default function ReturnRefundScreen() {
       </ScrollView>
 
       <BottomNavigation activeTab="profile" />
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       {/* Return Request Modal */}
       <Modal
@@ -763,4 +801,30 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#fff',
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+
+

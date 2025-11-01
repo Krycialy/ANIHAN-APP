@@ -3,7 +3,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
-import { Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -25,6 +25,28 @@ function EditJournal() {
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -51,7 +73,7 @@ function EditJournal() {
 
       if (error) {
         console.error('Error fetching journal entry:', error);
-        Alert.alert('Error', 'Failed to load journal entry for editing.');
+        showAlert('Error', 'Failed to load journal entry for editing.');
         navigation.goBack();
         return;
       }
@@ -78,7 +100,7 @@ function EditJournal() {
       }
     } catch (error) {
       console.error('Error:', error);
-      Alert.alert('Error', 'An unexpected error occurred.');
+      showAlert('Error', 'An unexpected error occurred.');
       navigation.goBack();
     } finally {
       setInitialLoading(false);
@@ -112,7 +134,7 @@ function EditJournal() {
   const requestPermissions = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission needed', 'Please grant permission to access your photo library');
+      showAlert('Permission needed', 'Please grant permission to access your photo library');
       return false;
     }
     return true;
@@ -122,21 +144,13 @@ function EditJournal() {
     const hasPermission = await requestPermissions();
     if (!hasPermission) return;
 
-    Alert.alert(
-      'Select Image',
-      'Choose an option',
-      [
-        { text: 'Camera', onPress: openCamera },
-        { text: 'Photo Library', onPress: openImageLibrary },
-        { text: 'Cancel', style: 'cancel' }
-      ]
-    );
+    openImageLibrary();
   };
 
   const openCamera = async () => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission needed', 'Please grant permission to access your camera');
+      showAlert('Permission needed', 'Please grant permission to access your camera');
       return;
     }
 
@@ -153,7 +167,7 @@ function EditJournal() {
         setSelectedImages(prev => [...prev, base64Uri]);
       } catch (error) {
         console.error('Camera image conversion error:', error);
-        Alert.alert('Error', 'Failed to convert image. Please try again.');
+        showAlert('Error', 'Failed to convert image. Please try again.');
       }
     }
   };
@@ -172,7 +186,7 @@ function EditJournal() {
         setSelectedImages(prev => [...prev, base64Uri]);
       } catch (error) {
         console.error('Library image conversion error:', error);
-        Alert.alert('Error', 'Failed to convert image. Please try again.');
+        showAlert('Error', 'Failed to convert image. Please try again.');
       }
     }
   };
@@ -184,7 +198,7 @@ function EditJournal() {
   const handleSubmit = async () => {
     // Validate required fields
     if (!formData.farmerName || !formData.location || !formData.typeOfCrop) {
-      Alert.alert('Error', 'Please fill in all required fields (Farmer Name, Location, Type of Crop)');
+      showAlert('Error', 'Please fill in all required fields (Farmer Name, Location, Type of Crop)');
       return;
     }
 
@@ -212,7 +226,7 @@ function EditJournal() {
 
       if (error) {
         console.error('Error updating journal entry:', error);
-        Alert.alert('Error', 'Failed to update journal entry. Please try again.');
+        showAlert('Error', 'Failed to update journal entry. Please try again.');
         setLoading(false);
         return;
       }
@@ -220,21 +234,16 @@ function EditJournal() {
       
       setLoading(false);
 
-      Alert.alert(
+      showAlert(
         'Success', 
         'Journal entry updated successfully!', 
-        [
-          {
-            text: 'OK',
-            onPress: () => navigation.goBack()
-          }
-        ]
+        () => navigation.goBack()
       );
 
     } catch (error) {
       console.error('Error updating journal entry:', error);
       setLoading(false);
-      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+      showAlert('Error', 'An unexpected error occurred. Please try again.');
     }
   };
 
@@ -394,6 +403,19 @@ function EditJournal() {
       </ScrollView>
 
       <BottomNavigation />
+
+      {/* Custom Alert Modal */}
+      <Modal visible={showAlertModal} transparent animationType="fade" onRequestClose={hideAlert}>
+        <TouchableOpacity style={styles.alertOverlay} activeOpacity={1} onPress={hideAlert}>
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -496,6 +518,32 @@ const styles = StyleSheet.create({
   bottomSpacing: {
     height: 100,
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
 
 export default EditJournal;
+
+

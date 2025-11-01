@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import AboutUs from '../components/settings-components/AboutUs';
@@ -24,6 +24,28 @@ export default function ProfileScreen() {
     houseNo: '',
     address: ''
   });
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
   const { tab } = useLocalSearchParams();
 
@@ -91,38 +113,28 @@ export default function ProfileScreen() {
   };
 
   const handleLogout = async () => {
-    Alert.alert(
+    showAlert(
       'Logout',
       'Are you sure you want to logout?',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Logout',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await AsyncStorage.removeItem('currentUser');
-              
-              setCurrentUser(null);
-              setFormData({
-                email: '',
-                password: '••••••••',
-                houseNo: '',
-                address: ''
-              });
-              setShowProfileForm(false);
-              
-              router.replace('/login');
-            } catch (error) {
-              console.error('Error during logout:', error);
-              Alert.alert('Error', 'Failed to logout. Please try again.');
-            }
-          },
-        },
-      ]
+      async () => {
+        try {
+          await AsyncStorage.removeItem('currentUser');
+          
+          setCurrentUser(null);
+          setFormData({
+            email: '',
+            password: '••••••••',
+            houseNo: '',
+            address: ''
+          });
+          setShowProfileForm(false);
+          
+          router.replace('/login');
+        } catch (error) {
+          console.error('Error during logout:', error);
+          showAlert('Error', 'Failed to logout. Please try again.');
+        }
+      }
     );
   };
 
@@ -140,9 +152,9 @@ export default function ProfileScreen() {
           // User has not registered as a seller, allow access to manage-products or registration
           router.push('/manage-products');
         } else if (currentUser?.storeStatus === 'pending') {
-          Alert.alert('Store Pending Approval', 'Your store registration is pending approval. You cannot access seller functions until approved.');
+          showAlert('Store Pending Approval', 'Your store registration is pending approval. You cannot access seller functions until approved.');
         } else if (currentUser?.storeStatus === 'declined') {
-          Alert.alert('Store Registration Declined', 'Your store registration has been declined. Please contact support for more information.');
+          showAlert('Store Registration Declined', 'Your store registration has been declined. Please contact support for more information.');
         } else if (currentUser?.storeStatus === 'accepted') {
           router.push({ pathname: '/my-store', params: { tab: 'Manage Product' } });
         } else {
@@ -276,6 +288,19 @@ export default function ProfileScreen() {
       </ScrollView>
 
       <BottomNavigation activeTab="profile" />
+
+      {/* Custom Alert Modal */}
+      <Modal visible={showAlertModal} transparent animationType="fade" onRequestClose={hideAlert}>
+        <TouchableOpacity style={styles.alertOverlay} activeOpacity={1} onPress={hideAlert}>
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 
@@ -543,4 +568,29 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+

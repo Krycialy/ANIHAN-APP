@@ -5,9 +5,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-  Alert,
   FlatList,
   Image,
+  Modal,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -78,6 +78,28 @@ export default function OrdersToReviewScreen() {
     comment: ''
   });
   const [showReviewForm, setShowReviewForm] = useState(false);
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
   const [submittingReview, setSubmittingReview] = useState(false);
 
   // Function to pick and convert image to base64
@@ -87,7 +109,7 @@ export default function OrdersToReviewScreen() {
       const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
       
       if (permissionResult.granted === false) {
-        Alert.alert('Permission Required', 'Permission to access camera roll is required!');
+        showAlert('Permission Required', 'Permission to access camera roll is required!');
         return;
       }
 
@@ -106,7 +128,7 @@ export default function OrdersToReviewScreen() {
       }
     } catch (error) {
       console.error('Error picking image:', error);
-      Alert.alert('Error', 'Failed to pick image');
+      showAlert('Error', 'Failed to pick image');
     }
   };
 
@@ -241,13 +263,7 @@ export default function OrdersToReviewScreen() {
 
   const submitReview = async () => {
     if (reviewData.rating === 0) {
-      Alert.alert('Error', 'Please select a rating');
-      return;
-    }
-
-    // Make comment optional - only require rating
-    if (!reviewData.comment.trim() && !reviewData.imageBase64) {
-      Alert.alert('Error', 'Please write a review comment or upload a photo');
+      showAlert('Error', 'Please select a rating');
       return;
     }
 
@@ -268,27 +284,22 @@ export default function OrdersToReviewScreen() {
 
       if (error) {
         console.error('Error submitting review:', error);
-        Alert.alert('Error', 'Failed to submit review');
+        showAlert('Error', 'Failed to submit review');
         return;
       }
 
       // Add the order to existing reviews set
       setExistingReviews(prev => new Set([...prev, reviewData.orderId]));
 
-      Alert.alert('Success', 'Review submitted successfully!', [
-        {
-          text: 'OK',
-          onPress: () => {
-            setShowReviewForm(false);
-            setSelectedOrder(null);
-            loadOrdersToReview(); // Refresh the list
-          }
-        }
-      ]);
+      showAlert('Success', 'Review submitted successfully!', () => {
+        setShowReviewForm(false);
+        setSelectedOrder(null);
+        loadOrdersToReview(); // Refresh the list
+      });
 
     } catch (error) {
       console.error('Error submitting review:', error);
-      Alert.alert('Error', 'An error occurred while submitting review');
+      showAlert('Error', 'An error occurred while submitting review');
     } finally {
       setSubmittingReview(false);
     }
@@ -547,6 +558,28 @@ export default function OrdersToReviewScreen() {
           ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
         />
       )}
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       <BottomNavigation activeTab="profile" />
     </View>
@@ -904,4 +937,29 @@ const styles = StyleSheet.create({
     color: '#666',
     flex: 1,
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+

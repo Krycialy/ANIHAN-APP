@@ -4,7 +4,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Animated, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Animated, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { decryptText } from '../lib/encryptionUtils';
@@ -73,6 +73,29 @@ export default function ManageProductsScreen() {
   const [selectedQuantity, setSelectedQuantity] = useState(1);
   const [showCartSuccessModal, setShowCartSuccessModal] = useState(false);
   const [cartSuccessMessage, setCartSuccessMessage] = useState('');
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
+
   const [cartSuccessFadeAnim] = useState(new Animated.Value(0));
   const [imageViewer, setImageViewer] = useState<{ visible: boolean; uri: string }>({ visible: false, uri: '' });
   const [selectedStoreInfo, setSelectedStoreInfo] = useState<{ id: string; name: string } | null>(null);
@@ -228,7 +251,7 @@ export default function ManageProductsScreen() {
         .single();
       
       if (error) {
-        Alert.alert('Error', 'Failed to load product details');
+        showAlert('Error', 'Failed to load product details');
         return;
       }
       
@@ -299,7 +322,7 @@ export default function ManageProductsScreen() {
       setShowProductDetail(true);
     } catch (error) {
       console.error('Error in fetchProductDetail:', error);
-      Alert.alert('Error', 'Failed to load product details');
+      showAlert('Error', 'Failed to load product details');
     }
   };
 
@@ -307,7 +330,7 @@ export default function ManageProductsScreen() {
     try {
       const currentUserString = await AsyncStorage.getItem('currentUser');
       if (!currentUserString) {
-        Alert.alert('Error', 'You must be logged in to start selling');
+        showAlert('Error', 'You must be logged in to start selling');
         return;
       }
       const currentUser = JSON.parse(currentUserString);
@@ -318,7 +341,7 @@ export default function ManageProductsScreen() {
         .maybeSingle();
       if (error) {
         console.error('Error checking store data:', error);
-        Alert.alert('Error', 'Failed to check store information. Please try again.');
+        showAlert('Error', 'Failed to check store information. Please try again.');
         return;
       }
       if (!storeData) {
@@ -328,11 +351,11 @@ export default function ManageProductsScreen() {
       }
       // Store exists, check status
       if (storeData.status === 'pending') {
-        Alert.alert('Store Pending Approval', 'Your store registration is pending approval. You cannot access seller functions until approved.');
+        showAlert('Store Pending Approval', 'Your store registration is pending approval. You cannot access seller functions until approved.');
         return;
       }
       if (storeData.status === 'declined') {
-        Alert.alert('Store Registration Declined', 'Your store registration has been declined. Please contact support for more information.');
+        showAlert('Store Registration Declined', 'Your store registration has been declined. Please contact support for more information.');
         return;
       }
       if (storeData.status === 'accepted') {
@@ -350,7 +373,7 @@ export default function ManageProductsScreen() {
       router.push('/store-registration');
     } catch (error) {
       console.error('Error in handleStartSelling:', error);
-      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+      showAlert('Error', 'An unexpected error occurred. Please try again.');
     }
   };
 
@@ -602,7 +625,7 @@ export default function ManageProductsScreen() {
     try {
       const currentUserString = await AsyncStorage.getItem('currentUser');
       if (!currentUserString) {
-        Alert.alert('Error', 'Please login to add items to cart');
+        showAlert('Error', 'Please login to add items to cart');
         return;
       }
 
@@ -617,7 +640,7 @@ export default function ManageProductsScreen() {
 
       if (productError) {
         console.error('Error fetching product:', productError);
-        Alert.alert('Error', 'Product not found');
+        showAlert('Error', 'Product not found');
         return;
       }
 
@@ -631,7 +654,7 @@ export default function ManageProductsScreen() {
 
       if (checkError && checkError.code !== 'PGRST116') {
         console.error('Error checking cart:', checkError);
-        Alert.alert('Error', 'Failed to check cart');
+        showAlert('Error', 'Failed to check cart');
         return;
       }
 
@@ -646,11 +669,11 @@ export default function ManageProductsScreen() {
 
         if (updateError) {
           console.error('Error updating cart:', updateError);
-          Alert.alert('Error', 'Failed to update cart');
+          showAlert('Error', 'Failed to update cart');
           return;
         }
 
-        Alert.alert('Success', `${product.name} quantity updated in cart!`);
+        showAlert('Success', `${product.name} quantity updated in cart!`);
       } else {
         // Add new item to cart
         const { error: insertError } = await supabase
@@ -670,15 +693,15 @@ export default function ManageProductsScreen() {
 
         if (insertError) {
           console.error('Error adding to cart:', insertError);
-          Alert.alert('Error', 'Failed to add product to cart');
+          showAlert('Error', 'Failed to add product to cart');
           return;
         }
 
-        Alert.alert('Success', `${product.name} added to cart!`);
+        showAlert('Success', `${product.name} added to cart!`);
       }
     } catch (error) {
       console.error('Error adding to cart:', error);
-      Alert.alert('Error', 'Failed to add product to cart');
+      showAlert('Error', 'Failed to add product to cart');
     }
   };
 
@@ -781,10 +804,9 @@ export default function ManageProductsScreen() {
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>My Orders</Text>
             <TouchableOpacity onPress={() => {
-              Alert.alert(
+              showAlert(
                 'Order History',
-                `View your complete order history and purchase records here.`,
-                [{ text: 'OK' }]
+                `View your complete order history and purchase records here.`
               );
             }}>
               <Text style={styles.seeAllText}>View History ›</Text>
@@ -1343,6 +1365,28 @@ export default function ManageProductsScreen() {
             </Text>
             <Text style={styles.cartSuccessMessage}>{cartSuccessMessage}</Text>
           </Animated.View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
         </TouchableOpacity>
       </Modal>
 
@@ -2003,4 +2047,30 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 22,
   },
+  // Alert Modal Styles
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+

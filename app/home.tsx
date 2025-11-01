@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Animated, Image, KeyboardAvoidingView, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Animated, Image, KeyboardAvoidingView, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { decryptText } from '../lib/encryptionUtils';
@@ -175,7 +175,7 @@ export default function HomeScreen() {
         .single();
       
       if (error) {
-        Alert.alert('Error', 'Failed to load product details');
+        showAlert('Error', 'Failed to load product details');
         return;
       }
       
@@ -248,7 +248,7 @@ export default function HomeScreen() {
       setShowProductDetail(true);
     } catch (error) {
       console.error('❌ Error in fetchProductDetail:', error);
-      Alert.alert('Error', 'Failed to load product details');
+      showAlert('Error', 'Failed to load product details');
     }
   };
 
@@ -275,6 +275,25 @@ export default function HomeScreen() {
   const [showCartSuccessModal, setShowCartSuccessModal] = useState(false);
   const [cartSuccessMessage, setCartSuccessMessage] = useState('');
   const [cartSuccessFadeAnim] = useState(new Animated.Value(0));
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
   // Helper function to get price unit based on category
   const getPriceUnit = (category?: string) => {
@@ -764,7 +783,7 @@ export default function HomeScreen() {
     try {
       const currentUserString = await AsyncStorage.getItem('currentUser');
       if (!currentUserString) {
-        Alert.alert('Error', 'Please login to add items to cart');
+        showAlert('Error', 'Please login to add items to cart');
         return;
       }
 
@@ -779,7 +798,7 @@ export default function HomeScreen() {
 
       if (productError) {
         console.error('Error fetching product:', productError);
-        Alert.alert('Error', 'Product not found');
+        showAlert('Error', 'Product not found');
         return;
       }
 
@@ -793,7 +812,7 @@ export default function HomeScreen() {
 
       if (checkError && checkError.code !== 'PGRST116') {
         console.error('Error checking cart:', checkError);
-        Alert.alert('Error', 'Failed to add to cart');
+        showAlert('Error', 'Failed to add to cart');
         return;
       }
 
@@ -844,7 +863,7 @@ export default function HomeScreen() {
       }
     } catch (error) {
       console.error('Error adding to cart:', error);
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
     }
   };
 
@@ -1770,6 +1789,27 @@ export default function HomeScreen() {
       </Modal>
 
       </KeyboardAvoidingView>
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent={true}
+        animationType="fade"
+        statusBarTranslucent={true}
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay} 
+          activeOpacity={1} 
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
       <BottomNavigation activeTab="home" />
     </View>
   );
@@ -2755,5 +2795,37 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 12,
     fontWeight: 'bold',
+  },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  alertBox: {
+    backgroundColor: '#FFF',
+    borderRadius: 16,
+    padding: 24,
+    width: '100%',
+    maxWidth: 400,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  alertTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#2E3A59',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  alertMessage: {
+    fontSize: 16,
+    color: '#555',
+    lineHeight: 24,
+    textAlign: 'center',
   },
 });

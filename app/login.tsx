@@ -181,6 +181,31 @@ export default function LoginScreen() {
         return;
       }
 
+      // Check user account status
+      if (userData.status === 'pending') {
+        showError(
+          'Account Pending Verification', 
+          'Your account is currently pending verification. Please wait for admin approval before you can access the app. You will be notified once your account is verified.'
+        );
+        return;
+      }
+
+      if (userData.status === 'declined') {
+        showError(
+          'Account Declined', 
+          'Your account has been declined. Please contact support for more information or register with correct credentials.'
+        );
+        return;
+      }
+
+      if (userData.status !== 'accepted') {
+        showError(
+          'Account Status Error', 
+          'Your account status is invalid. Please contact support for assistance.'
+        );
+        return;
+      }
+
       
       const { data: storeData, error: storeError } = await supabase
         .from('store-owner')

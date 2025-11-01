@@ -3,16 +3,16 @@ import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import {
-  fetchWeatherData as fetchWeatherFromService,
-  WeatherForecast
+    fetchWeatherData as fetchWeatherFromService,
+    WeatherForecast
 } from '../lib/weatherService';
 
 interface CropRecommendation {
@@ -423,7 +423,7 @@ export default function CropRecommendationsScreen() {
   const getFilteredCrops = (): CropRecommendation[] => {
     return cropData.filter(crop => {
       const monthMatch = crop.plantingMonths.includes(selectedMonth);
-      const seasonMatch = selectedSeason === 'all' || crop.season === selectedSeason || crop.season === 'all';
+      const seasonMatch = selectedSeason === 'all' || crop.season === selectedSeason;
       
       // Weather forecast matching - use average temperature from forecast
       let tempMatch = true;

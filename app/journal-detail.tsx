@@ -1,7 +1,7 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useEffect, useState } from 'react';
-import { Alert, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -28,6 +28,28 @@ function JournalDetail() {
   const [loading, setLoading] = useState(true);
   const [images, setImages] = useState<string[]>([]);
 
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
+
   useEffect(() => {
     if (navigation && navigation.setOptions) {
       navigation.setOptions({ 
@@ -53,7 +75,7 @@ function JournalDetail() {
 
       if (error) {
         console.error('Error fetching journal entry:', error);
-        Alert.alert('Error', 'Failed to load journal entry details.');
+        showAlert('Error', 'Failed to load journal entry details.');
         navigation.goBack();
         return;
       }
@@ -71,7 +93,7 @@ function JournalDetail() {
       }
     } catch (error) {
       console.error('Error:', error);
-      Alert.alert('Error', 'An unexpected error occurred.');
+      showAlert('Error', 'An unexpected error occurred.');
       navigation.goBack();
     } finally {
       setLoading(false);
@@ -84,17 +106,10 @@ function JournalDetail() {
   };
 
   const handleDelete = () => {
-    Alert.alert(
+    showAlert(
       'Delete Journal Entry',
       'Are you sure you want to delete this journal entry? This action cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Delete', 
-          style: 'destructive',
-          onPress: confirmDelete
-        }
-      ]
+      confirmDelete
     );
   };
 
@@ -107,18 +122,18 @@ function JournalDetail() {
 
       if (error) {
         console.error('Error deleting journal entry:', error);
-        Alert.alert('Error', 'Failed to delete journal entry.');
+        showAlert('Error', 'Failed to delete journal entry.');
         return;
       }
 
-      Alert.alert(
+      showAlert(
         'Success',
         'Journal entry deleted successfully.',
-        [{ text: 'OK', onPress: () => navigation.goBack() }]
+        () => navigation.goBack()
       );
     } catch (error) {
       console.error('Error:', error);
-      Alert.alert('Error', 'An unexpected error occurred.');
+      showAlert('Error', 'An unexpected error occurred.');
     }
   };
 
@@ -250,6 +265,19 @@ function JournalDetail() {
       </ScrollView>
 
       <BottomNavigation />
+
+      {/* Custom Alert Modal */}
+      <Modal visible={showAlertModal} transparent animationType="fade" onRequestClose={hideAlert}>
+        <TouchableOpacity style={styles.alertOverlay} activeOpacity={1} onPress={hideAlert}>
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -369,6 +397,31 @@ const styles = StyleSheet.create({
   bottomSpacing: {
     height: 100,
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
 
 export default JournalDetail;
+

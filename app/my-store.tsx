@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
-import { Alert, FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { decryptText, encryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
@@ -77,6 +77,28 @@ export default function MyStoreScreen() {
   const [productsLoading, setProductsLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
+  
   // Helper function to convert image to base64
   const convertImageToBase64 = async (imageUri: string): Promise<string> => {
     try {
@@ -145,7 +167,7 @@ export default function MyStoreScreen() {
       const currentUserString = await AsyncStorage.getItem('currentUser');
       
       if (!currentUserString) {
-        Alert.alert('Error', 'You must be logged in to view your store');
+        showAlert('Error', 'You must be logged in to view your store');
         return;
       }
 
@@ -158,7 +180,7 @@ export default function MyStoreScreen() {
 
       if (error) {
         console.error('Error loading store data:', error);
-        Alert.alert('Error', 'Failed to load store information');
+        showAlert('Error', 'Failed to load store information');
         return;
       }
 
@@ -169,23 +191,18 @@ export default function MyStoreScreen() {
       }
     } catch (error) {
       console.error('Error in loadStoreData:', error);
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleDeleteProduct = async (productId: string, productName: string) => {
-    Alert.alert(
+    showAlert(
       'Delete Product',
-      `Are you sure you want to delete "${productName}"?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
+      `Are you sure you want to delete "${productName}"? Tap OK to proceed or close this to cancel.`,
+      async () => {
+        try {
               console.log('Attempting to delete product ID:', productId);
               
               // First try to actually delete the product
@@ -200,32 +217,26 @@ export default function MyStoreScreen() {
                 
                 // Check if it's a foreign key constraint error
                 if (error.message.includes('foreign key constraint') || error.message.includes('order_items')) {
-                  Alert.alert(
+                  showAlert(
                     'Cannot Delete', 
-                    `This product has existing orders and cannot be deleted.\n\nInstead, it will be marked as unavailable (quantity set to 0).`,
-                    [
-                      {
-                        text: 'OK, Mark Unavailable',
-                        onPress: async () => {
-                          // Soft delete: set quantity to 0
-                          const { error: updateError } = await supabase
-                            .from('my_products')
-                            .update({ quantity: '0' })
-                            .eq('id', productId);
-                          
-                          if (updateError) {
-                            Alert.alert('Error', 'Failed to update product.');
-                          } else {
-                            Alert.alert('Success', 'Product marked as unavailable (quantity set to 0).');
-                            await loadProducts();
-                          }
-                        }
-                      },
-                      { text: 'Cancel', style: 'cancel' }
-                    ]
+                    `This product has existing orders and cannot be deleted.\n\nIt will be marked as unavailable (quantity set to 0).`,
+                    async () => {
+                      // Soft delete: set quantity to 0
+                      const { error: updateError } = await supabase
+                        .from('my_products')
+                        .update({ quantity: '0' })
+                        .eq('id', productId);
+                      
+                      if (updateError) {
+                        showAlert('Error', 'Failed to update product.');
+                      } else {
+                        showAlert('Success', 'Product marked as unavailable (quantity set to 0).');
+                        await loadProducts();
+                      }
+                    }
                   );
                 } else {
-                  Alert.alert(
+                  showAlert(
                     'Delete Failed', 
                     `Error: ${error.message}`
                   );
@@ -234,15 +245,13 @@ export default function MyStoreScreen() {
               }
 
               console.log('Delete successful, data:', data);
-              Alert.alert('Success', 'Product deleted successfully!');
+              showAlert('Success', 'Product deleted successfully!');
               await loadProducts(); // Refresh the products list
             } catch (error) {
               console.error('Unexpected error deleting product:', error);
-              Alert.alert('Error', `An unexpected error occurred: ${error}`);
+              showAlert('Error', `An unexpected error occurred: ${error}`);
             }
           }
-        }
-      ]
     );
   };
 
@@ -306,7 +315,7 @@ export default function MyStoreScreen() {
       // Request permission first
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission Required', 'Please allow access to your photo library to upload images.');
+        showAlert('Permission Required', 'Please allow access to your photo library to upload images.');
         return;
       }
 
@@ -320,11 +329,11 @@ export default function MyStoreScreen() {
       if (!result.canceled && result.assets && result.assets.length > 0) {
         
         setSelectedImage(result.assets[0].uri);
-        Alert.alert('Success', 'Image uploaded successfully!');
+        showAlert('Success', 'Image uploaded successfully!');
       }
     } catch (error) {
       console.error('Image picker error:', error);
-      Alert.alert('Error', 'Failed to pick image. Please try again.');
+      showAlert('Error', 'Failed to pick image. Please try again.');
     }
   };
 
@@ -348,14 +357,14 @@ export default function MyStoreScreen() {
 
   const handleSaveProduct = async () => {
     if (!productName || !productPrice || !productQuantity || !productCategory) {
-      Alert.alert('Error', 'Please fill in all required fields.');
+      showAlert('Error', 'Please fill in all required fields.');
       return;
     }
 
     try {
       const currentUserString = await AsyncStorage.getItem('currentUser');
       if (!currentUserString) {
-        Alert.alert('Error', 'User not found.');
+        showAlert('Error', 'User not found.');
         return;
       }
       const currentUser = JSON.parse(currentUserString);
@@ -364,7 +373,7 @@ export default function MyStoreScreen() {
       const userId = currentUser.id;
       
       if (!userId) {
-        Alert.alert('Error', 'Could not find user id.');
+        showAlert('Error', 'Could not find user id.');
         return;
       }
 
@@ -383,7 +392,7 @@ export default function MyStoreScreen() {
         }
       }
       if (!storeId) {
-        Alert.alert('Error', 'Could not find your store.');
+        showAlert('Error', 'Could not find your store.');
         return;
       }
 
@@ -397,7 +406,7 @@ export default function MyStoreScreen() {
           console.log('Image converted to base64 successfully');
         } catch (error) {
           console.error('Error converting image:', error);
-          Alert.alert('Warning', 'Failed to process image. Product will be saved without image.');
+          showAlert('Warning', 'Failed to process image. Product will be saved without image.');
           imageUrl = null;
         }
       }
@@ -422,9 +431,9 @@ export default function MyStoreScreen() {
         ]);
 
       if (error) {
-        Alert.alert('Error', 'Failed to save product.');
+        showAlert('Error', 'Failed to save product.');
       } else {
-        Alert.alert('Success', 'Product saved!');
+        showAlert('Success', 'Product saved!');
         setShowAddProduct(false);
         setProductName('');
         setProductPrice('');
@@ -436,18 +445,18 @@ export default function MyStoreScreen() {
         loadProducts();
       }
     } catch (e) {
-      Alert.alert('Error', 'An unexpected error occurred.');
+      showAlert('Error', 'An unexpected error occurred.');
     }
   };
 
   const handleUpdateProduct = async () => {
     if (!productName || !productPrice || !productQuantity || !productCategory) {
-      Alert.alert('Error', 'Please fill in all required fields.');
+      showAlert('Error', 'Please fill in all required fields.');
       return;
     }
 
     if (!editingProduct) {
-      Alert.alert('Error', 'No product selected for editing.');
+      showAlert('Error', 'No product selected for editing.');
       return;
     }
 
@@ -462,7 +471,7 @@ export default function MyStoreScreen() {
           console.log('Image converted to base64 successfully');
         } catch (error) {
           console.error('Error converting image:', error);
-          Alert.alert('Warning', 'Failed to process image. Product will be updated without changing the image.');
+          showAlert('Warning', 'Failed to process image. Product will be updated without changing the image.');
           imageUrl = editingProduct.image_url; // Keep existing image
         }
       }
@@ -485,9 +494,9 @@ export default function MyStoreScreen() {
 
       if (error) {
         console.error('Update error:', error);
-        Alert.alert('Error', 'Failed to update product.');
+        showAlert('Error', 'Failed to update product.');
       } else {
-        Alert.alert('Success', 'Product updated successfully!');
+        showAlert('Success', 'Product updated successfully!');
         setShowEditProduct(false);
         setEditingProduct(null);
         setProductName('');
@@ -501,7 +510,7 @@ export default function MyStoreScreen() {
       }
     } catch (e) {
       console.error('Unexpected error:', e);
-      Alert.alert('Error', 'An unexpected error occurred.');
+      showAlert('Error', 'An unexpected error occurred.');
     }
   };
 
@@ -836,6 +845,28 @@ export default function MyStoreScreen() {
           />
         </View>
       )}
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -1173,4 +1204,34 @@ const styles = StyleSheet.create({
     width: '100%',
     color: '#333',
   },
+  // Alert Modal Styles
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+
+
+
+
+

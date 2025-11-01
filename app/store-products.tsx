@@ -2,7 +2,7 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, FlatList, Image, Modal, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Animated, FlatList, Image, Modal, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { decryptText } from '../lib/encryptionUtils';
@@ -39,6 +39,28 @@ export default function StoreProductsScreen() {
   const [cartSuccessMessage, setCartSuccessMessage] = useState('');
   const [imageViewer, setImageViewer] = useState<{ visible: boolean; uri: string }>({ visible: false, uri: '' });
 
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
+
   useEffect(() => {
     if (navigation && navigation.setOptions) {
       navigation.setOptions({ 
@@ -62,7 +84,7 @@ export default function StoreProductsScreen() {
 
       if (storeError || !storeData) {
         console.error('Error loading store:', storeError);
-        Alert.alert('Error', 'Failed to load store information');
+        showAlert('Error', 'Failed to load store information');
         setProducts([]);
         setLoading(false);
         return;
@@ -76,7 +98,7 @@ export default function StoreProductsScreen() {
 
       if (productsError) {
         console.error('Error loading products:', productsError);
-        Alert.alert('Error', 'Failed to load products');
+        showAlert('Error', 'Failed to load products');
         setProducts([]);
       } else {
         // Decrypt product descriptions
@@ -103,7 +125,7 @@ export default function StoreProductsScreen() {
       }
     } catch (error) {
       console.error('Error:', error);
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
       setProducts([]);
     } finally {
       setLoading(false);
@@ -205,14 +227,14 @@ export default function StoreProductsScreen() {
     const productQuantity = parseInt(selectedProduct.quantity) || 0;
 
     if (quantity > productQuantity) {
-      Alert.alert('Insufficient Stock', `Only ${productQuantity} items available`);
+      showAlert('Insufficient Stock', `Only ${productQuantity} items available`);
       return;
     }
 
     try {
       const currentUserString = await AsyncStorage.getItem('currentUser');
       if (!currentUserString) {
-        Alert.alert('Error', 'Please login to add items to cart');
+        showAlert('Error', 'Please login to add items to cart');
         return;
       }
 
@@ -228,7 +250,7 @@ export default function StoreProductsScreen() {
 
       if (checkError && checkError.code !== 'PGRST116') {
         console.error('Error checking cart:', checkError);
-        Alert.alert('Error', 'Failed to check cart');
+        showAlert('Error', 'Failed to check cart');
         return;
       }
 
@@ -236,7 +258,7 @@ export default function StoreProductsScreen() {
         const newQuantity = parseInt(existingItem.quantity) + quantity;
         
         if (newQuantity > productQuantity) {
-          Alert.alert('Insufficient Stock', `Only ${productQuantity} items available`);
+          showAlert('Insufficient Stock', `Only ${productQuantity} items available`);
           return;
         }
 
@@ -247,7 +269,7 @@ export default function StoreProductsScreen() {
 
         if (updateError) {
           console.error('Error updating cart:', updateError);
-          Alert.alert('Error', 'Failed to update cart');
+          showAlert('Error', 'Failed to update cart');
           return;
         }
 
@@ -269,7 +291,7 @@ export default function StoreProductsScreen() {
 
         if (insertError) {
           console.error('Error adding to cart:', insertError);
-          Alert.alert('Error', 'Failed to add to cart');
+          showAlert('Error', 'Failed to add to cart');
           return;
         }
 
@@ -283,7 +305,7 @@ export default function StoreProductsScreen() {
       
     } catch (error) {
       console.error('Error:', error);
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
     }
   };
 
@@ -294,53 +316,115 @@ export default function StoreProductsScreen() {
     const productQuantity = parseInt(selectedProduct.quantity) || 0;
 
     if (quantity > productQuantity) {
-      Alert.alert('Insufficient Stock', `Only ${productQuantity} items available`);
+      showAlert('Insufficient Stock', `Only ${productQuantity} items available`);
       return;
     }
 
     try {
-      const currentUserString = await AsyncStorage.getItem('currentUser');
-      if (!currentUserString) {
-        Alert.alert('Error', 'Please login to buy products');
+      // Deduct quantity from my_products
+      const { data: productData, error: fetchError } = await supabase
+        .from('my_products')
+        .select('quantity')
+        .eq('id', selectedProduct.id)
+        .single();
+
+      if (fetchError || !productData) {
+        setCartSuccessMessage('Failed to check product availability');
+        setShowCartSuccessModal(true);
+        Animated.timing(cartSuccessFadeAnim, {
+          toValue: 1,
+          duration: 300,
+          useNativeDriver: true,
+        }).start();
+        setTimeout(() => {
+          Animated.timing(cartSuccessFadeAnim, {
+            toValue: 0,
+            duration: 200,
+            useNativeDriver: true,
+          }).start(() => setShowCartSuccessModal(false));
+        }, 2000);
         return;
       }
 
-      const currentUser = JSON.parse(currentUserString);
+      const currentStock = parseInt(productData.quantity);
+      
+      if (currentStock < quantity) {
+        setCartSuccessMessage(`Only ${currentStock} items available in stock`);
+        setShowCartSuccessModal(true);
+        Animated.timing(cartSuccessFadeAnim, {
+          toValue: 1,
+          duration: 300,
+          useNativeDriver: true,
+        }).start();
+        setTimeout(() => {
+          Animated.timing(cartSuccessFadeAnim, {
+            toValue: 0,
+            duration: 200,
+            useNativeDriver: true,
+          }).start(() => setShowCartSuccessModal(false));
+        }, 2000);
+        return;
+      }
+
+      // Deduct the quantity
+      const newQuantity = currentStock - quantity;
+      const { error: updateError } = await supabase
+        .from('my_products')
+        .update({ quantity: newQuantity.toString() })
+        .eq('id', selectedProduct.id);
+
+      if (updateError) {
+        console.error('Error updating product quantity:', updateError);
+        setCartSuccessMessage('Failed to update product quantity');
+        setShowCartSuccessModal(true);
+        Animated.timing(cartSuccessFadeAnim, {
+          toValue: 1,
+          duration: 300,
+          useNativeDriver: true,
+        }).start();
+        setTimeout(() => {
+          Animated.timing(cartSuccessFadeAnim, {
+            toValue: 0,
+            duration: 200,
+            useNativeDriver: true,
+          }).start(() => setShowCartSuccessModal(false));
+        }, 2000);
+        return;
+      }
+
       const price = parseFloat(String(selectedProduct.price)) || 0;
       const discount = parseFloat(String(selectedProduct.discount)) || 0;
       const finalPrice = discount > 0 ? price * (1 - discount / 100) : price;
       const subtotal = (finalPrice * quantity).toFixed(2);
 
-      // Get user's full profile data
-      const { data: userProfile } = await supabase
-        .from('users')
-        .select('address, barangay, municipality, full_name, phone_number')
-        .eq('id', currentUser.id)
-        .single();
-
-      const address = userProfile?.address || userProfile?.barangay || userProfile?.municipality 
-        ? `${userProfile?.address ? userProfile.address + ', ' : ''}${userProfile?.barangay ? userProfile.barangay + ', ' : ''}${userProfile?.municipality || ''}`
-        : '';
-
       setQuantityModalVisible(false);
       setShowProductDetail(false);
+      setCartQuantity('1');
       
-      router.push({
-        pathname: '/checkout',
-        params: {
-          buyNow: 'true',
-          productId: selectedProduct.id,
-          quantity: quantity.toString(),
-          subtotal: subtotal,
-          address: address,
-          fullName: userProfile?.full_name || currentUser.fullName || '',
-          phone: userProfile?.phone_number || currentUser.phoneNumber || ''
-        }
+      // Navigate to checkout with buyNow pattern (same as home.tsx, category.tsx, cart.tsx)
+      (navigation as any).navigate('checkout', { 
+        productId: selectedProduct.id,
+        quantity: quantity,
+        buyNow: true,
+        subtotal: subtotal
       });
       
     } catch (error) {
       console.error('Error:', error);
-      Alert.alert('Error', 'An unexpected error occurred');
+      setCartSuccessMessage('An unexpected error occurred');
+      setShowCartSuccessModal(true);
+      Animated.timing(cartSuccessFadeAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
+      setTimeout(() => {
+        Animated.timing(cartSuccessFadeAnim, {
+          toValue: 0,
+          duration: 200,
+          useNativeDriver: true,
+        }).start(() => setShowCartSuccessModal(false));
+      }, 2000);
     }
   };
 
@@ -737,6 +821,28 @@ export default function StoreProductsScreen() {
           <Text style={styles.cartSuccessText}>{cartSuccessMessage}</Text>
         </Animated.View>
       )}
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       <BottomNavigation activeTab="home" />
     </View>
@@ -1187,4 +1293,30 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
   },
+  // Alert Modal Styles
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+

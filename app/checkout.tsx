@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { useDailyCoins } from '../hooks/useDailyCoins';
 import { encryptText } from '../lib/encryptionUtils';
@@ -93,6 +93,28 @@ const CheckoutScreen = () => {
   
   // Get user's coin balance
   const { coinsData, loading: coinsLoading } = useDailyCoins();
+  
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
   
   // Calculate distance between two coordinates using Haversine formula
   const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
@@ -188,7 +210,7 @@ const CheckoutScreen = () => {
   const pickEmoneyImage = async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissionResult.granted) {
-      Alert.alert('Permission required', 'Permission to access media library is required!');
+      showAlert('Permission required', 'Permission to access media library is required!');
       return;
     }
     
@@ -222,12 +244,12 @@ const CheckoutScreen = () => {
           setEmoneyImage(imageDataUri);
           
         } else {
-          Alert.alert('Error', 'Failed to process image. Please try again.');
+          showAlert('Error', 'Failed to process image. Please try again.');
         }
       }
     } catch (error) {
       console.error('Error picking image:', error);
-      Alert.alert('Error', 'Failed to pick image. Please try again.');
+      showAlert('Error', 'Failed to pick image. Please try again.');
     } finally {
       setEmoneyUploading(false);
     }
@@ -250,14 +272,14 @@ const CheckoutScreen = () => {
           
           if (error) {
             console.error('Error fetching product:', error);
-            Alert.alert('Error', 'Failed to load product details');
+            showAlert('Error', 'Failed to load product details');
             return;
           }
           
           setBuyNowProduct(data);
         } catch (error) {
           console.error('Error:', error);
-          Alert.alert('Error', 'An unexpected error occurred');
+          showAlert('Error', 'An unexpected error occurred');
         }
       }
     };
@@ -394,7 +416,7 @@ const CheckoutScreen = () => {
 
   const selectVoucher = (userVoucher: UserVoucher) => {
     if (userVoucher.voucher.minimum_spent && subtotal < userVoucher.voucher.minimum_spent) {
-      Alert.alert(
+      showAlert(
         'Minimum Order Not Met',
         `This voucher requires a minimum order of ₱${userVoucher.voucher.minimum_spent.toFixed(2)}`
       );
@@ -414,14 +436,14 @@ const CheckoutScreen = () => {
 
   const applyVoucherCode = async () => {
     if (!voucher || voucher.trim() === '') {
-      Alert.alert('Invalid Code', 'Please enter a voucher code.');
+      showAlert('Invalid Code', 'Please enter a voucher code.');
       return;
     }
 
     try {
       const currentUserStr = await AsyncStorage.getItem('currentUser');
       if (!currentUserStr) {
-        Alert.alert('Error', 'You must be logged in to use vouchers.');
+        showAlert('Error', 'You must be logged in to use vouchers.');
         return;
       }
       
@@ -438,7 +460,7 @@ const CheckoutScreen = () => {
         .maybeSingle();
 
       if (voucherError || !voucherData) {
-        Alert.alert('Invalid Code', 'This voucher code is invalid or has expired.');
+        showAlert('Invalid Code', 'This voucher code is invalid or has expired.');
         setVoucherLoading(false);
         return;
       }
@@ -453,13 +475,13 @@ const CheckoutScreen = () => {
 
       if (userVoucherError) {
         console.error('Error checking user voucher:', userVoucherError);
-        Alert.alert('Error', 'Failed to verify voucher. Please try again.');
+        showAlert('Error', 'Failed to verify voucher. Please try again.');
         setVoucherLoading(false);
         return;
       }
 
       if (!userVoucherData) {
-        Alert.alert('Voucher Not Claimed', 'You need to claim this voucher first from the Vouchers page.');
+        showAlert('Voucher Not Claimed', 'You need to claim this voucher first from the Vouchers page.');
         setVoucherLoading(false);
         return;
       }
@@ -469,14 +491,14 @@ const CheckoutScreen = () => {
       const isDiscountVoucher = !isFreeShipping;
       
       if (isDiscountVoucher && userVoucherData.used_at) {
-        Alert.alert('Voucher Already Used', 'This discount voucher has already been used and cannot be reused.');
+        showAlert('Voucher Already Used', 'This discount voucher has already been used and cannot be reused.');
         setVoucherLoading(false);
         return;
       }
 
       // Check minimum spent requirement
       if (voucherData.minimum_spent && subtotal < voucherData.minimum_spent) {
-        Alert.alert(
+        showAlert(
           'Minimum Order Not Met',
           `This voucher requires a minimum order of ₱${voucherData.minimum_spent.toFixed(2)}`
         );
@@ -494,11 +516,11 @@ const CheckoutScreen = () => {
       };
 
       setSelectedVoucher(userVoucher);
-      Alert.alert('Success', `Voucher "${voucherData.voucher_name}" applied successfully!`);
+      showAlert('Success', `Voucher "${voucherData.voucher_name}" applied successfully!`);
       setVoucherLoading(false);
     } catch (error) {
       console.error('Error applying voucher:', error);
-      Alert.alert('Error', 'Failed to apply voucher. Please try again.');
+      showAlert('Error', 'Failed to apply voucher. Please try again.');
       setVoucherLoading(false);
     }
   };
@@ -642,29 +664,29 @@ const CheckoutScreen = () => {
     try {
       // Check if we have items for cart checkout or product for buy now
       if (!isBuyNow && (!items || items.length === 0)) {
-        Alert.alert("No items", "Your cart is empty.");
+        showAlert("No items", "Your cart is empty.");
         return;
       }
       
       if (isBuyNow && (!buyNowProduct || !productId)) {
-        Alert.alert("Error", "Product information is missing.");
+        showAlert("Error", "Product information is missing.");
         return;
       }
 
       const currentUserStr = await AsyncStorage.getItem('currentUser');
       if (!currentUserStr) {
-        Alert.alert("Error", "You must be logged in to place an order.");
+        showAlert("Error", "You must be logged in to place an order.");
         return;
       }
       const currentUser = JSON.parse(currentUserStr);
       if (!currentUser.id) {
-        Alert.alert("Error", "User info missing. Please log in again.");
+        showAlert("Error", "User info missing. Please log in again.");
         return;
       }
 
       // Validate e-money payment has image
       if (paymentMethod === 'emoney' && !emoneyImage) {
-        Alert.alert("Payment Proof Required", "Please upload your e-money payment proof before placing the order.");
+        showAlert("Payment Proof Required", "Please upload your e-money payment proof before placing the order.");
         return;
       }
 
@@ -702,7 +724,7 @@ const CheckoutScreen = () => {
 
       if (insertError || !orderInsertData) {
         console.error(insertError);
-        Alert.alert("Error", "Failed to place order. Please try again.");
+        showAlert("Error", "Failed to place order. Please try again.");
         return;
       }
 
@@ -724,7 +746,7 @@ const CheckoutScreen = () => {
       const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       for (const item of orderItems) {
         if (!uuidRegex.test(item.product_id)) {
-          Alert.alert("Error", `Product ID ${item.product_id} is not a valid uuid.`);
+          showAlert("Error", `Product ID ${item.product_id} is not a valid uuid.`);
           return;
         }
       }
@@ -735,7 +757,7 @@ const CheckoutScreen = () => {
 
       if (orderItemsError) {
         console.error(orderItemsError);
-        Alert.alert("Error", "Order placed but failed to save items.");
+        showAlert("Error", "Order placed but failed to save items.");
         return;
       }
 
@@ -792,7 +814,7 @@ const CheckoutScreen = () => {
 
           if (fetchError) {
             console.error('Error fetching coin balance:', fetchError);
-            Alert.alert("Warning", "Order placed successfully but failed to deduct coins. Please contact support.");
+            showAlert("Warning", "Order placed successfully but failed to deduct coins. Please contact support.");
           } else if (coinData) {
             const currentBalance = coinData.total_coins;
             const newBalance = Math.max(0, currentBalance - coinDeduction);
@@ -805,7 +827,7 @@ const CheckoutScreen = () => {
 
             if (updateError) {
               console.error('Coin deduction error:', updateError);
-              Alert.alert("Warning", "Order placed successfully but failed to deduct coins. Please contact support.");
+              showAlert("Warning", "Order placed successfully but failed to deduct coins. Please contact support.");
             } else {
               // Log the transaction
               await supabase
@@ -875,7 +897,7 @@ const CheckoutScreen = () => {
       });
     } catch (err) {
       console.error(err);
-      Alert.alert("Error", "Something went wrong.");
+      showAlert("Error", "Something went wrong.");
     }
   };
 
@@ -1137,7 +1159,7 @@ const CheckoutScreen = () => {
           <TouchableOpacity 
             onPress={() => {
               if (availableCoins <= 0) {
-                Alert.alert('No Coins', 'You don\'t have any coins to use. Complete daily check-ins to earn coins!');
+                showAlert('No Coins', 'You don\'t have any coins to use. Complete daily check-ins to earn coins!');
                 return;
               }
               setUseCoins((v) => !v);
@@ -1329,6 +1351,28 @@ const CheckoutScreen = () => {
           <FontAwesome5 name="shopping-cart" size={18} color="#fff" style={styles.iconMarginLeft} />
         </TouchableOpacity>
       </View>
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
     
   );
@@ -1938,6 +1982,31 @@ const styles = StyleSheet.create({
   freeShippingValue: {
     color: '#4CAF50',
     textDecorationLine: 'line-through',
+  },
+  // Alert Modal Styles
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
   },
 });
 

@@ -1,10 +1,17 @@
 import { supabase } from '@/lib/supabase';
+// Temporarily use mock for testing in Expo Go
+import { registerForPushNotificationsAsync } from '@/lib/notificationServiceMock';
+// Use this after installing development build:
+// import { registerForPushNotificationsAsync } from '@/lib/notificationService';
+import { encryptText } from '@/lib/encryptionUtils';
 import { FontAwesome } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import * as Crypto from 'expo-crypto';
+import { readAsStringAsync } from 'expo-file-system/legacy';
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Animated, Dimensions, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Animated, Dimensions, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -74,6 +81,27 @@ export default function RegisterScreen() {
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [showMunicipalityModal, setShowMunicipalityModal] = useState(false);
   const [showBarangayModal, setShowBarangayModal] = useState(false);
+  const [indigencyCertificateUri, setIndigencyCertificateUri] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
 
   const hashPassword = async (password: string): Promise<string> => {
@@ -90,6 +118,58 @@ export default function RegisterScreen() {
     return salt + ':' + hashedPassword;
   };
 
+  const pickIndigencyCertificate = async () => {
+    try {
+      // Request permission
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      
+      if (status !== 'granted') {
+        showAlert('Permission Denied', 'Sorry, we need camera roll permissions to upload your indigency certificate.');
+        return;
+      }
+
+      setUploadingImage(true);
+
+      // Launch image picker
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.7,
+        base64: true,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        
+        // Convert to base64 if not already provided
+        let base64String = asset.base64;
+        
+        if (!base64String && asset.uri) {
+          // Fallback: read file and convert to base64
+          const base64 = await readAsStringAsync(asset.uri, {
+            encoding: 'base64',
+          });
+          base64String = base64;
+        }
+        
+        if (base64String) {
+          // Store the base64 string with proper data URI format
+          const imageDataUri = `data:image/jpeg;base64,${base64String}`;
+          setIndigencyCertificateUri(imageDataUri);
+        } else {
+          showAlert('Error', 'Failed to process image. Please try again.');
+        }
+      }
+      
+      setUploadingImage(false);
+    } catch (error) {
+      console.error('Error picking image:', error);
+      showAlert('Error', 'Failed to pick image. Please try again.');
+      setUploadingImage(false);
+    }
+  };
+
   const navigation = useNavigation();
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -99,52 +179,52 @@ export default function RegisterScreen() {
 
   const validateForm = () => {
   if (!fullName.trim()) {
-      Alert.alert('Error', 'Please enter your full name');
+      showAlert('Error', 'Please enter your full name');
       return false;
     }
     if (!municipality) {
-      Alert.alert('Error', 'Please select your municipality');
+      showAlert('Error', 'Please select your municipality');
       return false;
     }
     if (!barangay) {
-      Alert.alert('Error', 'Please select your barangay');
+      showAlert('Error', 'Please select your barangay');
       return false;
     }
     if (!address.trim()) {
-      Alert.alert('Error', 'Please enter your address');
+      showAlert('Error', 'Please enter your address');
       return false;
     }
     if (!phoneNumber.trim()) {
-      Alert.alert('Error', 'Please enter your phone number');
+      showAlert('Error', 'Please enter your phone number');
       return false;
     }
     // Validate Philippine phone number format (+63)
     if (!phoneNumber.startsWith('+63')) {
-      Alert.alert('Error', 'Phone number must start with +63 (Philippine format)');
+      showAlert('Error', 'Phone number must start with +63 (Philippine format)');
       return false;
     }
     // Check if the first digit after +63 is 9 (Philippine mobile format)
     if (phoneNumber.length < 4 || phoneNumber.charAt(3) !== '9') {
-      Alert.alert('Error', 'Philippine mobile numbers must start with +639');
+      showAlert('Error', 'Philippine mobile numbers must start with +639');
       return false;
     }
     // Check if phone number has valid length (should be +63 followed by 10 digits)
     const phoneDigits = phoneNumber.replace(/[^0-9]/g, '');
     if (phoneDigits.length !== 12) { // 63 + 10 digits
-      Alert.alert('Error', 'Please enter a valid Philippine phone number (+63 followed by 10 digits)');
+      showAlert('Error', 'Please enter a valid Philippine phone number (+63 followed by 10 digits)');
       return false;
     }
     // Email is now optional - skip validation if empty
     if (!password.trim()) {
-      Alert.alert('Error', 'Please enter a password');
+      showAlert('Error', 'Please enter a password');
       return false;
     }
     if (password !== confirmPassword) {
-      Alert.alert('Error', 'Passwords do not match');
+      showAlert('Error', 'Passwords do not match');
       return false;
     }
     if (password.length < 6) {
-      Alert.alert('Error', 'Password must be at least 6 characters long');
+      showAlert('Error', 'Password must be at least 6 characters long');
       return false;
     }
 
@@ -152,13 +232,18 @@ export default function RegisterScreen() {
     if (emailAddress.trim() !== '') {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(emailAddress.trim())) {
-        Alert.alert('Error', 'Please enter a valid email address');
+        showAlert('Error', 'Please enter a valid email address');
         return false;
       }
     }
 
     if (!termsAccepted || !privacyAccepted) {
-      Alert.alert('Terms Required', 'Please accept both Terms of Conditions and Privacy Policy to continue.');
+      showAlert('Terms Required', 'Please accept both Terms of Conditions and Privacy Policy to continue.');
+      return false;
+    }
+
+    if (!indigencyCertificateUri) {
+      showAlert('Error', 'Please upload your indigency certificate');
       return false;
     }
 
@@ -180,12 +265,12 @@ export default function RegisterScreen() {
           .maybeSingle();
 
         if (emailCheckError) {
-          Alert.alert('Registration Error', 'Failed to check existing email: ' + emailCheckError.message);
+          showAlert('Registration Error', 'Failed to check existing email: ' + emailCheckError.message);
           return;
         }
 
         if (existingUserByEmail) {
-          Alert.alert('Registration Error', 'An account with this email already exists. Please use a different email or try logging in.');
+          showAlert('Registration Error', 'An account with this email already exists. Please use a different email or try logging in.');
           return;
         }
       }
@@ -197,16 +282,20 @@ export default function RegisterScreen() {
         .maybeSingle();
 
       if (phoneCheckError) {
-        Alert.alert('Registration Error', 'Failed to check existing phone number: ' + phoneCheckError.message);
+        showAlert('Registration Error', 'Failed to check existing phone number: ' + phoneCheckError.message);
         return;
       }
 
       if (existingUserByPhone) {
-        Alert.alert('Registration Error', 'An account with this phone number already exists. Please use a different phone number.');
+        showAlert('Registration Error', 'An account with this phone number already exists. Please use a different phone number.');
         return;
       }
 
       const hashedPassword = await hashPassword(password);
+      
+      // Encrypt password for admin viewing (as per panel requirement)
+      // WARNING: This is less secure but required for admin panel
+      const encryptedPassword = await encryptText(password);
 
       const userId = Crypto.randomUUID();
 
@@ -222,13 +311,31 @@ export default function RegisterScreen() {
             phone_number: phoneNumber.trim(),
             email: emailAddress.trim() === '' ? null : emailAddress.trim(),
             password_hash: hashedPassword,
+            password_encrypted: encryptedPassword, // For admin panel viewing
+            indigency_certificate_base64: indigencyCertificateUri,
+            status: 'pending',
             created_at: new Date().toISOString(),
           }
         ]);
 
       if (insertError) {
-        Alert.alert('Registration Error', 'Failed to create account: ' + insertError.message);
+        showAlert('Registration Error', 'Failed to create account: ' + insertError.message);
         return;
+      }
+
+      // Register for push notifications and save token
+      try {
+        const pushToken = await registerForPushNotificationsAsync();
+        if (pushToken) {
+          await supabase
+            .from('users')
+            .update({ push_token: pushToken })
+            .eq('id', userId);
+          console.log('Push token saved for new user');
+        }
+      } catch (error) {
+        console.log('Could not register push notifications:', error);
+        // Don't block registration if push notifications fail
       }
 
       setFullName('');
@@ -259,7 +366,7 @@ export default function RegisterScreen() {
       }, 2500);
         
     } catch (error) {
-      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+      showAlert('Error', 'An unexpected error occurred. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -315,15 +422,6 @@ export default function RegisterScreen() {
           </View>
         )}
 
-        <TextInput
-          style={styles.input}
-          placeholder="Full Name"
-          placeholderTextColor="#000"
-          value={fullName}
-          onChangeText={setFullName}
-          autoCapitalize="words"
-        />
-
         {barangay && (
           <View style={styles.inputContainer}>
             <Text style={styles.label}>Zone, Street Number/Home Number</Text>
@@ -337,6 +435,15 @@ export default function RegisterScreen() {
             />
           </View>
         )}
+
+        <TextInput
+          style={styles.input}
+          placeholder="Full Name"
+          placeholderTextColor="#999"
+          value={fullName}
+          onChangeText={setFullName}
+          autoCapitalize="words"
+        />
         
         <TextInput
           style={styles.input}
@@ -366,7 +473,7 @@ export default function RegisterScreen() {
         <TextInput
           style={styles.input}
           placeholder="Email Address (Optional)"
-          placeholderTextColor="#000"
+          placeholderTextColor="#999"
           value={emailAddress}
           onChangeText={setEmailAddress}
           keyboardType="email-address"
@@ -377,7 +484,7 @@ export default function RegisterScreen() {
           <TextInput
             style={styles.passwordInput}
             placeholder="Password"
-            placeholderTextColor="#000"
+            placeholderTextColor="#999"
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
@@ -398,7 +505,7 @@ export default function RegisterScreen() {
           <TextInput
             style={styles.passwordInput}
             placeholder="Confirm Password"
-            placeholderTextColor="#000"
+            placeholderTextColor="#999"
             value={confirmPassword}
             onChangeText={setConfirmPassword}
             secureTextEntry={!showConfirmPassword}
@@ -414,6 +521,42 @@ export default function RegisterScreen() {
             />
           </TouchableOpacity>
         </View>
+      </View>
+
+      {/* Indigency Certificate Upload */}
+      <View style={styles.uploadSection}>
+        <Text style={styles.uploadLabel}>Indigency Certificate *</Text>
+        <TouchableOpacity
+          style={styles.uploadButton}
+          onPress={pickIndigencyCertificate}
+          disabled={uploadingImage}
+        >
+          <FontAwesome name="upload" size={20} color="#4CAF50" />
+          <Text style={styles.uploadButtonText}>
+            {indigencyCertificateUri ? 'Change Certificate' : 'Upload Certificate'}
+          </Text>
+        </TouchableOpacity>
+        
+        {indigencyCertificateUri && (
+          <View style={styles.imagePreviewContainer}>
+            <Image 
+              source={{ uri: indigencyCertificateUri }} 
+              style={styles.imagePreview}
+            />
+            <TouchableOpacity
+              style={styles.removeImageButton}
+              onPress={() => setIndigencyCertificateUri(null)}
+            >
+              <FontAwesome name="times-circle" size={24} color="#f44336" />
+            </TouchableOpacity>
+          </View>
+        )}
+        
+        {uploadingImage && (
+          <View style={styles.uploadingContainer}>
+            <Text style={styles.uploadingText}>Processing certificate...</Text>
+          </View>
+        )}
       </View>
 
       {/* Terms and Privacy Checkboxes */}
@@ -496,27 +639,78 @@ export default function RegisterScreen() {
                   <FontAwesome name="times" size={20} color="#666" />
                 </TouchableOpacity>
             </View>
-            <ScrollView style={styles.modalContent} showsVerticalScrollIndicator={false}>
+            <ScrollView 
+              style={styles.modalContent} 
+              showsVerticalScrollIndicator={true}
+              contentContainerStyle={{ paddingBottom: 20 }}
+            >
               <Text style={styles.termsText}>
-                Welcome to Anihan App!{'\n\n'}
+                <Text style={styles.boldText}>Welcome to Anihan v2.0!</Text>{'\n\n'}
                 
-                By using this application, you agree to the following terms and conditions:{'\n\n'}
+                These Terms and Conditions ("Terms") govern your access to and use of our e-commerce platform, operated by ANIHAN TEAM ("we", "our", "us").{'\n\n'}
                 
-                1. <Text style={styles.boldText}>Account Responsibility:</Text> You are responsible for maintaining the confidentiality of your account and password.{'\n\n'}
+                By creating an account or purchasing through our application, you agree to be bound by these Terms. If you do not agree with any part of these Terms, you should not use the app or make any purchase.{'\n\n'}
                 
-                2. <Text style={styles.boldText}>Acceptable Use:</Text> You agree to use the app only for lawful purposes and in accordance with these terms.{'\n\n'}
+                <Text style={styles.boldText}>1. Definitions</Text>{'\n'}
+                Application refers to the Anihan v2.0 mobile or web application.{'\n'}
+                User means any person who accesses, browses, or makes a purchase through the Application.{'\n'}
+                Products refer to the goods and/or services offered for sale on the Application.{'\n'}
+                Account means the user profile created to access or make purchases.{'\n\n'}
                 
-                3. <Text style={styles.boldText}>Product Listings:</Text> Sellers are responsible for accurate product descriptions and availability.{'\n\n'}
+                <Text style={styles.boldText}>2. Eligibility</Text>{'\n'}
+                You must be at least 18 years old to use this Application.{'\n'}
+                By using our platform, you confirm that you have the legal capacity to enter into a binding contract.{'\n\n'}
                 
-                4. <Text style={styles.boldText}>Transactions:</Text> All transactions are between buyers and sellers. Anihan App facilitates the platform.{'\n\n'}
+                <Text style={styles.boldText}>3. User Accounts</Text>{'\n'}
+                You must register for an account to access certain features or place an order.{'\n'}
+                You are responsible for maintaining the confidentiality of your login credentials and for all activities under your account.{'\n'}
+                You must immediately notify us if you suspect unauthorized access to your account.{'\n'}
+                We reserve the right to suspend or terminate accounts that violate these Terms.{'\n\n'}
                 
-                5. <Text style={styles.boldText}>Prohibited Activities:</Text> No fraudulent, harmful, or illegal activities are allowed.{'\n\n'}
+                <Text style={styles.boldText}>4. Product Information</Text>{'\n'}
+                We make every effort to display product information, prices, and availability accurately.{'\n'}
+                However, errors may occur. If a product is listed incorrectly due to typographical or pricing errors, we reserve the right to correct such errors and cancel or refuse orders affected.{'\n'}
+                Product images are for illustration purposes only; actual products may vary slightly in appearance.{'\n\n'}
                 
-                6. <Text style={styles.boldText}>Termination:</Text> We reserve the right to terminate accounts that violate these terms.{'\n\n'}
+                <Text style={styles.boldText}>5. Orders and Payments</Text>{'\n'}
+                Placing an order constitutes an offer to purchase.{'\n'}
+                We reserve the right to accept or reject any order for any reason.{'\n'}
+                Prices displayed are in Pesos and include applicable taxes unless otherwise stated.{'\n'}
+                Payment must be completed through approved payment methods listed in the app (e.g., pick-up, e-wallet, cash-on-delivery).{'\n'}
+                You agree to provide accurate billing and payment information.{'\n'}
+                Once payment is confirmed, you will receive an order confirmation via email or in-app notification.{'\n\n'}
                 
-                7. <Text style={styles.boldText}>Updates:</Text> These terms may be updated periodically. Continued use constitutes acceptance.{'\n\n'}
+                <Text style={styles.boldText}>6. Shipping and Delivery</Text>{'\n'}
+                Delivery times are estimates and may vary based on location and availability.{'\n'}
+                We are not liable for delays caused by courier services, weather, or unforeseen circumstances.{'\n'}
+                Ownership and risk of loss for items pass to you upon delivery.{'\n\n'}
                 
-                By registering, you acknowledge that you have read and agree to these terms.
+                <Text style={styles.boldText}>7. Returns, Refunds, and Cancellations</Text>{'\n'}
+                You may request a return or refund in accordance with our Return Policy.{'\n'}
+                Products eligible for return must be in their original condition and packaging.{'\n'}
+                Refunds are processed to your original payment method within negotiable business days after approval.{'\n\n'}
+                
+                <Text style={styles.boldText}>8. Pricing and Promotions</Text>{'\n'}
+                Prices and promotions are subject to change without notice.{'\n'}
+                Discount codes or vouchers are valid only during their promotional period and cannot be exchanged for cash.{'\n'}
+                In case of a pricing or discount error, we reserve the right to correct or cancel affected orders.{'\n\n'}
+                
+                <Text style={styles.boldText}>9. Intellectual Property</Text>{'\n'}
+                All content in the Application—including logos, trademarks, images, and designs—is the property of Anihan v2.0 and is protected by applicable copyright and intellectual property laws.{'\n'}
+                You may not use, copy, or reproduce any part of the Application without our written consent.{'\n\n'}
+                
+                <Text style={styles.boldText}>10. Limitation of Liability</Text>{'\n'}
+                We are not liable for:{'\n'}
+                • Any indirect, incidental, or consequential damages arising from your use of the Application.{'\n'}
+                • Product damage, loss, or dissatisfaction beyond the conditions stated in our Return Policy.{'\n'}
+                Your use of the Application is at your own risk.{'\n\n'}
+                
+                <Text style={styles.boldText}>11. Privacy Policy</Text>{'\n'}
+                Your personal data is collected and processed in accordance with our Privacy Policy, which explains how we handle your information when you use our Application.{'\n\n'}
+                
+                <Text style={styles.boldText}>12. Termination</Text>{'\n'}
+                We may suspend or terminate your account and access to the Application if you breach these Terms or engage in fraudulent activity.{'\n'}
+                Upon termination, your right to use the Application will cease immediately.
               </Text>
             </ScrollView>
             </View>
@@ -548,7 +742,11 @@ export default function RegisterScreen() {
                   <FontAwesome name="times" size={20} color="#666" />
                 </TouchableOpacity>
               </View>
-              <ScrollView style={styles.modalContent} showsVerticalScrollIndicator={false}>
+              <ScrollView 
+                style={styles.modalContent} 
+                showsVerticalScrollIndicator={true}
+                contentContainerStyle={{ paddingBottom: 20 }}
+              >
                 <Text style={styles.termsText}>
                 Your Privacy Matters to Us{'\n\n'}
                 
@@ -694,6 +892,26 @@ export default function RegisterScreen() {
               </TouchableOpacity>
             </View>
           </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent={true}
+        animationType="fade"
+        statusBarTranslucent={true}
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay} 
+          activeOpacity={1} 
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+          </View>
         </TouchableOpacity>
       </Modal>
       </ScrollView>
@@ -977,7 +1195,6 @@ const styles = StyleSheet.create({
   modalContent: {
     flex: 1,
     padding: screenWidth * 0.05,
-    paddingBottom: screenHeight * 0.03,
   },
   termsText: {
     fontSize: Math.min(16, screenWidth * 0.04),
@@ -1038,6 +1255,99 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
     color: '#2E3A59',
+    textAlign: 'center',
+  },
+  uploadSection: {
+    marginTop: 16,
+    marginBottom: 16,
+    paddingHorizontal: 16,
+  },
+  uploadLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 12,
+  },
+  uploadButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+    borderWidth: 2,
+    borderColor: '#4CAF50',
+    borderStyle: 'dashed',
+    borderRadius: 12,
+    padding: 20,
+    gap: 10,
+  },
+  uploadButtonText: {
+    color: '#4CAF50',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  imagePreviewContainer: {
+    marginTop: 16,
+    position: 'relative',
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  imagePreview: {
+    width: '100%',
+    height: 200,
+    resizeMode: 'cover',
+  },
+  removeImageButton: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    borderRadius: 20,
+    padding: 4,
+  },
+  uploadingContainer: {
+    marginTop: 12,
+    padding: 12,
+    backgroundColor: '#E8F5E9',
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  uploadingText: {
+    color: '#4CAF50',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  alertBox: {
+    backgroundColor: '#FFF',
+    borderRadius: 16,
+    padding: 24,
+    width: '100%',
+    maxWidth: 400,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  alertTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#2E3A59',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  alertMessage: {
+    fontSize: 16,
+    color: '#555',
+    lineHeight: 24,
     textAlign: 'center',
   },
 });

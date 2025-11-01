@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Alert, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -19,6 +19,28 @@ export default function Chats() {
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [showAllFriends, setShowAllFriends] = useState(false);
   const [showAllSuggestions, setShowAllSuggestions] = useState(false);
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
   useEffect(() => {
     const fetchCurrentUserAndData = async () => {
@@ -193,11 +215,11 @@ export default function Chats() {
                               { user_name: currentUserName, friend_name: s.full_name, status: 'pending' }
                             ]);
                             if (!error) {
-                              Alert.alert('Friend Request Sent', `You have sent a friend request to ${s.full_name}.`);
+                              showAlert('Friend Request Sent', `You have sent a friend request to ${s.full_name}.`);
                            
                               setSuggestions(prev => prev.filter(u => u.id !== s.id));
                             } else {
-                              Alert.alert('Error', 'Failed to send friend request.');
+                              showAlert('Error', 'Failed to send friend request.');
                             }
                           }}
                         >
@@ -311,9 +333,9 @@ export default function Chats() {
                     },
                   ]);
                   if (error) {
-                    Alert.alert('Error', 'Failed to send friend request.');
+                    showAlert('Error', 'Failed to send friend request.');
                   } else {
-                    Alert.alert('Success', 'Friend request sent!');
+                    showAlert('Success', 'Friend request sent!');
                     setSuggestions(prev => prev.filter(item => item.id !== s.id));
                   }
                 }}
@@ -325,6 +347,28 @@ export default function Chats() {
         )}
       </ScrollView>
     </View>
+  </Modal>
+
+  {/* Custom Alert Modal */}
+  <Modal
+    visible={showAlertModal}
+    transparent
+    animationType="fade"
+    onRequestClose={hideAlert}
+  >
+    <TouchableOpacity 
+      style={styles.alertOverlay}
+      activeOpacity={1}
+      onPress={hideAlert}
+    >
+      <View style={styles.alertBox}>
+        <Text style={styles.alertTitle}>{alertTitle}</Text>
+        <Text style={styles.alertMessage}>{alertMessage}</Text>
+        <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+          <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+        </TouchableOpacity>
+      </View>
+    </TouchableOpacity>
   </Modal>
 
   <BottomNavigation activeTab="message" />
@@ -496,4 +540,29 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#666',
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+

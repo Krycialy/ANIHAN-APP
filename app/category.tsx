@@ -773,53 +773,23 @@ const CategoryScreen: React.FC = () => {
                     }
                     
                     setQuantityModalVisible(false);
-                   
-                    let address = '';
-                    let fullName = '';
-                    let phone = '';
-                    try {
-                      if (userEmail) {
-                        const { data: userData, error } = await supabase
-                          .from('users')
-                          .select('address, municipality, barangay, full_name, phone_number')
-                          .eq('email', userEmail)
-                          .maybeSingle();
-                        if (!error && userData) {
-                          const street = userData.address || '';
-                          const barangay = userData.barangay || '';
-                          const municipality = userData.municipality || '';
-                          const addressParts = [street, barangay, municipality].filter(Boolean);
-                          address = addressParts.join(', ');
-                          fullName = userData.full_name || '';
-                          phone = userData.phone_number || '';
-                        }
-                      }
-                    } catch (e) {}
+                    setModalVisible(false);
+                    setCartQuantity('1');
+                    
+                    // Navigate to checkout with buyNow pattern (same as home.tsx)
                     // @ts-expect-error: navigation params type mismatch
-                    navigation.navigate('checkout', {
-                      items: [{
-                        id: selectedProduct!.id, 
-                        product_id: selectedProduct!.id, 
-                        name: selectedProduct!.name,
-                        price: (() => {
-                          const basePrice = Number(selectedProduct!.price);
-                          const discount = selectedProduct!.discount ? Number(selectedProduct!.discount) : 0;
-                          return discount > 0 ? basePrice * (1 - discount / 100) : basePrice;
-                        })(),
-                        quantity: Number(cartQuantity),
-                        description: selectedProduct!.description,
-                        discount: selectedProduct!.discount ? Number(selectedProduct!.discount) : null,
-                        image_url: selectedProduct!.image_url,
-                      }],
-                      total: (() => {
-                        const basePrice = Number(selectedProduct!.price);
-                        const discount = selectedProduct!.discount ? Number(selectedProduct!.discount) : 0;
-                        const discountedPrice = discount > 0 ? basePrice * (1 - discount / 100) : basePrice;
-                        return discountedPrice * Number(cartQuantity);
-                      })(),
-                      address,
-                      fullName,
-                      phone,
+                    navigation.navigate('checkout', { 
+                      productId: selectedProduct?.id,
+                      quantity: Number(cartQuantity),
+                      buyNow: true,
+                      subtotal: selectedProduct ? (() => {
+                        const basePrice = parseFloat(selectedProduct.price);
+                        const discount = selectedProduct.discount && parseFloat(selectedProduct.discount) > 0 
+                          ? parseFloat(selectedProduct.discount) 
+                          : 0;
+                        const discountedPrice = basePrice * (1 - discount / 100);
+                        return (discountedPrice * Number(cartQuantity)).toFixed(2);
+                      })() : '0'
                     });
                     return;
                   }

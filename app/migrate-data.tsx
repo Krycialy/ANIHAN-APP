@@ -1,7 +1,7 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { encryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
 
@@ -23,6 +23,28 @@ export default function MigrateDataScreen() {
   ]);
   const [isRunning, setIsRunning] = useState(false);
   const [currentStep, setCurrentStep] = useState('');
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
   const isEncrypted = (text: string): boolean => {
     return text.includes(':') && text.split(':').length === 2;
@@ -267,33 +289,26 @@ export default function MigrateDataScreen() {
   };
 
   const runMigration = async () => {
-    Alert.alert(
+    showAlert(
       'Confirm Migration',
       'This will encrypt all plain text data in the database. Already encrypted data will be skipped. Continue?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Start Migration',
-          onPress: async () => {
-            setIsRunning(true);
-            
-            await migrateCommunityPosts();
-            await migrateCommunityComments();
-            await migrateOrderMessages();
-            await migrateTaskDescriptions();
-            await migrateProductDescriptions();
-            
-            setCurrentStep('Migration completed!');
-            setIsRunning(false);
-            
-            Alert.alert(
-              'Migration Complete',
-              'All data has been migrated. Check the results below.',
-              [{ text: 'OK' }]
-            );
-          }
-        }
-      ]
+      async () => {
+        setIsRunning(true);
+        
+        await migrateCommunityPosts();
+        await migrateCommunityComments();
+        await migrateOrderMessages();
+        await migrateTaskDescriptions();
+        await migrateProductDescriptions();
+        
+        setCurrentStep('Migration completed!');
+        setIsRunning(false);
+        
+        showAlert(
+          'Migration Complete',
+          'All data has been migrated. Check the results below.'
+        );
+      }
     );
   };
 
@@ -407,6 +422,28 @@ export default function MigrateDataScreen() {
 
         <View style={{ height: 50 }} />
       </ScrollView>
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -537,4 +574,31 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+
+
+

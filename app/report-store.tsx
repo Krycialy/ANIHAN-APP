@@ -3,7 +3,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useNavigation } from '@react-navigation/native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -17,6 +17,28 @@ export default function ReportStore() {
   const [violationDate, setViolationDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -43,12 +65,12 @@ export default function ReportStore() {
 
   const handleSubmitReport = async () => {
     if (!reportText.trim()) {
-      Alert.alert('Error', 'Please describe the issue you want to report.');
+      showAlert('Error', 'Please describe the issue you want to report.');
       return;
     }
 
     if (!violationDate) {
-      Alert.alert('Error', 'Please select the date of violation.');
+      showAlert('Error', 'Please select the date of violation.');
       return;
     }
 
@@ -116,7 +138,7 @@ export default function ReportStore() {
             .limit(5);
         }
         
-        Alert.alert('Error', 'Store not found in database. Please try again.');
+        showAlert('Error', 'Store not found in database. Please try again.');
         return;
       }
 
@@ -148,24 +170,19 @@ export default function ReportStore() {
       if (error) {
         console.error('Error submitting report:', error);
         console.error('Error details:', JSON.stringify(error, null, 2));
-        Alert.alert('Error', `Failed to submit report: ${error.message || 'Unknown error'}. Please try again.`);
+        showAlert('Error', `Failed to submit report: ${error.message || 'Unknown error'}. Please try again.`);
         return;
       }
 
-      Alert.alert(
+      showAlert(
         'Report Submitted',
         'Your report has been submitted successfully. We will review it and take appropriate action.',
-        [
-          {
-            text: 'OK',
-            onPress: () => router.back()
-          }
-        ]
+        () => router.back()
       );
 
     } catch (error) {
       console.error('Error submitting report:', error);
-      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+      showAlert('Error', 'An unexpected error occurred. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -243,6 +260,28 @@ export default function ReportStore() {
       </ScrollView>
 
       <BottomNavigation activeTab="home" />
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -348,4 +387,31 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#333',
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+
+
+

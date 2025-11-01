@@ -2,13 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import {
-  Alert,
-  Dimensions,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View
+    Dimensions,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View
 } from 'react-native';
 import { supabase } from '../lib/supabase';
 
@@ -48,6 +48,28 @@ export default function DailyCoins() {
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
 
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
+
   useEffect(() => {
     initializeUser();
   }, []);
@@ -65,11 +87,11 @@ export default function DailyCoins() {
         const currentUser = JSON.parse(currentUserString);
         setUserId(currentUser.id);
       } else {
-        Alert.alert('Error', 'Please login to access daily coins');
+        showAlert('Error', 'Please login to access daily coins');
       }
     } catch (error) {
       console.error('Error loading user:', error);
-      Alert.alert('Error', 'Failed to load user data');
+      showAlert('Error', 'Failed to load user data');
     }
   };
 
@@ -105,7 +127,7 @@ export default function DailyCoins() {
       }
     } catch (error) {
       console.error('Error loading coins data:', error);
-      Alert.alert('Error', 'Failed to load coins data');
+      showAlert('Error', 'Failed to load coins data');
     } finally {
       setLoading(false);
     }
@@ -132,7 +154,7 @@ export default function DailyCoins() {
 
     if (error) {
       console.error('Error creating initial coins record:', error);
-      Alert.alert('Error', 'Failed to initialize coins data');
+      showAlert('Error', 'Failed to initialize coins data');
     } else {
       setCoinsData(data);
     }
@@ -187,7 +209,7 @@ export default function DailyCoins() {
 
   const claimDailyCoins = async () => {
     if (!userId || !canClaimToday()) {
-      Alert.alert('Already Claimed', 'You have already claimed your coins today!');
+      showAlert('Already Claimed', 'You have already claimed your coins today!');
       return;
     }
 
@@ -223,7 +245,7 @@ export default function DailyCoins() {
 
       if (error) {
         console.error('Error claiming coins:', error);
-        Alert.alert('Error', 'Failed to claim coins. Please try again.');
+        showAlert('Error', 'Failed to claim coins. Please try again.');
         return;
       }
 
@@ -242,14 +264,13 @@ export default function DailyCoins() {
 
       setCoinsData(data);
 
-      Alert.alert(
+      showAlert(
         'Coins Claimed!',
-        `You received ${coinReward.toFixed(2)} coins!\nTotal: ${newTotalCoins.toFixed(2)} coins`,
-        [{ text: 'OK', style: 'default' }]
+        `You received ${coinReward.toFixed(2)} coins!\nTotal: ${newTotalCoins.toFixed(2)} coins`
       );
     } catch (error) {
       console.error('Error claiming daily coins:', error);
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
     }
   };
 
@@ -280,6 +301,7 @@ export default function DailyCoins() {
   }
 
   return (
+    <>
     <ScrollView style={styles.container}>
       {/* Coin Balance Banner */}
       <View style={styles.coinBanner}>
@@ -403,6 +425,29 @@ export default function DailyCoins() {
         </Text>
       </View>
     </ScrollView>
+
+    {/* Custom Alert Modal */}
+    <Modal
+      visible={showAlertModal}
+      transparent
+      animationType="fade"
+      onRequestClose={hideAlert}
+    >
+      <TouchableOpacity 
+        style={styles.alertOverlay}
+        activeOpacity={1}
+        onPress={hideAlert}
+      >
+        <View style={styles.alertBox}>
+          <Text style={styles.alertTitle}>{alertTitle}</Text>
+          <Text style={styles.alertMessage}>{alertMessage}</Text>
+          <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+            <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+          </TouchableOpacity>
+        </View>
+      </TouchableOpacity>
+    </Modal>
+    </>
   );
 }
 
@@ -602,4 +647,29 @@ const styles = StyleSheet.create({
     color: '#666',
     lineHeight: 20,
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+

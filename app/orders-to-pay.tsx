@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, FlatList, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { FlatList, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { decryptText } from '../lib/encryptionUtils';
@@ -57,6 +57,28 @@ export default function OrdersToPayScreen() {
   const [cancelReason, setCancelReason] = useState('');
   const [customReason, setCustomReason] = useState('');
 
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
+
   const cancellationReasons = [
     'Changed my mind',
     'Found a better deal elsewhere',
@@ -83,7 +105,7 @@ export default function OrdersToPayScreen() {
       const currentUserString = await AsyncStorage.getItem('currentUser');
       
       if (!currentUserString) {
-        Alert.alert('Error', 'You must be logged in to view orders');
+        showAlert('Error', 'You must be logged in to view orders');
         return;
       }
 
@@ -100,7 +122,7 @@ export default function OrdersToPayScreen() {
 
       if (ordersError) {
         console.error('Error loading orders:', ordersError);
-        Alert.alert('Error', 'Failed to load orders');
+        showAlert('Error', 'Failed to load orders');
         return;
       }
 
@@ -213,7 +235,7 @@ export default function OrdersToPayScreen() {
       setOrders(ordersWithItems);
     } catch (error) {
       console.error('Error loading to pay orders:', error);
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
     } finally {
       setIsLoading(false);
     }
@@ -223,7 +245,7 @@ export default function OrdersToPayScreen() {
     // Find the order to check its creation time
     const order = orders.find(o => o.id === orderId);
     if (!order) {
-      Alert.alert('Error', 'Order not found.');
+      showAlert('Error', 'Order not found.');
       return;
     }
 
@@ -233,10 +255,9 @@ export default function OrdersToPayScreen() {
     const hoursDifference = (currentTime - orderTime) / (1000 * 60 * 60);
 
     if (hoursDifference > 24) {
-      Alert.alert(
+      showAlert(
         'Cannot Cancel Order',
-        'Orders cannot be cancelled after 24 hours of placement. Please contact customer support for assistance.',
-        [{ text: 'OK' }]
+        'Orders cannot be cancelled after 24 hours of placement. Please contact customer support for assistance.'
       );
       return;
     }
@@ -251,12 +272,12 @@ export default function OrdersToPayScreen() {
 
   const handleCancelConfirm = async () => {
     if (!cancelReason) {
-      Alert.alert('Error', 'Please select a reason for cancellation.');
+      showAlert('Error', 'Please select a reason for cancellation.');
       return;
     }
 
     if (cancelReason === 'Other (please specify)' && !customReason.trim()) {
-      Alert.alert('Error', 'Please specify your reason for cancellation.');
+      showAlert('Error', 'Please specify your reason for cancellation.');
       return;
     }
 
@@ -276,16 +297,16 @@ export default function OrdersToPayScreen() {
 
       if (error) {
         console.error('Error cancelling order:', error);
-        Alert.alert('Error', 'Failed to cancel order. Please try again.');
+        showAlert('Error', 'Failed to cancel order. Please try again.');
         return;
       }
 
       setShowCancelModal(false);
-      Alert.alert('Cancellation Request Sent', 'Your cancellation request has been sent to the seller for review.');
+      showAlert('Cancellation Request Sent', 'Your cancellation request has been sent to the seller for review.');
       loadToPayOrders(); // Refresh the orders list
     } catch (error) {
       console.error('Error cancelling order:', error);
-      Alert.alert('Error', 'An unexpected error occurred.');
+      showAlert('Error', 'An unexpected error occurred.');
     }
   };
 
@@ -528,6 +549,28 @@ export default function OrdersToPayScreen() {
             </View>
           </View>
         </View>
+      </Modal>
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
       </Modal>
     </View>
   );
@@ -915,4 +958,29 @@ const styles = StyleSheet.create({
     color: '#666',
     flex: 1,
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+

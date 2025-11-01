@@ -1,7 +1,7 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { canAccessSellerFunctions, checkStoreStatus, getStoreStatusMessage } from '../lib/storeUtils';
 
 interface SellerProtectedScreenProps {
@@ -13,6 +13,28 @@ export default function SellerProtectedScreen({ children, fallbackScreen = 'prof
   const [canAccess, setCanAccess] = useState<boolean | null>(null);
   const [storeStatus, setStoreStatus] = useState<string | null>(null);
   const navigation = useNavigation();
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
   useEffect(() => {
     checkAccess();
@@ -28,19 +50,10 @@ export default function SellerProtectedScreen({ children, fallbackScreen = 'prof
 
       if (!hasAccess && !status.hasStore) {
         // No store registered
-        Alert.alert(
+        showAlert(
           'Store Registration Required',
           'You need to register your store before accessing seller functions.',
-          [
-            {
-              text: 'Register Store',
-              onPress: () => navigation.navigate('store-registration' as never)
-            },
-            {
-              text: 'Cancel',
-              onPress: () => navigation.navigate(fallbackScreen as never)
-            }
-          ]
+          () => navigation.navigate('store-registration' as never)
         );
       }
     } catch (error) {
@@ -104,6 +117,28 @@ export default function SellerProtectedScreen({ children, fallbackScreen = 'prof
           <Text style={styles.backButtonText}>Go Back</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -188,4 +223,30 @@ const styles = StyleSheet.create({
   buttonIcon: {
     width: 16,
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+
+

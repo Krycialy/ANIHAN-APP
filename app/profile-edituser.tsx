@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Keyboard, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Keyboard, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 
 export default function ProfileEditUserScreen() {
@@ -24,6 +24,28 @@ export default function ProfileEditUserScreen() {
     phoneNumber: '',
     municipality: '',
   });
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -87,17 +109,17 @@ export default function ProfileEditUserScreen() {
     
     try {
       if (!editFormData.fullName.trim()) {
-        Alert.alert('Error', 'Full name is required');
+        showAlert('Error', 'Full name is required');
         return;
       }
 
       if (!editFormData.phoneNumber.trim()) {
-        Alert.alert('Error', 'Phone number is required');
+        showAlert('Error', 'Phone number is required');
         return;
       }
 
       if (!editFormData.municipality.trim()) {
-        Alert.alert('Error', 'Municipality is required');
+        showAlert('Error', 'Municipality is required');
         return;
       }
 
@@ -127,7 +149,7 @@ export default function ProfileEditUserScreen() {
 
       if (error) {
         console.error('Supabase error updating user:', error);
-        Alert.alert('Error', `Failed to update personal details: ${error.message}`);
+        showAlert('Error', `Failed to update personal details: ${error.message}`);
         return;
       }
 
@@ -145,15 +167,10 @@ export default function ProfileEditUserScreen() {
 
       
 
-      Alert.alert('Success', 'Personal details updated successfully!', [
-        {
-          text: 'OK',
-          onPress: () => router.back(),
-        },
-      ]);
+      showAlert('Success', 'Personal details updated successfully!', () => router.back());
     } catch (error) {
       console.error('Error saving personal details:', error);
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
     }
   };
 
@@ -267,6 +284,19 @@ export default function ProfileEditUserScreen() {
             </TouchableOpacity>
           </View>
         </View>
+      </Modal>
+
+      {/* Custom Alert Modal */}
+      <Modal visible={showAlertModal} transparent animationType="fade" onRequestClose={hideAlert}>
+        <TouchableOpacity style={styles.alertOverlay} activeOpacity={1} onPress={hideAlert}>
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
       </Modal>
     </View>
   );
@@ -424,4 +454,30 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#111',
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+
+

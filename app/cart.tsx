@@ -2,7 +2,7 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { decryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
@@ -62,6 +62,28 @@ const CartScreen: React.FC = () => {
   const [productReviews, setProductReviews] = useState<any[]>([]);
   const [imageViewer, setImageViewer] = useState<{ visible: boolean; uri: string }>({ visible: false, uri: '' });
   const [selectedStoreInfo, setSelectedStoreInfo] = useState<{ id: string; name: string } | null>(null);
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
   // Helper function to get price unit based on category
   const getPriceUnit = (category?: string) => {
@@ -163,7 +185,7 @@ const CartScreen: React.FC = () => {
         .single();
       
       if (error) {
-        Alert.alert('Error', 'Failed to load product details');
+        showAlert('Error', 'Failed to load product details');
         return;
       }
       
@@ -234,7 +256,7 @@ const CartScreen: React.FC = () => {
       setShowProductDetail(true);
     } catch (error) {
       console.error('Error in fetchProductDetail:', error);
-      Alert.alert('Error', 'Failed to load product details');
+      showAlert('Error', 'Failed to load product details');
     }
   };
 
@@ -451,11 +473,11 @@ const CartScreen: React.FC = () => {
                         onPress={async () => {
                           if (!userEmail) return;
                           if (!newAddress.trim()) {
-                            Alert.alert('Address required', 'Please enter a valid address.');
+                            showAlert('Address required', 'Please enter a valid address.');
                             return;
                           }
                           if (!newPhone.trim()) {
-                            Alert.alert('Phone number required', 'Please enter a valid phone number.');
+                            showAlert('Phone number required', 'Please enter a valid phone number.');
                             return;
                           }
                           setSavingAddress(true);
@@ -469,7 +491,7 @@ const CartScreen: React.FC = () => {
                             setUserPhone(newPhone.trim());
                             setEditModalVisible(false);
                           } else {
-                            Alert.alert('Error', 'Failed to update details.');
+                            showAlert('Error', 'Failed to update details.');
                           }
                         }}
                         style={{ backgroundColor: '#4CAF50', borderRadius: 8, paddingHorizontal: 20, paddingVertical: 8 }}
@@ -499,7 +521,7 @@ const CartScreen: React.FC = () => {
               onPress={() => {
                 const selected = cartItems.filter(item => selectedItems[item.id]);
                 if (selected.length === 0) {
-                  Alert.alert('No items selected', 'Please select at least one item to checkout.');
+                  showAlert('No items selected', 'Please select at least one item to checkout.');
                   return;
                 }
                 // @ts-expect-error: navigation params type mismatch
@@ -705,7 +727,7 @@ const CartScreen: React.FC = () => {
                 <TouchableOpacity 
                   style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 14, borderRadius: 8, marginHorizontal: 6, backgroundColor: '#4CAF50' }}
                   onPress={() => {
-                    Alert.alert('Already in Cart', 'This item is already in your cart!');
+                    showAlert('Already in Cart', 'This item is already in your cart!');
                   }}
                 >
                   <FontAwesome5 name="check-circle" size={18} color="#fff" style={{ marginRight: 8 }} />
@@ -715,22 +737,19 @@ const CartScreen: React.FC = () => {
                   style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 14, borderRadius: 8, marginHorizontal: 6, backgroundColor: '#FF5722' }}
                   onPress={() => {
                     setShowProductDetail(false);
-                    // Navigate to checkout with this single item
+                    // Navigate to checkout with buyNow pattern (same as home.tsx)
                     const selectedItem = cartItems.find(item => item.product_id === selectedProduct?.id);
                     if (selectedItem) {
                       // @ts-expect-error: navigation params type mismatch
                       navigation.navigate('checkout', {
-                        items: [selectedItem],
-                        total: (() => {
+                        productId: selectedItem.product_id,
+                        quantity: selectedItem.quantity,
+                        buyNow: true,
+                        subtotal: (() => {
                           const discount = selectedItem.discount && selectedItem.discount > 0 ? selectedItem.discount : 0;
                           const discountedPrice = selectedItem.price * (1 - discount / 100);
-                          return discountedPrice * selectedItem.quantity;
-                        })(),
-                        address: userAddress || userBarangay || userMunicipality 
-                          ? `${userAddress ? userAddress + ', ' : ''}${userBarangay ? userBarangay + ', ' : ''}${userMunicipality || ''}`
-                          : '',
-                        fullName: userFullName,
-                        phone: userPhone,
+                          return (discountedPrice * selectedItem.quantity).toFixed(2);
+                        })()
                       });
                     }
                   }}
@@ -742,6 +761,28 @@ const CartScreen: React.FC = () => {
             </View>
           </View>
         )}
+      </Modal>
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
       </Modal>
     </View>
   );
@@ -1224,6 +1265,31 @@ const styles = StyleSheet.create({
     height: 48,
     marginLeft: 6,
     flexDirection: 'row',
+  },
+  // Alert Modal Styles
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
   },
 });
 

@@ -4,8 +4,8 @@ import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-  Alert,
   FlatList,
+  Modal,
   RefreshControl,
   ScrollView,
   StatusBar,
@@ -54,6 +54,28 @@ export default function BuyAgainScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [addingToCart, setAddingToCart] = useState<string | null>(null);
 
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
+
   useEffect(() => {
     if (navigation && navigation.setOptions) {
       navigation.setOptions({ 
@@ -70,7 +92,7 @@ export default function BuyAgainScreen() {
       const currentUserString = await AsyncStorage.getItem('currentUser');
       
       if (!currentUserString) {
-        Alert.alert('Error', 'You must be logged in to view your purchase history');
+        showAlert('Error', 'You must be logged in to view your purchase history');
         return;
       }
 
@@ -250,7 +272,7 @@ export default function BuyAgainScreen() {
 
   const addToCart = async (product: DeliveredProduct) => {
     if (!userData) {
-      Alert.alert('Error', 'You must be logged in to add items to cart');
+      showAlert('Error', 'You must be logged in to add items to cart');
       return;
     }
 
@@ -267,7 +289,7 @@ export default function BuyAgainScreen() {
 
       if (checkError) {
         console.error('Error checking cart:', checkError);
-        Alert.alert('Error', 'Failed to check cart. Please try again.');
+        showAlert('Error', 'Failed to check cart. Please try again.');
         return;
       }
 
@@ -283,11 +305,11 @@ export default function BuyAgainScreen() {
 
         if (updateError) {
           console.error('Error updating cart:', updateError);
-          Alert.alert('Error', 'Failed to update cart. Please try again.');
+          showAlert('Error', 'Failed to update cart. Please try again.');
           return;
         }
 
-        Alert.alert('Success', `Added another ${product.name} to your cart!`);
+        showAlert('Success', `Added another ${product.name} to your cart!`);
       } else {
         // Add new item to cart
         const { error: insertError } = await supabase
@@ -308,15 +330,15 @@ export default function BuyAgainScreen() {
 
         if (insertError) {
           console.error('Error adding to cart:', insertError);
-          Alert.alert('Error', 'Failed to add item to cart. Please try again.');
+          showAlert('Error', 'Failed to add item to cart. Please try again.');
           return;
         }
 
-        Alert.alert('Success', `${product.name} added to your cart!`);
+        showAlert('Success', `${product.name} added to your cart!`);
       }
     } catch (error) {
       console.error('Error adding to cart:', error);
-      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+      showAlert('Error', 'An unexpected error occurred. Please try again.');
     } finally {
       setAddingToCart(null);
     }
@@ -483,6 +505,28 @@ export default function BuyAgainScreen() {
           </>
         )}
       </ScrollView>
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       <BottomNavigation activeTab="profile" />
     </View>
@@ -679,4 +723,29 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+

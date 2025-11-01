@@ -1,11 +1,12 @@
-﻿import { emailService, generateSecureCode } from '@/lib/emailService';
+import { emailService, generateSecureCode } from '@/lib/emailService';
+import { encryptText } from '@/lib/encryptionUtils';
 import { supabase } from '@/lib/supabase';
 import { FontAwesome, MaterialIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Animated, Clipboard, Image, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Animated, Clipboard, Image, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 type Step = 'email' | 'verify' | 'reset' | 'success';
 
@@ -28,6 +29,28 @@ export default function ForgotPasswordScreen() {
   const [errorTitle, setErrorTitle] = useState('');
   const [fadeAnim] = useState(new Animated.Value(0));
   const [userId, setUserId] = useState('');
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
   useEffect(() => {
     navigation.setOptions({ headerShown: false });
@@ -61,30 +84,17 @@ export default function ForgotPasswordScreen() {
       await Clipboard.setString(verificationCode);
       
       // Show success alert
-      Alert.alert(
+      showAlert(
         'Code Copied!',
-        `Verification code "${verificationCode}" has been copied to your clipboard.\n\nYou can now paste it in the verification field.`,
-        [
-          { 
-            text: 'OK', 
-            onPress: () => {
-              
-            }
-          }
-        ]
+        `Verification code "${verificationCode}" has been copied to your clipboard.\n\nYou can now paste it in the verification field.`
       );
     } catch (error) {
       console.error('Error copying to clipboard:', error);
       
       // Fallback: Show the code in an alert if clipboard fails
-      Alert.alert(
+      showAlert(
         'Verification Code',
-        `Copy this code manually: ${verificationCode}`,
-        [
-          { 
-            text: 'OK'
-          }
-        ]
+        `Copy this code manually: ${verificationCode}`
       );
     }
   };
@@ -106,7 +116,7 @@ export default function ForgotPasswordScreen() {
       
       return success;
     } catch (error) {
-      console.error('💥 Error sending email:', error);
+      console.error('?? Error sending email:', error);
       return false;
     }
   };
@@ -118,13 +128,17 @@ export default function ForgotPasswordScreen() {
     }
 
     // Check if input is phone number or email
-    const phoneRegex = /^09\d{9}$/;
+    const phoneRegex09 = /^09\d{9}$/; // 09XXXXXXXXX format
+    const phoneRegex63 = /^\+639\d{9}$/; // +639XXXXXXXXX format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    const isPhoneNumber = phoneRegex.test(emailOrPhone.trim());
+    
+    const isPhoneNumber09 = phoneRegex09.test(emailOrPhone.trim());
+    const isPhoneNumber63 = phoneRegex63.test(emailOrPhone.trim());
+    const isPhoneNumber = isPhoneNumber09 || isPhoneNumber63;
     const isEmail = emailRegex.test(emailOrPhone.trim());
 
     if (!isPhoneNumber && !isEmail) {
-      showError('Error', 'Please enter a valid email address or phone number (09XXXXXXXXX)');
+      showError('Error', 'Please enter a valid email address or phone number (09XXXXXXXXX or +639XXXXXXXXX)');
       return;
     }
 
@@ -135,11 +149,43 @@ export default function ForgotPasswordScreen() {
       let userData, userError;
 
       if (isPhoneNumber) {
-        const { data, error } = await supabase
+        // Try to find user with either 09XXXXXXXXX or +639XXXXXXXXX format
+        let phoneFormat1, phoneFormat2;
+        
+        if (isPhoneNumber63) {
+          // User entered +639XXXXXXXXX
+          phoneFormat1 = emailOrPhone.trim(); // +639XXXXXXXXX
+          phoneFormat2 = '0' + emailOrPhone.trim().substring(3); // 09XXXXXXXXX
+        } else {
+          // User entered 09XXXXXXXXX
+          phoneFormat1 = emailOrPhone.trim(); // 09XXXXXXXXX
+          phoneFormat2 = '+63' + emailOrPhone.trim().substring(1); // +639XXXXXXXXX
+        }
+        
+        console.log('Searching for phone format 1:', phoneFormat1);
+        console.log('Searching for phone format 2:', phoneFormat2);
+        
+        // Try first format
+        let { data, error } = await supabase
           .from('users')
           .select('id, email, phone_number, full_name')
-          .eq('phone_number', emailOrPhone.trim())
+          .eq('phone_number', phoneFormat1)
           .maybeSingle();
+        
+        // If not found, try second format
+        if (!data && !error) {
+          const result = await supabase
+            .from('users')
+            .select('id, email, phone_number, full_name')
+            .eq('phone_number', phoneFormat2)
+            .maybeSingle();
+          data = result.data;
+          error = result.error;
+        }
+        
+        console.log('Query result:', data);
+        console.log('Query error:', error);
+        
         userData = data;
         userError = error;
       } else {
@@ -195,17 +241,29 @@ export default function ForgotPasswordScreen() {
           .delete()
           .eq('email', emailToUse);
       } else {
-        // Delete by phone number if no email
+        // Delete by phone number if no email (try both formats)
+        let phoneFormat1, phoneFormat2;
+        if (emailOrPhone.trim().startsWith('+63')) {
+          phoneFormat1 = emailOrPhone.trim();
+          phoneFormat2 = '0' + emailOrPhone.trim().substring(3);
+        } else {
+          phoneFormat1 = emailOrPhone.trim();
+          phoneFormat2 = '+63' + emailOrPhone.trim().substring(1);
+        }
+        
+        // Delete from both formats
         await supabase
           .from('password_reset_codes')
           .delete()
-          .eq('phone_number', emailOrPhone.trim());
+          .or(`phone_number.eq.${phoneFormat1},phone_number.eq.${phoneFormat2}`);
       }
 
-      // Then insert the new code
+      // Then insert the new code (use the actual phone number from userData)
+      const phoneForInsert = isPhoneNumber ? (userData?.phone_number || emailOrPhone.trim()) : null;
+      
       const insertData: any = {
         email: emailToUse || null, // Allow null email for phone-only users
-        phone_number: isPhoneNumber ? emailOrPhone.trim() : null,
+        phone_number: phoneForInsert,
         code: code,
         expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString() // 15 minutes
       };
@@ -239,8 +297,9 @@ export default function ForgotPasswordScreen() {
 
     try {
       // Determine if we're looking up by email or phone
-      const phoneRegex = /^09\d{9}$/;
-      const isPhoneNumber = phoneRegex.test(emailOrPhone.trim());
+      const phoneRegex09 = /^09\d{9}$/;
+      const phoneRegex63 = /^\+639\d{9}$/;
+      const isPhoneNumber = phoneRegex09.test(emailOrPhone.trim()) || phoneRegex63.test(emailOrPhone.trim());
       
       // Verify the code from database
       let codeData, codeError;
@@ -257,11 +316,20 @@ export default function ForgotPasswordScreen() {
         codeData = data;
         codeError = error;
       } else {
-        // If no email, search by phone number
+        // If no email, search by phone number (try both formats)
+        let phoneFormat1, phoneFormat2;
+        if (emailOrPhone.trim().startsWith('+63')) {
+          phoneFormat1 = emailOrPhone.trim();
+          phoneFormat2 = '0' + emailOrPhone.trim().substring(3);
+        } else {
+          phoneFormat1 = emailOrPhone.trim();
+          phoneFormat2 = '+63' + emailOrPhone.trim().substring(1);
+        }
+        
         const { data, error } = await supabase
           .from('password_reset_codes')
           .select('*')
-          .eq('phone_number', emailOrPhone.trim())
+          .or(`phone_number.eq.${phoneFormat1},phone_number.eq.${phoneFormat2}`)
           .eq('code', enteredCode.trim())
           .gt('expires_at', new Date().toISOString())
           .maybeSingle();
@@ -272,7 +340,7 @@ export default function ForgotPasswordScreen() {
       
 
       if (codeError) {
-        console.error('❌ Error verifying code:', codeError);
+        console.error('? Error verifying code:', codeError);
         showError('Error', 'Failed to verify code. Please try again.');
         return;
       }
@@ -289,7 +357,7 @@ export default function ForgotPasswordScreen() {
       setCurrentStep('reset');
       setIsLoading(false);
     } catch (error) {
-      console.error('💥 Code verification error:', error);
+      console.error('?? Code verification error:', error);
       showError('Error', 'An unexpected error occurred. Please try again.');
     }
   };
@@ -322,16 +390,40 @@ export default function ForgotPasswordScreen() {
       );
       const passwordHash = `${salt}:${hashedPassword}`;
 
-      // Update password in database
-      const { error: updateError } = await supabase
+      // Encrypt password for admin viewing (as per panel requirement)
+      const encryptedPassword = await encryptText(newPassword);
+      console.log('Password Reset - Encrypted password:', encryptedPassword);
+      console.log('Password Reset - User ID:', userId);
+
+      // Update password in database (both hashed and encrypted)
+      const { data: updateData, error: updateError } = await supabase
         .from('users')
-        .update({ password_hash: passwordHash })
-        .eq('id', userId);
+        .update({ 
+          password_hash: passwordHash,
+          password_encrypted: encryptedPassword 
+        })
+        .eq('id', userId)
+        .select();
+
+      console.log('Password update result:', { updateData, updateError });
 
       if (updateError) {
+        console.error('Failed to update password:', updateError);
         showError('Error', 'Failed to update password: ' + updateError.message);
         return;
       }
+
+      console.log('Password updated successfully!');
+
+      // Verify the update by checking the database
+      const { data: verifyData } = await supabase
+        .from('users')
+        .select('password_encrypted, password_hash')
+        .eq('id', userId)
+        .single();
+      
+      console.log('Verification - password_encrypted in DB:', verifyData?.password_encrypted);
+      console.log('Verification - password_hash in DB:', verifyData?.password_hash);
 
       // Clean up the verification code from database
       await supabase
@@ -599,6 +691,28 @@ export default function ForgotPasswordScreen() {
             </TouchableOpacity>
           </View>
         </View>
+      </Modal>
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
       </Modal>
     </Animated.View>
   );
@@ -905,4 +1019,30 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+
+

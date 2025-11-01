@@ -1,7 +1,7 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { decryptText } from '../lib/encryptionUtils';
@@ -27,6 +27,28 @@ function TaskScreen() {
   const [activeTab, setActiveTab] = useState<'daily' | 'priority'>('daily');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
   const navigation = useNavigation();
 
@@ -79,7 +101,7 @@ function TaskScreen() {
 
       if (error) {
         console.error('Error fetching tasks:', error);
-        Alert.alert('Error', 'Failed to load tasks');
+        showAlert('Error', 'Failed to load tasks');
         setLoading(false);
         return;
       }
@@ -169,11 +191,11 @@ function TaskScreen() {
         const revertedTasks = [...tasks];
         revertedTasks[taskIndex] = currentTask;
         setTasks(revertedTasks);
-        Alert.alert('Error', 'Failed to update task completion status');
+        showAlert('Error', 'Failed to update task completion status');
       }
     } catch (error) {
       console.error('Error toggling task completion:', error);
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
     }
   };
 
@@ -187,46 +209,36 @@ function TaskScreen() {
   };
 
   const deleteTask = async (taskId: string) => {
-    Alert.alert(
+    showAlert(
       'Delete Task',
       'Are you sure you want to delete this task? This action cannot be undone.',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              // Delete from database
-              const { error } = await supabase
-                .from('add_task')
-                .delete()
-                .eq('id', taskId);
+      async () => {
+        try {
+          // Delete from database
+          const { error } = await supabase
+            .from('add_task')
+            .delete()
+            .eq('id', taskId);
 
-              if (error) {
-                console.error('Error deleting task:', error);
-                Alert.alert('Error', 'Failed to delete task');
-                return;
-              }
+          if (error) {
+            console.error('Error deleting task:', error);
+            showAlert('Error', 'Failed to delete task');
+            return;
+          }
 
-              // Remove from local state
-              setTasks(prevTasks => prevTasks.filter(task => task.id !== taskId));
-              
-              // Close modal if this task was open
-              if (selectedTask?.id === taskId) {
-                setShowTaskDetail(false);
-                setSelectedTask(null);
-              }
-            } catch (error) {
-              console.error('Error deleting task:', error);
-              Alert.alert('Error', 'An unexpected error occurred while deleting the task');
-            }
-          },
-        },
-      ]
+          // Remove from local state
+          setTasks(prevTasks => prevTasks.filter(task => task.id !== taskId));
+          
+          // Close modal if this task was open
+          if (selectedTask?.id === taskId) {
+            setShowTaskDetail(false);
+            setSelectedTask(null);
+          }
+        } catch (error) {
+          console.error('Error deleting task:', error);
+          showAlert('Error', 'An unexpected error occurred while deleting the task');
+        }
+      }
     );
   };
 
@@ -505,6 +517,19 @@ function TaskScreen() {
       </Modal>
 
       <BottomNavigation />
+
+      {/* Custom Alert Modal */}
+      <Modal visible={showAlertModal} transparent animationType="fade" onRequestClose={hideAlert}>
+        <TouchableOpacity style={styles.alertOverlay} activeOpacity={1} onPress={hideAlert}>
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -951,6 +976,31 @@ const styles = StyleSheet.create({
     borderColor: '#4CAF50',
     borderWidth: 1,
   },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
 
 export default TaskScreen;
+

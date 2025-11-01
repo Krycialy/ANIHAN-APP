@@ -6,7 +6,6 @@ import { Buffer } from 'buffer';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import {
-    Alert,
     Image,
     Modal,
     RefreshControl,
@@ -94,6 +93,28 @@ export default function CommunityScreen() {
   
   // Refresh states
   const [refreshing, setRefreshing] = useState(false);
+
+  // Alert modal states
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Alert helper functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(() => action || null);
+    setShowAlertModal(true);
+  };
+
+  const hideAlert = () => {
+    setShowAlertModal(false);
+    if (alertAction) {
+      alertAction();
+      setAlertAction(null);
+    }
+  };
 
   useLayoutEffect(() => {
     navigation.setOptions?.({ headerShown: false });
@@ -269,7 +290,7 @@ export default function CommunityScreen() {
   const pickImage = async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissionResult.granted) {
-      Alert.alert('Permission required', 'Permission to access media library is required!');
+      showAlert('Permission required', 'Permission to access media library is required!');
       return;
     }
 
@@ -301,12 +322,12 @@ export default function CommunityScreen() {
 
   const createCommunity = async () => {
     if (!communityName.trim() || !communityImage) {
-      Alert.alert('Error', 'Please provide community name and image');
+      showAlert('Error', 'Please provide community name and image');
       return;
     }
 
     if (!userId) {
-      Alert.alert('Error', 'You must be logged in to create a community');
+      showAlert('Error', 'You must be logged in to create a community');
       return;
     }
 
@@ -325,12 +346,12 @@ export default function CommunityScreen() {
 
       if (error) {
         console.error('Supabase error details:', error);
-        Alert.alert('Error', `Failed to create community: ${error.message}`);
+        showAlert('Error', `Failed to create community: ${error.message}`);
         return;
       }
 
       
-      Alert.alert('Success', 'Community created successfully!');
+      showAlert('Success', 'Community created successfully!');
       setCommunityName('');
       setCommunityImage(null);
       setShowCreateModal(false);
@@ -339,16 +360,16 @@ export default function CommunityScreen() {
     } catch (error) {
       console.error('Full error details:', error);
       if (error instanceof Error && error.message.includes('Failed to process image')) {
-        Alert.alert('Image Error', error.message);
+        showAlert('Image Error', error.message);
       } else {
-        Alert.alert('Error', `An unexpected error occurred: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        showAlert('Error', `An unexpected error occurred: ${error instanceof Error ? error.message : 'Unknown error'}`);
       }
     }
   };
 
   const joinCommunity = async (communityId: string) => {
     if (!userId) {
-      Alert.alert('Error', 'Please login to join community');
+      showAlert('Error', 'Please login to join community');
       return;
     }
 
@@ -362,7 +383,7 @@ export default function CommunityScreen() {
         .single();
 
       if (existingMember) {
-        Alert.alert('Info', 'You are already a member of this community');
+        showAlert('Info', 'You are already a member of this community');
         return;
       }
 
@@ -376,21 +397,21 @@ export default function CommunityScreen() {
 
       if (error) {
         if (error.code === '23505') { // Unique constraint violation
-          Alert.alert('Info', 'You are already a member of this community');
+          showAlert('Info', 'You are already a member of this community');
         } else {
-          Alert.alert('Error', 'Failed to join community');
+          showAlert('Error', 'Failed to join community');
           console.error('Error joining community:', error);
         }
         return;
       }
 
-      Alert.alert('Success', 'Joined community successfully!');
+      showAlert('Success', 'Joined community successfully!');
       
       // Refresh both community lists
       fetchCommunities();
       fetchUserCommunities();
     } catch (error) {
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
       console.error('Error:', error);
     }
   };
@@ -514,7 +535,7 @@ export default function CommunityScreen() {
 
   const createPost = async () => {
     if (!postContent.trim() || !selectedCommunity) {
-      Alert.alert('Error', 'Please enter post content');
+      showAlert('Error', 'Please enter post content');
       return;
     }
 
@@ -535,7 +556,7 @@ export default function CommunityScreen() {
         }]);
 
       if (error) {
-        Alert.alert('Error', 'Failed to create post');
+        showAlert('Error', 'Failed to create post');
         console.error('Error creating post:', error);
         return;
       }
@@ -543,7 +564,7 @@ export default function CommunityScreen() {
       setPostContent('');
       fetchCommunityPosts(selectedCommunity.id);
     } catch (error) {
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
       console.error('Error:', error);
     }
   };
@@ -591,7 +612,7 @@ export default function CommunityScreen() {
 
   const sendBarterMessage = async () => {
     if (!barterMessage.trim() || !selectedPost) {
-      Alert.alert('Error', 'Please enter a message');
+      showAlert('Error', 'Please enter a message');
       return;
     }
 
@@ -614,7 +635,7 @@ export default function CommunityScreen() {
         }]);
 
       if (error) {
-        Alert.alert('Error', 'Failed to send barter message');
+        showAlert('Error', 'Failed to send barter message');
         console.error('Error sending barter message:', error);
         return;
       }
@@ -622,13 +643,13 @@ export default function CommunityScreen() {
       // Refresh the messages list to show the new message
       fetchBarterMessages(selectedPost.id);
       
-      Alert.alert('Success', 'Barter message sent successfully!');
+      showAlert('Success', 'Barter message sent successfully!');
       setBarterMessage('');
       // Keep the modal open so user can see the new message
       // setShowBarterModal(false);
       // setSelectedPost(null);
     } catch (error) {
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
       console.error('Error:', error);
     }
   };
@@ -762,7 +783,7 @@ export default function CommunityScreen() {
 
   const addComment = async () => {
     if (!commentContent.trim() || !selectedPost) {
-      Alert.alert('Error', 'Please enter a comment');
+      showAlert('Error', 'Please enter a comment');
       return;
     }
 
@@ -785,7 +806,7 @@ export default function CommunityScreen() {
         }]);
 
       if (error) {
-        Alert.alert('Error', 'Failed to add comment');
+        showAlert('Error', 'Failed to add comment');
         console.error('Error adding comment:', error);
         return;
       }
@@ -798,7 +819,7 @@ export default function CommunityScreen() {
       
       setCommentContent('');
     } catch (error) {
-      Alert.alert('Error', 'An unexpected error occurred');
+      showAlert('Error', 'An unexpected error occurred');
       console.error('Error:', error);
     }
   };
@@ -1206,6 +1227,28 @@ export default function CommunityScreen() {
             </View>
           </View>
         </View>
+      </Modal>
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
+              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
       </Modal>
 
       <BottomNavigation activeTab="community" />
@@ -1684,4 +1727,33 @@ const styles = StyleSheet.create({
   bottomSpace: { 
     height: 24 
   },
+  // Alert Modal Styles
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    width: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
 });
+
+
+
+
