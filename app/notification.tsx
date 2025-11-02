@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Dimensions, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -26,6 +26,7 @@ export default function NotificationScreen() {
   const [userEmail, setUserEmail] = useState('');
   const [userFullName, setUserFullName] = useState('');
   const [currentUserId, setCurrentUserId] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
 
@@ -226,6 +227,26 @@ export default function NotificationScreen() {
     fetchNotifications();
   }, [activeTab, userEmail, userFullName, storeNotifications, storeReportNotifications]);
 
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      // Refetch user data
+      const userData = await AsyncStorage.getItem('currentUser');
+      if (userData) {
+        const user = JSON.parse(userData);
+        setUserEmail(user.email || '');
+        setUserFullName(user.fullName || '');
+        setCurrentUserId(user.id || '');
+      }
+      
+      // The useEffect hooks will automatically refetch notifications when state updates
+    } catch (error) {
+      console.error('Error refreshing notifications:', error);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <AppHeader title="Notifications" showBackButton={true} backgroundColor="#4CAF50" textColor="#fff" />
@@ -240,7 +261,17 @@ export default function NotificationScreen() {
           </TouchableOpacity>
         ))}
       </View>
-  <ScrollView contentContainerStyle={styles.content}>
+  <ScrollView 
+    contentContainerStyle={styles.content}
+    refreshControl={
+      <RefreshControl
+        refreshing={refreshing}
+        onRefresh={onRefresh}
+        colors={['#4CAF50']}
+        tintColor="#4CAF50"
+      />
+    }
+  >
         {loading ? (
           <Text style={styles.emptyText}>Loading...</Text>
         ) : notifications.length === 0 ? (

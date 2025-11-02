@@ -61,6 +61,8 @@ export default function StoreRegistrationScreen() {
   const [currentLocation, setCurrentLocation] = useState<{latitude: number, longitude: number} | null>(null);
   const [barangayCertificateUri, setBarangayCertificateUri] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [certificateType, setCertificateType] = useState('');
+  const [showCertificateTypeDropdown, setShowCertificateTypeDropdown] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [showAlertModal, setShowAlertModal] = useState(false);
@@ -392,8 +394,13 @@ export default function StoreRegistrationScreen() {
       return;
     }
     
+    if (!certificateType) {
+      showAlert('Error', 'Please select type of ID');
+      return;
+    }
+    
     if (!barangayCertificateUri) {
-      showAlert('Error', 'Please upload your barangay certificate');
+      showAlert('Error', 'Please upload your certificate');
       return;
     }
     
@@ -454,6 +461,7 @@ export default function StoreRegistrationScreen() {
         land_size_unit: landSizeUnit,
         soil_type: soilType,
         recommendation: recommendedPlants.join(', '),
+        certificate_type: certificateType,
         barangay_certificate_url: barangayCertificateUri,
         status: 'pending',
       };
@@ -684,9 +692,49 @@ export default function StoreRegistrationScreen() {
             onChangeText={setCropsType}
           />
 
-          {/* Barangay Certificate Upload */}
+          {/* Type of ID Dropdown */}
+          <TouchableOpacity
+            style={styles.inputWrapper}
+            onPress={() => setShowCertificateTypeDropdown(!showCertificateTypeDropdown)}
+          >
+            <TextInput
+              style={styles.inputWithIconText}
+              placeholder="Type of ID *"
+              placeholderTextColor="#000"
+              value={certificateType}
+              editable={false}
+              pointerEvents="none"
+            />
+            <FontAwesome5 name="chevron-down" size={16} color="#999" style={styles.inputIcon} />
+          </TouchableOpacity>
+          {showCertificateTypeDropdown && (
+            <View style={{ backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#e0e0e0', marginBottom: 16 }}>
+              {[
+                'Indigency',
+                'RSBSA (Registry System For Basic Agriculture)',
+                'BIR (Bureau of Internal Revenue)',
+                'Barangay Certificate'
+              ].map((type) => (
+                <TouchableOpacity
+                  key={type}
+                  style={{ padding: 16, borderBottomWidth: 1, borderBottomColor: '#eee', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+                  onPress={() => {
+                    setCertificateType(type);
+                    setShowCertificateTypeDropdown(false);
+                  }}
+                >
+                  <Text style={{ color: '#222', fontSize: 16 }}>{type}</Text>
+                  {certificateType === type && (
+                    <FontAwesome5 name="check" size={14} color="#4CAF50" />
+                  )}
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          {/* Certificate Upload */}
           <View style={styles.uploadSection}>
-            <Text style={styles.uploadLabel}>Barangay Certificate *</Text>
+            <Text style={styles.uploadLabel}>Upload Certificate *</Text>
             <TouchableOpacity
               style={styles.uploadButton}
               onPress={pickBarangayCertificate}

@@ -43,6 +43,9 @@ interface Order {
     vehicle_type: string;
   };
   items: OrderItem[];
+  userAddress?: string;
+  userBarangay?: string;
+  userMunicipality?: string;
 }
 
 export default function OrdersToReceiveScreen() {
@@ -93,6 +96,17 @@ export default function OrdersToReceiveScreen() {
       }
 
       const currentUser = JSON.parse(currentUserString);
+
+      // Get user profile data for address details
+      const { data: userProfileData, error: userProfileError } = await supabase
+        .from('users')
+        .select('address, barangay, municipality')
+        .eq('id', currentUser.id)
+        .single();
+
+      if (userProfileError) {
+        console.error('Error loading user profile:', userProfileError);
+      }
 
       // Get user's orders that are shipped (need to be received) with rider information
       const { data: ordersData, error: ordersError } = await supabase
@@ -223,7 +237,10 @@ export default function OrdersToReceiveScreen() {
         ...order,
         rider: order.riders || ridersMap.get(order.rider_id) || null, // Use join data first, then manual fetch, then null
         voucher_name: order.voucher ? voucherMap.get(order.voucher) : null,
-        items: orderItemsWithStore?.filter(item => item.order_id === order.id) || []
+        items: orderItemsWithStore?.filter(item => item.order_id === order.id) || [],
+        userAddress: userProfileData?.address || '',
+        userBarangay: userProfileData?.barangay || '',
+        userMunicipality: userProfileData?.municipality || ''
       }));
 
       setOrders(ordersWithItems);      // Debug: Also check if any orders have rider_id set
@@ -336,15 +353,19 @@ export default function OrdersToReceiveScreen() {
 
       <View style={styles.orderInfo}>
         <View style={styles.deliveryInfo}>
-          <FontAwesome5 name="user" size={12} color="#666" style={{ marginRight: 6 }} />
+          <FontAwesome5 name="user" size={14} color="#666" style={{ marginRight: 8 }} />
           <Text style={styles.deliveryText}>{item.fullName}</Text>
         </View>
         <View style={styles.deliveryInfo}>
-          <FontAwesome5 name="map-marker-alt" size={12} color="#666" style={{ marginRight: 6 }} />
-          <Text style={styles.deliveryText} numberOfLines={2}>{item.address}</Text>
+          <FontAwesome5 name="home" size={14} color="#666" style={{ marginRight: 8 }} />
+          <Text style={styles.deliveryText} numberOfLines={2}>
+            {item.userAddress || item.userBarangay || item.userMunicipality 
+              ? `${item.userAddress ? item.userAddress + ', ' : ''}${item.userBarangay ? item.userBarangay + ', ' : ''}${item.userMunicipality || ''}`
+              : item.address || 'No address found'}
+          </Text>
         </View>
         <View style={styles.deliveryInfo}>
-          <FontAwesome5 name="phone" size={12} color="#666" style={{ marginRight: 6 }} />
+          <FontAwesome5 name="phone" size={14} color="#666" style={{ marginRight: 8 }} />
           <Text style={styles.deliveryText}>{item.phone}</Text>
         </View>
       </View>

@@ -10,7 +10,7 @@ interface SellerProtectedScreenProps {
 }
 
 export default function SellerProtectedScreen({ children, fallbackScreen = 'profile' }: SellerProtectedScreenProps) {
-  const [canAccess, setCanAccess] = useState<boolean | null>(null);
+  const [canAccess, setCanAccess] = useState<boolean | null>(true);
   const [storeStatus, setStoreStatus] = useState<string | null>(null);
   const navigation = useNavigation();
 
@@ -61,16 +61,6 @@ export default function SellerProtectedScreen({ children, fallbackScreen = 'prof
       setCanAccess(false);
     }
   };
-
-  if (canAccess === null) {
-    // Loading state
-    return (
-      <View style={styles.loadingContainer}>
-        <FontAwesome5 name="spinner" size={32} color="#4CAF50" />
-        <Text style={styles.loadingText}>Checking permissions...</Text>
-      </View>
-    );
-  }
 
   if (canAccess) {
     // User has access, render the protected content
@@ -144,17 +134,6 @@ export default function SellerProtectedScreen({ children, fallbackScreen = 'prof
 }
 
 const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#666',
-  },
   accessDeniedContainer: {
     flex: 1,
     justifyContent: 'center',

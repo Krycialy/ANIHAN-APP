@@ -3,7 +3,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
-import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -137,22 +136,39 @@ const CheckoutScreen = () => {
     return 80; // 16km and above
   };
 
-  // Get user's current location
-  const getCurrentLocation = async () => {
+  // Get user's stored location from database
+  const getUserLocation = async () => {
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
+      const currentUserStr = await AsyncStorage.getItem('currentUser');
+      if (!currentUserStr) {
         setLocationLoading(false);
         return;
       }
 
-      const location = await Location.getCurrentPositionAsync({});
-      setUserLocation({
-        latitude: location.coords.latitude,
-        longitude: location.coords.longitude
-      });
+      const currentUser = JSON.parse(currentUserStr);
+      
+      // Fetch user's stored location from database
+      const { data: userData, error } = await supabase
+        .from('users')
+        .select('latitude, longitude')
+        .eq('id', currentUser.id)
+        .single();
+
+      if (error) {
+        console.error('Error fetching user location:', error);
+        setLocationLoading(false);
+        return;
+      }
+
+      // Set user location if both coordinates exist
+      if (userData && userData.latitude && userData.longitude) {
+        setUserLocation({
+          latitude: userData.latitude,
+          longitude: userData.longitude
+        });
+      }
     } catch (error) {
-      console.error('Error getting location:', error);
+      console.error('Error getting user location:', error);
     } finally {
       setLocationLoading(false);
     }
@@ -566,7 +582,7 @@ const CheckoutScreen = () => {
   useEffect(() => {
     const initializeLocation = async () => {
       await Promise.all([
-        getCurrentLocation(),
+        getUserLocation(),
         fetchStoreLocations()
       ]);
     };

@@ -2,7 +2,7 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { decryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
@@ -42,6 +42,7 @@ const CartScreen: React.FC = () => {
   }, [navigation]);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userAddress, setUserAddress] = useState<string>('');
@@ -385,6 +386,79 @@ const CartScreen: React.FC = () => {
     </View>
   );
 
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      let email = userEmail;
+      let userId = '';
+      
+      const userStr = await AsyncStorage.getItem('currentUser');
+      if (userStr) {
+        const userObj = JSON.parse(userStr);
+        email = userObj.email;
+        userId = userObj.id;
+        setUserEmail(email || userId);
+      }
+      
+      if (!userId) {
+        setCartItems([]);
+        setUserAddress('');
+        setRefreshing(false);
+        return;
+      }
+      
+      const { data: cartData, error: cartError } = await supabase
+        .from('add_to_cart')
+        .select('*')
+        .eq('user_id', userId);
+
+      if (!cartError && cartData) {
+        const cartWithStores = await Promise.all(
+          cartData.map(async (item) => {
+            const { data: productData } = await supabase
+              .from('my_products')
+              .select('store:"store-owner"!store_id(store_name)')
+              .eq('id', item.product_id)
+              .single();
+            
+            const storeData = productData as any;
+            return {
+              ...item,
+              store_name: storeData?.store?.store_name || null
+            };
+          })
+        );
+        setCartItems(cartWithStores);
+      } else {
+        setCartItems([]);
+      }
+
+      const { data: userData, error: userError } = await supabase
+        .from('users')
+        .select('address, municipality, barangay, full_name, phone_number, email')
+        .eq('id', userId)
+        .single();
+      if (!userError && userData) {
+        setUserAddress(userData.address || '');
+        setUserMunicipality(userData.municipality || '');
+        setUserBarangay(userData.barangay || '');
+        setUserFullName(userData.full_name || '');
+        setUserPhone(userData.phone_number || '');
+        setUserEmail(userData.email || '');
+      } else {
+        setUserAddress('');
+        setUserMunicipality('');
+        setUserBarangay('');
+        setUserFullName('');
+        setUserPhone('');
+      }
+    } catch (error) {
+      console.error('Error refreshing cart:', error);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <AppHeader title="My Cart" showBackButton={true} />
@@ -392,7 +466,18 @@ const CartScreen: React.FC = () => {
         <ActivityIndicator size="large" color="#4CAF50" style={{ marginTop: 40 }} />
       ) : (
         <>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 120 }}>
+          <ScrollView 
+            style={{ flex: 1 }} 
+            contentContainerStyle={{ paddingBottom: 120 }}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                colors={['#4CAF50']}
+                tintColor="#4CAF50"
+              />
+            }
+          >
           
             <View style={styles.addressContainerPro}>
               <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>

@@ -4,14 +4,16 @@ import { registerForPushNotificationsAsync } from '@/lib/notificationServiceMock
 // Use this after installing development build:
 // import { registerForPushNotificationsAsync } from '@/lib/notificationService';
 import { encryptText } from '@/lib/encryptionUtils';
-import { FontAwesome } from '@expo/vector-icons';
+import { FontAwesome, FontAwesome5 } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import * as Crypto from 'expo-crypto';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Animated, Dimensions, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Animated, Dimensions, Image, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { WebView } from 'react-native-webview';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -72,6 +74,11 @@ export default function RegisterScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [passwordStrength, setPasswordStrength] = useState({
+    hasMinLength: false,
+    hasUppercase: false,
+    hasSpecialChar: false,
+  });
   const [isLoading, setIsLoading] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [fadeAnim] = useState(new Animated.Value(0));
@@ -87,6 +94,18 @@ export default function RegisterScreen() {
   const [alertTitle, setAlertTitle] = useState('');
   const [alertMessage, setAlertMessage] = useState('');
   const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+  
+  // New states for ID type and location
+  const [idType, setIdType] = useState('');
+  const [showIdTypeModal, setShowIdTypeModal] = useState(false);
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
+  const [showMapPicker, setShowMapPicker] = useState(false);
+  const [selectedLocation, setSelectedLocation] = useState<{latitude: number, longitude: number} | null>(null);
+  const [currentLocation, setCurrentLocation] = useState<{latitude: number, longitude: number} | null>(null);
+  const [mapUrl, setMapUrl] = useState('');
+
+  const idTypes = ['National ID', 'TIN ID', 'Passport', 'Driver\'s License', 'Voter\'s ID'];
 
   const showAlert = (title: string, message: string, action?: () => void) => {
     setAlertTitle(title);
@@ -101,6 +120,146 @@ export default function RegisterScreen() {
       alertAction();
       setAlertAction(null);
     }
+  };
+
+  // Check password strength
+  const checkPasswordStrength = (pwd: string) => {
+    setPasswordStrength({
+      hasMinLength: pwd.length >= 6,
+      hasUppercase: /[A-Z]/.test(pwd),
+      hasSpecialChar: /[!@#$%^&*(),.?":{}|<>]/.test(pwd),
+    });
+  };
+
+  // Create interactive map when modal opens or 3D toggle changes
+  useEffect(() => {
+    if (showMapPicker) {
+      createInteractiveMap();
+    }
+  }, [showMapPicker]);
+
+  const createInteractiveMap = async () => {
+    // Get current location as default center
+    let coords = { latitude: 14.0894, longitude: 121.1150 }; // Default to Santo Tomas
+    
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status === 'granted') {
+        const location = await Location.getCurrentPositionAsync({});
+        coords = {
+          latitude: location.coords.latitude,
+          longitude: location.coords.longitude
+        };
+        setCurrentLocation(coords);
+      }
+    } catch (error) {
+      console.log('Location error:', error);
+    }
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <style>
+    body { margin: 0; padding: 0; font-family: Arial, sans-serif; }
+    #map { height: 100vh; width: 100vw; }
+    .selected-marker {
+      background: #4CAF50;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 4px solid white;
+      box-shadow: 0 3px 6px rgba(0,0,0,0.3);
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+      100% { transform: scale(1); }
+    }
+    .instruction-banner {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      background: rgba(76, 175, 80, 0.95);
+      color: white;
+      padding: 12px;
+      border-radius: 8px;
+      text-align: center;
+      z-index: 1000;
+      font-weight: bold;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    }
+  </style>
+</head>
+<body>
+  <div class="instruction-banner">📍 Tap anywhere on the map to select your location</div>
+  <div id="map"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    var map = L.map('map', {
+      center: [${coords.latitude}, ${coords.longitude}],
+      zoom: 15,
+      zoomControl: true
+    });
+    
+    // Use OpenStreetMap tiles
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors',
+      maxZoom: 19
+    }).addTo(map);
+
+    var selectedMarker = null;
+
+    // Add current location marker if available
+    ${currentLocation ? `
+    var currentLocationIcon = L.divIcon({
+      html: '<div style="background:#2196F3;width:20px;height:20px;border-radius:50%;border:3px solid white;box-shadow:0 2px 4px rgba(0,0,0,0.3);"></div>',
+      iconSize: [20, 20],
+      iconAnchor: [10, 10]
+    });
+    L.marker([${currentLocation.latitude}, ${currentLocation.longitude}], {icon: currentLocationIcon})
+      .addTo(map)
+      .bindPopup('Your current location');
+    ` : ''}
+
+    // Handle map clicks
+    map.on('click', function(e) {
+      var lat = e.latlng.lat;
+      var lng = e.latlng.lng;
+      
+      // Remove previous marker
+      if (selectedMarker) {
+        map.removeLayer(selectedMarker);
+      }
+      
+      // Add new marker
+      var icon = L.divIcon({
+        html: '<div class="selected-marker"></div>',
+        iconSize: [30, 30],
+        iconAnchor: [15, 15]
+      });
+      
+      selectedMarker = L.marker([lat, lng], {icon: icon}).addTo(map);
+      selectedMarker.bindPopup('Selected Location<br>' + lat.toFixed(6) + ', ' + lng.toFixed(6)).openPopup();
+      
+      // Send location to React Native
+      if (window.ReactNativeWebView) {
+        window.ReactNativeWebView.postMessage(JSON.stringify({
+          type: 'LOCATION_SELECTED',
+          latitude: lat,
+          longitude: lng
+        }));
+      }
+    });
+  </script>
+</body>
+</html>`;
+
+    const dataUrl = 'data:text/html;charset=utf-8,' + encodeURIComponent(html);
+    setMapUrl(dataUrl);
   };
 
 
@@ -246,6 +405,16 @@ export default function RegisterScreen() {
       showAlert('Error', 'Please upload your indigency certificate');
       return false;
     }
+    
+    if (!idType) {
+      showAlert('Error', 'Please select your ID type');
+      return false;
+    }
+    
+    if (!latitude || !longitude) {
+      showAlert('Error', 'Please pin your location on the map');
+      return false;
+    }
 
     return true;
   };
@@ -313,6 +482,9 @@ export default function RegisterScreen() {
             password_hash: hashedPassword,
             password_encrypted: encryptedPassword, // For admin panel viewing
             indigency_certificate_base64: indigencyCertificateUri,
+            id_type: idType,
+            latitude: latitude,
+            longitude: longitude,
             status: 'pending',
             created_at: new Date().toISOString(),
           }
@@ -373,17 +545,12 @@ export default function RegisterScreen() {
   };
 
   return (
-    <KeyboardAvoidingView 
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
-      enabled={Platform.OS === 'ios'}
-    >
+    <View style={styles.container}>
       <ScrollView
         contentContainerStyle={styles.scrollContainer}
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator={true}
         keyboardShouldPersistTaps="handled"
-        bounces={false}
+        keyboardDismissMode="on-drag"
       >
         <View style={styles.logoContainer}>
         <Image 
@@ -486,7 +653,10 @@ export default function RegisterScreen() {
             placeholder="Password"
             placeholderTextColor="#999"
             value={password}
-            onChangeText={setPassword}
+            onChangeText={(text) => {
+              setPassword(text);
+              checkPasswordStrength(text);
+            }}
             secureTextEntry={!showPassword}
           />
           <TouchableOpacity 
@@ -500,6 +670,54 @@ export default function RegisterScreen() {
             />
           </TouchableOpacity>
         </View>
+
+        {/* Password Strength Indicators */}
+        {password.length > 0 && (
+          <View style={styles.passwordStrengthContainer}>
+            <View style={styles.strengthItem}>
+              <FontAwesome5 
+                name={passwordStrength.hasMinLength ? "check-circle" : "circle"} 
+                size={14} 
+                color={passwordStrength.hasMinLength ? "#4CAF50" : "#999"} 
+                solid={passwordStrength.hasMinLength}
+              />
+              <Text style={[
+                styles.strengthText,
+                passwordStrength.hasMinLength && styles.strengthTextValid
+              ]}>
+                At least 6 characters
+              </Text>
+            </View>
+            <View style={styles.strengthItem}>
+              <FontAwesome5 
+                name={passwordStrength.hasUppercase ? "check-circle" : "circle"} 
+                size={14} 
+                color={passwordStrength.hasUppercase ? "#4CAF50" : "#999"} 
+                solid={passwordStrength.hasUppercase}
+              />
+              <Text style={[
+                styles.strengthText,
+                passwordStrength.hasUppercase && styles.strengthTextValid
+              ]}>
+                At least one uppercase letter
+              </Text>
+            </View>
+            <View style={styles.strengthItem}>
+              <FontAwesome5 
+                name={passwordStrength.hasSpecialChar ? "check-circle" : "circle"} 
+                size={14} 
+                color={passwordStrength.hasSpecialChar ? "#4CAF50" : "#999"} 
+                solid={passwordStrength.hasSpecialChar}
+              />
+              <Text style={[
+                styles.strengthText,
+                passwordStrength.hasSpecialChar && styles.strengthTextValid
+              ]}>
+                At least one special character (!@#$%^&*...)
+              </Text>
+            </View>
+          </View>
+        )}
 
         <View style={styles.passwordContainer}>
           <TextInput
@@ -523,9 +741,27 @@ export default function RegisterScreen() {
         </View>
       </View>
 
+      {/* ID Type Dropdown */}
+      <View style={styles.inputGroup}>
+        <Text style={styles.label}>ID Type *</Text>
+        <TouchableOpacity
+          style={styles.idTypeDropdown}
+          onPress={() => setShowIdTypeModal(true)}
+          activeOpacity={0.7}
+        >
+          <View style={styles.idTypeIconContainer}>
+            <FontAwesome name="id-card" size={20} color={idType ? '#4CAF50' : '#999'} />
+          </View>
+          <Text style={[styles.idTypeText, !idType && styles.idTypePlaceholder]}>
+            {idType || 'Select your ID type'}
+          </Text>
+          <FontAwesome name="chevron-down" size={16} color="#999" />
+        </TouchableOpacity>
+      </View>
+
       {/* Indigency Certificate Upload */}
       <View style={styles.uploadSection}>
-        <Text style={styles.uploadLabel}>Indigency Certificate *</Text>
+        <Text style={styles.uploadLabel}>Upload ID *</Text>
         <TouchableOpacity
           style={styles.uploadButton}
           onPress={pickIndigencyCertificate}
@@ -533,7 +769,7 @@ export default function RegisterScreen() {
         >
           <FontAwesome name="upload" size={20} color="#4CAF50" />
           <Text style={styles.uploadButtonText}>
-            {indigencyCertificateUri ? 'Change Certificate' : 'Upload Certificate'}
+            {indigencyCertificateUri ? 'Change Certificate' : 'Upload Here'}
           </Text>
         </TouchableOpacity>
         
@@ -556,6 +792,25 @@ export default function RegisterScreen() {
           <View style={styles.uploadingContainer}>
             <Text style={styles.uploadingText}>Processing certificate...</Text>
           </View>
+        )}
+      </View>
+
+      {/* Map Picker */}
+      <View style={styles.inputGroup}>
+        <Text style={styles.label}>Location for Shipping *</Text>
+        <TouchableOpacity
+          style={styles.mapButton}
+          onPress={() => setShowMapPicker(true)}
+        >
+          <FontAwesome name="map-marker" size={20} color="#4CAF50" />
+          <Text style={styles.mapButtonText}>
+            {latitude && longitude ? 'Location Pinned ✓' : 'Pin Your Location'}
+          </Text>
+        </TouchableOpacity>
+        {latitude && longitude && (
+          <Text style={styles.coordinatesText}>
+            Lat: {latitude.toFixed(6)}, Lng: {longitude.toFixed(6)}
+          </Text>
         )}
       </View>
 
@@ -895,6 +1150,151 @@ export default function RegisterScreen() {
         </TouchableOpacity>
       </Modal>
 
+      {/* ID Type Selection Modal */}
+      <Modal
+        visible={showIdTypeModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowIdTypeModal(false)}
+      >
+        <TouchableOpacity 
+          style={styles.municipalityModalOverlay} 
+          activeOpacity={1} 
+          onPress={() => setShowIdTypeModal(false)}
+        >
+          <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.idTypeModalContainer}>
+              <View style={styles.idTypeModalHeader}>
+                <FontAwesome name="id-card" size={24} color="#4CAF50" />
+                <Text style={styles.idTypeModalTitle}>Select Your ID Type</Text>
+                <TouchableOpacity onPress={() => setShowIdTypeModal(false)}>
+                  <FontAwesome name="times" size={24} color="#999" />
+                </TouchableOpacity>
+              </View>
+              <ScrollView style={styles.idTypeScrollView}>
+                {idTypes.map((type, index) => (
+                  <TouchableOpacity
+                    key={type}
+                    style={[
+                      styles.idTypeOption,
+                      idType === type && styles.idTypeOptionSelected,
+                      index === idTypes.length - 1 && { borderBottomWidth: 0 }
+                    ]}
+                    onPress={() => {
+                      setIdType(type);
+                      setShowIdTypeModal(false);
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <View style={styles.idTypeOptionContent}>
+                      <View style={[
+                        styles.idTypeRadio,
+                        idType === type && styles.idTypeRadioSelected
+                      ]}>
+                        {idType === type && (
+                          <View style={styles.idTypeRadioInner} />
+                        )}
+                      </View>
+                      <Text style={[
+                        styles.idTypeOptionText,
+                        idType === type && styles.idTypeOptionTextSelected
+                      ]}>
+                        {type}
+                      </Text>
+                    </View>
+                    {idType === type && (
+                      <FontAwesome name="check" size={18} color="#4CAF50" />
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Map Picker Modal */}
+      <Modal
+        visible={showMapPicker}
+        animationType="slide"
+        transparent={false}
+        statusBarTranslucent={true}
+      >
+        <View style={styles.locationPickerModal}>
+          <View style={styles.locationPickerHeader}>
+            <TouchableOpacity 
+              onPress={() => setShowMapPicker(false)}
+              style={styles.locationPickerBackButton}
+            >
+              <FontAwesome name="arrow-left" size={20} color="#4CAF50" />
+            </TouchableOpacity>
+            <Text style={styles.locationPickerTitle}>Pin Your Location</Text>
+            <TouchableOpacity 
+              onPress={() => {
+                if (selectedLocation) {
+                  setLatitude(selectedLocation.latitude);
+                  setLongitude(selectedLocation.longitude);
+                  setShowMapPicker(false);
+                }
+              }}
+              style={[
+                styles.locationPickerDoneButton,
+                !selectedLocation && styles.locationPickerDoneButtonDisabled
+              ]}
+              disabled={!selectedLocation}
+            >
+              <Text style={[
+                styles.locationPickerDoneText,
+                !selectedLocation && styles.locationPickerDoneTextDisabled
+              ]}>Done</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.locationPickerInstructions}>
+            <FontAwesome name="hand-o-right" size={16} color="#4CAF50" />
+            <Text style={styles.locationPickerInstructionText}>
+              Tap anywhere on the map to select your location for shipping
+            </Text>
+          </View>
+
+          {mapUrl ? (
+            <WebView
+              source={{ uri: mapUrl }}
+              style={styles.locationPickerWebView}
+              onMessage={(event) => {
+                try {
+                  const data = JSON.parse(event.nativeEvent.data);
+                  if (data.type === 'LOCATION_SELECTED') {
+                    setSelectedLocation({
+                      latitude: data.latitude,
+                      longitude: data.longitude
+                    });
+                  }
+                } catch (error) {
+                  console.error('Error parsing message:', error);
+                }
+              }}
+              javaScriptEnabled={true}
+              domStorageEnabled={true}
+            />
+          ) : (
+            <View style={styles.locationPickerLoading}>
+              <FontAwesome name="spinner" size={30} color="#4CAF50" />
+              <Text style={styles.locationPickerLoadingText}>Loading map...</Text>
+            </View>
+          )}
+
+          {selectedLocation && (
+            <View style={styles.locationPickerSelectedInfo}>
+              <FontAwesome name="map-pin" size={16} color="#4CAF50" />
+              <Text style={styles.locationPickerSelectedText}>
+                Selected: {selectedLocation.latitude.toFixed(6)}, {selectedLocation.longitude.toFixed(6)}
+              </Text>
+            </View>
+          )}
+        </View>
+      </Modal>
+
       {/* Custom Alert Modal */}
       <Modal
         visible={showAlertModal}
@@ -915,7 +1315,7 @@ export default function RegisterScreen() {
         </TouchableOpacity>
       </Modal>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -925,10 +1325,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#F5F7FA',
   },
   scrollContainer: {
-    flexGrow: 1,
     paddingHorizontal: Math.max(16, screenWidth * 0.05),
     paddingTop: Platform.OS === 'ios' ? 60 : 40,
-    paddingBottom: Math.max(30, screenHeight * 0.05),
+    paddingBottom: 30,
     backgroundColor: '#F5F7FA',
   },
   logoContainer: {
@@ -950,6 +1349,9 @@ const styles = StyleSheet.create({
   },
   inputContainer: {
     marginBottom: screenHeight * 0.015,
+  },
+  inputGroup: {
+    marginBottom: screenHeight * 0.02,
   },
   label: {
     fontSize: 14,
@@ -1035,19 +1437,37 @@ const styles = StyleSheet.create({
     transform: [{ translateY: -12 }],
     padding: 6,
   },
+  passwordStrengthContainer: {
+    marginBottom: screenHeight * 0.015,
+    paddingHorizontal: 4,
+  },
+  strengthItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  strengthText: {
+    fontSize: 12,
+    color: '#999',
+    marginLeft: 8,
+  },
+  strengthTextValid: {
+    color: '#4CAF50',
+    fontWeight: '500',
+  },
   registerButton: {
     backgroundColor: '#2E7D32',
-    paddingVertical: screenHeight * 0.02,
+    paddingVertical: 16,
     borderRadius: 10,
     alignItems: 'center',
-    marginBottom: screenHeight * 0.035,
-    marginTop: screenHeight * 0.02,
+    marginBottom: 16,
+    marginTop: 24,
     shadowColor: '#2E7D32',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 6,
     elevation: 4,
-    minHeight: Math.max(48, screenHeight * 0.06),
+    minHeight: 52,
   },
   registerButtonDisabled: {
     backgroundColor: '#A5D6A7',
@@ -1062,7 +1482,8 @@ const styles = StyleSheet.create({
   signInContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
-    marginTop: screenHeight * 0.02,
+    marginTop: 20,
+    paddingBottom: 20,
   },
   signInText: {
     color: '#555',
@@ -1349,5 +1770,261 @@ const styles = StyleSheet.create({
     color: '#555',
     lineHeight: 24,
     textAlign: 'center',
+  },
+  mapButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFF',
+    borderWidth: 2,
+    borderColor: '#4CAF50',
+    borderRadius: 12,
+    paddingVertical: 15,
+    paddingHorizontal: 20,
+    gap: 10,
+  },
+  mapButtonText: {
+    color: '#4CAF50',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  coordinatesText: {
+    fontSize: 12,
+    color: '#666',
+    marginTop: 8,
+    textAlign: 'center',
+    fontStyle: 'italic',
+  },
+  locationPickerModal: {
+    flex: 1,
+    backgroundColor: '#FFF',
+  },
+  locationPickerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 15,
+    paddingTop: Platform.OS === 'ios' ? 60 : 40,
+    backgroundColor: '#FFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E5E5',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 3,
+  },
+  locationPickerBackButton: {
+    padding: 8,
+  },
+  locationPickerTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#2E3A59',
+    flex: 1,
+    textAlign: 'center',
+  },
+  locationPickerDoneButton: {
+    backgroundColor: '#4CAF50',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 20,
+  },
+  locationPickerDoneButtonDisabled: {
+    backgroundColor: '#CCC',
+  },
+  locationPickerDoneText: {
+    color: '#FFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  locationPickerDoneTextDisabled: {
+    color: '#888',
+  },
+  locationPickerInstructions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E8F5E9',
+    padding: 12,
+    gap: 10,
+  },
+  locationPickerInstructionText: {
+    flex: 1,
+    fontSize: 14,
+    color: '#2E7D32',
+    fontWeight: '500',
+  },
+  locationPickerWebView: {
+    flex: 1,
+  },
+  locationPickerLoading: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 15,
+  },
+  locationPickerLoadingText: {
+    fontSize: 16,
+    color: '#666',
+  },
+  locationPickerSelectedInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF',
+    padding: 15,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E5E5',
+    gap: 10,
+  },
+  locationPickerSelectedText: {
+    flex: 1,
+    fontSize: 14,
+    color: '#2E3A59',
+    fontWeight: '500',
+  },
+  idTypeDropdown: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF',
+    borderWidth: 2,
+    borderColor: '#E0E0E0',
+    borderRadius: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  idTypeIconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#F0F9F4',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  idTypeText: {
+    flex: 1,
+    fontSize: 16,
+    color: '#2E3A59',
+    fontWeight: '600',
+  },
+  idTypePlaceholder: {
+    color: '#999',
+    fontWeight: '400',
+  },
+  municipalityModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  idTypeModalContainer: {
+    backgroundColor: '#FFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: screenHeight * 0.7,
+    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
+  },
+  idTypeModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 24,
+    paddingVertical: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F0F0',
+    gap: 12,
+  },
+  idTypeModalTitle: {
+    flex: 1,
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#2E3A59',
+  },
+  idTypeScrollView: {
+    backgroundColor: '#FFF',
+  },
+  idTypeOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 18,
+    paddingHorizontal: 24,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F5F5F5',
+  },
+  idTypeOptionSelected: {
+    backgroundColor: '#F0F9F4',
+  },
+  idTypeOptionContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  idTypeRadio: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#DDD',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  idTypeRadioSelected: {
+    borderColor: '#4CAF50',
+  },
+  idTypeRadioInner: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#4CAF50',
+  },
+  idTypeOptionText: {
+    fontSize: 16,
+    color: '#555',
+    fontWeight: '500',
+  },
+  idTypeOptionTextSelected: {
+    color: '#2E3A59',
+    fontWeight: '700',
+  },
+  mapToggleContainer: {
+    flexDirection: 'row',
+    backgroundColor: '#F5F5F5',
+    padding: 4,
+    margin: 12,
+    borderRadius: 12,
+    gap: 4,
+  },
+  mapToggleButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    gap: 8,
+  },
+  mapToggleButtonActive: {
+    backgroundColor: '#4CAF50',
+    shadowColor: '#4CAF50',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  mapToggleText: {
+    fontSize: 14,
+    color: '#666',
+    fontWeight: '600',
+  },
+  mapToggleTextActive: {
+    color: '#FFF',
+    fontWeight: '700',
   },
 });

@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Animated, Image, KeyboardAvoidingView, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Animated, Image, KeyboardAvoidingView, Modal, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { decryptText } from '../lib/encryptionUtils';
@@ -265,7 +265,7 @@ export default function HomeScreen() {
   const [selectedProduct, setSelectedProduct] = useState<ProductDetail | null>(null);
   const [showQuantityModal, setShowQuantityModal] = useState<false | 'addToCart' | 'buyNow'>(false);
   const [selectedQuantity, setSelectedQuantity] = useState(1);
-  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [recommendedProducts, setRecommendedProducts] = useState<Product[]>([]);
   const [similarProducts, setSimilarProducts] = useState<Product[]>([]);
@@ -279,6 +279,7 @@ export default function HomeScreen() {
   const [alertTitle, setAlertTitle] = useState('');
   const [alertMessage, setAlertMessage] = useState('');
   const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const showAlert = (title: string, message: string, action?: () => void) => {
     setAlertTitle(title);
@@ -367,14 +368,11 @@ export default function HomeScreen() {
   useEffect(() => {
     const checkAuthStatus = async () => {
       try {
-        setIsCheckingAuth(true);
-        
         const currentUserString = await AsyncStorage.getItem('currentUser');
         
         if (!currentUserString) {
           // No user data found, redirect to login
           setIsLoggedIn(false);
-          setIsCheckingAuth(false);
           router.replace('/login');
           return;
         }
@@ -392,7 +390,6 @@ export default function HomeScreen() {
           // User no longer exists, clear storage and redirect to login
           await AsyncStorage.removeItem('currentUser');
           setIsLoggedIn(false);
-          setIsCheckingAuth(false);
           router.replace('/login');
           return;
         }
@@ -401,13 +398,11 @@ export default function HomeScreen() {
         
         setUserId(data.id);
         setIsLoggedIn(true);
-        setIsCheckingAuth(false);
 
       } catch (error) {
         console.error('Error checking auth status:', error);
         // On error, redirect to login
         setIsLoggedIn(false);
-        setIsCheckingAuth(false);
         router.replace('/login');
       }
     };
@@ -967,29 +962,51 @@ export default function HomeScreen() {
     }
   };
 
-  // Show loading screen while checking authentication
-  if (isCheckingAuth) {
-    return (
-      <View style={styles.authLoadingContainer}>
-        <Image 
-          source={require('../assets/images/anihanlogo.png')} 
-          style={styles.authLoadingLogo}
-          resizeMode="contain"
-        />
-        <Text style={styles.authLoadingText}>Loading...</Text>
-        <View style={styles.authLoadingDots}>
-          <View style={[styles.authLoadingDot, { animationDelay: '0ms' }]} />
-          <View style={[styles.authLoadingDot, { animationDelay: '150ms' }]} />
-          <View style={[styles.authLoadingDot, { animationDelay: '300ms' }]} />
-        </View>
-      </View>
-    );
-  }
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      // Reload all data
+      if (userId) {
+        // Fetch products and favorites
+        let favoriteIds: string[] = [];
+        const { data: favData, error: favError } = await supabase
+          .from('my_favorite')
+          .select('product_id')
+          .eq('user_id', userId);
+        if (!favError && favData) {
+          favoriteIds = favData.map((f: any) => f.product_id);
+        }
 
-  // Don't render home content if not logged in (will redirect to login)
-  if (!isLoggedIn) {
-    return null;
-  }
+        const { data, error } = await supabase
+          .from('my_products')
+          .select('id, name, image_url, user_id, category, quantity');
+        if (!error && data) {
+          const filtered = (data || [])
+            .filter((item: any) => item.user_id && item.user_id !== userId)
+            .map((item: any) => ({
+              id: item.id,
+              name: item.name,
+              image: item.image_url,
+              isFavorite: favoriteIds.includes(item.id),
+              category: item.category,
+              quantity: item.quantity,
+            }));
+          setProducts(filtered);
+          setAllProducts(filtered);
+        }
+      }
+      
+      // Fetch stores
+      await fetchStores();
+      
+      // Get current location
+      await getCurrentLocation();
+    } catch (error) {
+      console.error('Error refreshing data:', error);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   return (
     <View style={styles.mainContainer}>
@@ -1082,7 +1099,18 @@ export default function HomeScreen() {
         </View>
       )}
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView 
+        style={styles.content} 
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={['#4CAF50']}
+            tintColor="#4CAF50"
+          />
+        }
+      >
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Locations</Text>
@@ -2449,37 +2477,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     textAlign: 'center',
-  },
-  authLoadingContainer: {
-    flex: 1,
-    backgroundColor: '#4CAF50',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 40,
-  },
-  authLoadingLogo: {
-    width: 120,
-    height: 120,
-    marginBottom: 30,
-  },
-  authLoadingText: {
-    fontSize: 18,
-    color: '#fff',
-    fontWeight: '600',
-    marginBottom: 20,
-  },
-  authLoadingDots: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  authLoadingDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#fff',
-    marginHorizontal: 4,
-    opacity: 0.6,
   },
   // Recommendation Styles
   recommendationScrollContainer: {

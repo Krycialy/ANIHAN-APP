@@ -4,7 +4,7 @@ import { Picker } from '@react-native-picker/picker';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Dimensions, FlatList, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Dimensions, FlatList, Image, Modal, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import SellerProtectedScreen from '../components/SellerProtectedScreen';
@@ -103,7 +103,7 @@ export default function SellersProfileScreen() {
   const [userData, setUserData] = useState<UserData | null>(null);
   const [storeData, setStoreData] = useState<StoreData | null>(null);
   const [customerOrders, setCustomerOrders] = useState<CustomerOrder[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [imagePreviewVisible, setImagePreviewVisible] = useState(false);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
@@ -126,6 +126,7 @@ export default function SellersProfileScreen() {
     returnRefund: 0,
     cancelledDeclined: 0
   });
+  const [refreshing, setRefreshing] = useState(false);
 
 
   useEffect(() => {
@@ -173,8 +174,6 @@ export default function SellersProfileScreen() {
       }
     } catch (error) {
       console.error('Error loading user data:', error);
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -543,6 +542,21 @@ export default function SellersProfileScreen() {
       } catch (fallbackError) {
         console.error('Fallback error:', fallbackError);
       }
+    }
+  };
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        loadUserData(),
+        loadCustomerOrders(),
+        loadNewReviewsCount()
+      ]);
+    } catch (error) {
+      console.error('Error refreshing data:', error);
+    } finally {
+      setRefreshing(false);
     }
   };
 
@@ -1381,7 +1395,18 @@ export default function SellersProfileScreen() {
           </View>
         </View>
 
-        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView 
+          style={styles.content} 
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={['#4CAF50']}
+              tintColor="#4CAF50"
+            />
+          }
+        >
           {/* My Orders Section */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
