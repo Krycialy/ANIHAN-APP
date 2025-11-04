@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -19,6 +19,7 @@ export default function Chats() {
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [showAllFriends, setShowAllFriends] = useState(false);
   const [showAllSuggestions, setShowAllSuggestions] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   // Alert modal states
   const [showAlertModal, setShowAlertModal] = useState(false);
@@ -36,10 +37,7 @@ export default function Chats() {
 
   const hideAlert = () => {
     setShowAlertModal(false);
-    if (alertAction) {
-      alertAction();
-      setAlertAction(null);
-    }
+    setAlertAction(null);
   };
 
   useEffect(() => {
@@ -115,6 +113,24 @@ export default function Chats() {
     fetchCurrentUserAndData();
   }, []);
 
+  // Filter friends based on search query
+  const filteredFriends = friends.filter(friend => {
+    let friendDisplay = '';
+    if (friend.user_name === currentUserEmail || friend.user_name === currentUserName) {
+      friendDisplay = friend.friend_name;
+    } else {
+      friendDisplay = friend.user_name;
+    }
+    if (friendDisplay === currentUserEmail || friendDisplay === currentUserName) return false;
+    return friendDisplay.toLowerCase().includes(searchQuery.toLowerCase());
+  });
+
+  // Filter suggestions based on search query
+  const filteredSuggestions = suggestions.filter(s => {
+    const name = s.full_name || s.email || s.phone_number || '';
+    return name.toLowerCase().includes(searchQuery.toLowerCase());
+  });
+
   return (
     <View style={styles.container}>
     <AppHeader 
@@ -124,7 +140,29 @@ export default function Chats() {
       textColor="#fff" 
       onBackPress={() => navigation.goBack()} 
     />
-      <ScrollView style={{ flex: 1 }}>
+      
+      {/* Search Bar */}
+      <View style={styles.searchContainer}>
+        <Ionicons name="search" size={20} color="#999" style={styles.searchIcon} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search friends or users..."
+          placeholderTextColor="#999"
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
+        {searchQuery.length > 0 && (
+          <TouchableOpacity onPress={() => setSearchQuery('')}>
+            <Ionicons name="close-circle" size={20} color="#999" />
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <ScrollView 
+        style={{ flex: 1 }} 
+        contentContainerStyle={{ paddingBottom: 100 }}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.section}>
           <View style={styles.friendsHeader}>
             <Text style={styles.friendsTitle}>Friends</Text>
@@ -146,10 +184,10 @@ export default function Chats() {
                     </View>
                   ) : null}
                
-                  {friends.length === 0 ? (
-                    <Text>No friends found.</Text>
+                  {filteredFriends.length === 0 ? (
+                    <Text>{searchQuery ? 'No friends match your search.' : 'No friends found.'}</Text>
                   ) : (
-                    friends
+                    filteredFriends
                       .map(friend => {
                  
                         let friendDisplay = '';
@@ -200,10 +238,10 @@ export default function Chats() {
           <View style={styles.suggestionList}>
             {loading ? (
               <Text>Loading...</Text>
-            ) : suggestions.length === 0 ? (
-              <Text>No suggestions found.</Text>
+            ) : filteredSuggestions.length === 0 ? (
+              <Text>{searchQuery ? 'No users match your search.' : 'No suggestions found.'}</Text>
             ) : (
-              suggestions.map(s => (
+              filteredSuggestions.map(s => (
                       <View key={s.id} style={styles.suggestionRow}>
                         <Ionicons name="person-circle" size={40} color="#BDBDBD" style={{ marginRight: 12 }} />
                         <Text style={styles.suggestionName}>{s.full_name || 'No Name'}</Text>
@@ -231,7 +269,11 @@ export default function Chats() {
           </View>
         </View>
       </ScrollView>
-  <View style={styles.bottomNavSpace} />
+  
+  {/* Bottom Navigation - Fixed Position */}
+  <View style={styles.bottomNavContainer}>
+    <BottomNavigation activeTab="message" />
+  </View>
   
   {/* Full Screen Friends Modal */}
   <Modal
@@ -359,19 +401,45 @@ export default function Chats() {
     <TouchableOpacity 
       style={styles.alertOverlay}
       activeOpacity={1}
-      onPress={hideAlert}
+      onPress={(e) => e.stopPropagation()}
     >
-      <View style={styles.alertBox}>
+      <TouchableOpacity 
+        style={styles.alertBox}
+        activeOpacity={1}
+        onPress={(e) => e.stopPropagation()}
+      >
         <Text style={styles.alertTitle}>{alertTitle}</Text>
         <Text style={styles.alertMessage}>{alertMessage}</Text>
-        <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
-          <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
-        </TouchableOpacity>
-      </View>
+        
+        {alertAction ? (
+          <View style={styles.alertButtonContainer}>
+            <TouchableOpacity 
+              onPress={hideAlert} 
+              style={[styles.alertButton, styles.cancelButton]}
+            >
+              <Text style={styles.cancelButtonText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              onPress={() => {
+                hideAlert();
+                if (alertAction) {
+                  alertAction();
+                }
+              }} 
+              style={[styles.alertButton, styles.confirmButton]}
+            >
+              <Text style={styles.confirmButtonText}>Confirm</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <TouchableOpacity onPress={hideAlert} style={styles.singleAlertButton}>
+            <Text style={styles.confirmButtonText}>OK</Text>
+          </TouchableOpacity>
+        )}
+      </TouchableOpacity>
     </TouchableOpacity>
   </Modal>
 
-  <BottomNavigation activeTab="message" />
     </View>
   );
 }
@@ -380,6 +448,32 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#fffcfcff',
+  },
+  searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    marginHorizontal: 20,
+    marginTop: 16,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  searchIcon: {
+    marginRight: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 15,
+    color: '#222',
   },
   section: {
     marginBottom: 24,
@@ -473,8 +567,11 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     fontSize: 14,
   },
-  bottomNavSpace: {
-    height: 70,
+  bottomNavContainer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
   },
   modalContainer: {
     flex: 1,
@@ -563,6 +660,43 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     lineHeight: 20,
+  },
+  alertButtonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 20,
+    gap: 10,
+  },
+  alertButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  cancelButton: {
+    backgroundColor: '#f5f5f5',
+  },
+  confirmButton: {
+    backgroundColor: '#4CAF50',
+  },
+  cancelButtonText: {
+    color: '#666',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  confirmButtonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  singleAlertButton: {
+    marginTop: 20,
+    alignSelf: 'flex-end',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    backgroundColor: '#4CAF50',
   },
 });
 

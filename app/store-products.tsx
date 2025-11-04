@@ -24,7 +24,7 @@ interface Product {
 export default function StoreProductsScreen() {
   const navigation = useNavigation();
   const router = useRouter();
-  const { storeId, storeName } = useLocalSearchParams<{ storeId: string; storeName: string }>();
+  const { storeId, storeName, productId } = useLocalSearchParams<{ storeId: string; storeName: string; productId?: string }>();
   
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,10 +55,7 @@ export default function StoreProductsScreen() {
 
   const hideAlert = () => {
     setShowAlertModal(false);
-    if (alertAction) {
-      alertAction();
-      setAlertAction(null);
-    }
+    setAlertAction(null);
   };
 
   useEffect(() => {
@@ -70,6 +67,16 @@ export default function StoreProductsScreen() {
     }
     loadProducts();
   }, [navigation, storeId]);
+
+  // Auto-open product detail if productId is provided
+  useEffect(() => {
+    if (productId && products.length > 0) {
+      const product = products.find(p => p.id === productId);
+      if (product) {
+        handleProductPress(product);
+      }
+    }
+  }, [productId, products]);
 
   const loadProducts = async () => {
     try {
@@ -366,31 +373,7 @@ export default function StoreProductsScreen() {
         return;
       }
 
-      // Deduct the quantity
-      const newQuantity = currentStock - quantity;
-      const { error: updateError } = await supabase
-        .from('my_products')
-        .update({ quantity: newQuantity.toString() })
-        .eq('id', selectedProduct.id);
-
-      if (updateError) {
-        console.error('Error updating product quantity:', updateError);
-        setCartSuccessMessage('Failed to update product quantity');
-        setShowCartSuccessModal(true);
-        Animated.timing(cartSuccessFadeAnim, {
-          toValue: 1,
-          duration: 300,
-          useNativeDriver: true,
-        }).start();
-        setTimeout(() => {
-          Animated.timing(cartSuccessFadeAnim, {
-            toValue: 0,
-            duration: 200,
-            useNativeDriver: true,
-          }).start(() => setShowCartSuccessModal(false));
-        }, 2000);
-        return;
-      }
+      // DON'T deduct quantity here - it will be deducted in checkout after successful order
 
       const price = parseFloat(String(selectedProduct.price)) || 0;
       const discount = parseFloat(String(selectedProduct.discount)) || 0;
@@ -834,13 +817,43 @@ export default function StoreProductsScreen() {
           activeOpacity={1}
           onPress={hideAlert}
         >
-          <View style={styles.alertBox}>
+          <TouchableOpacity 
+            style={styles.alertBox}
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+          >
             <Text style={styles.alertTitle}>{alertTitle}</Text>
             <Text style={styles.alertMessage}>{alertMessage}</Text>
-            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
-              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
-            </TouchableOpacity>
-          </View>
+            
+            {alertAction ? (
+              <View style={styles.alertButtonContainer}>
+                <TouchableOpacity 
+                  onPress={hideAlert} 
+                  style={[styles.alertButton, styles.cancelButton]}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  onPress={() => {
+                    hideAlert();
+                    if (alertAction) {
+                      alertAction();
+                    }
+                  }} 
+                  style={[styles.alertButton, styles.confirmButton]}
+                >
+                  <Text style={styles.confirmButtonText}>Confirm</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity 
+                onPress={hideAlert} 
+                style={styles.singleAlertButton}
+              >
+                <Text style={styles.confirmButtonText}>OK</Text>
+              </TouchableOpacity>
+            )}
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
 
@@ -1317,6 +1330,43 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     lineHeight: 20,
+  },
+  alertButtonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 20,
+    gap: 10,
+  },
+  alertButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  cancelButton: {
+    backgroundColor: '#f5f5f5',
+  },
+  confirmButton: {
+    backgroundColor: '#4CAF50',
+  },
+  cancelButtonText: {
+    color: '#666',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  confirmButtonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  singleAlertButton: {
+    marginTop: 20,
+    alignSelf: 'flex-end',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    backgroundColor: '#4CAF50',
   },
 });
 

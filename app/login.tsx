@@ -110,7 +110,7 @@ export default function LoginScreen() {
     const isEmail = emailRegex.test(emailOrPhone);
     
     if (!isPhoneNumber && !isEmail) {
-      showError('Error', 'Please enter a valid email address or phone number (09XXXXXXXXX or +639XXXXXXXXX)');
+      showError('Error', 'Please enter a valid email address or phone number');
       return false;
     }
 
@@ -265,7 +265,7 @@ export default function LoginScreen() {
       <View style={styles.inputContainer}>
         <TextInput
           style={styles.input}
-          placeholder="Email or Phone (09XXXXXXXXX or +639XXXXXXXXX)"
+          placeholder="Email or Phone Number"
           placeholderTextColor="#000"
           value={emailOrPhone}
           onChangeText={setEmailOrPhone}

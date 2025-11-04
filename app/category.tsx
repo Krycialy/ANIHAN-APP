@@ -4,19 +4,19 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import React, { useLayoutEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Animated,
-  Dimensions,
-  FlatList,
-  Image,
-  Modal,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Animated,
+    Dimensions,
+    FlatList,
+    Image,
+    Modal,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -724,33 +724,7 @@ const CategoryScreen: React.FC = () => {
                         return;
                       }
 
-                      // Deduct the quantity
-                      const newQuantity = currentStock - requestedQty;
-                      const { error: updateError } = await supabase
-                        .from('my_products')
-                        .update({ quantity: newQuantity.toString() })
-                        .eq('id', selectedProduct.id);
-
-                      if (updateError) {
-                        console.error('Error updating product quantity:', updateError);
-                        setQuantityModalVisible(false);
-                        setCartSuccessMessage('Failed to update product quantity');
-                        setShowCartSuccessModal(true);
-                        cartSuccessFadeAnim.setValue(0);
-                        Animated.timing(cartSuccessFadeAnim, {
-                          toValue: 1,
-                          duration: 300,
-                          useNativeDriver: true,
-                        }).start();
-                        setTimeout(() => {
-                          Animated.timing(cartSuccessFadeAnim, {
-                            toValue: 0,
-                            duration: 200,
-                            useNativeDriver: true,
-                          }).start(() => setShowCartSuccessModal(false));
-                        }, 2000);
-                        return;
-                      }
+                      // DON'T deduct quantity here - it will be deducted in checkout after successful order
                     } catch (error) {
                       console.error('Error in buy now:', error);
                       setQuantityModalVisible(false);

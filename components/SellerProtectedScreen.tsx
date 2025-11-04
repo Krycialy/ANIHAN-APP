@@ -1,5 +1,5 @@
 import { FontAwesome5 } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { canAccessSellerFunctions, checkStoreStatus, getStoreStatusMessage } from '../lib/storeUtils';
@@ -9,10 +9,9 @@ interface SellerProtectedScreenProps {
   fallbackScreen?: string;
 }
 
-export default function SellerProtectedScreen({ children, fallbackScreen = 'profile' }: SellerProtectedScreenProps) {
+export default function SellerProtectedScreen({ children, fallbackScreen = '/manage-products' }: SellerProtectedScreenProps) {
   const [canAccess, setCanAccess] = useState<boolean | null>(true);
   const [storeStatus, setStoreStatus] = useState<string | null>(null);
-  const navigation = useNavigation();
 
   // Alert modal states
   const [showAlertModal, setShowAlertModal] = useState(false);
@@ -30,10 +29,7 @@ export default function SellerProtectedScreen({ children, fallbackScreen = 'prof
 
   const hideAlert = () => {
     setShowAlertModal(false);
-    if (alertAction) {
-      alertAction();
-      setAlertAction(null);
-    }
+    setAlertAction(null);
   };
 
   useEffect(() => {
@@ -53,7 +49,7 @@ export default function SellerProtectedScreen({ children, fallbackScreen = 'prof
         showAlert(
           'Store Registration Required',
           'You need to register your store before accessing seller functions.',
-          () => navigation.navigate('store-registration' as never)
+          () => router.push('/store-registration')
         );
       }
     } catch (error) {
@@ -72,15 +68,15 @@ export default function SellerProtectedScreen({ children, fallbackScreen = 'prof
     <View style={styles.accessDeniedContainer}>
       <View style={styles.iconContainer}>
         <FontAwesome5 
-          name={storeStatus === 'pending' ? 'clock' : storeStatus === 'declined' ? 'times-circle' : 'store'} 
+          name={storeStatus === 'pending' ? 'clock' : (storeStatus === 'declined' || storeStatus === 'rejected') ? 'times-circle' : 'store'} 
           size={64} 
-          color={storeStatus === 'pending' ? '#FF9800' : storeStatus === 'declined' ? '#F44336' : '#757575'} 
+          color={storeStatus === 'pending' ? '#FF9800' : (storeStatus === 'declined' || storeStatus === 'rejected') ? '#F44336' : '#757575'} 
         />
       </View>
       
       <Text style={styles.title}>
         {storeStatus === 'pending' ? 'Store Pending Approval' : 
-         storeStatus === 'declined' ? 'Store Registration Declined' : 
+         (storeStatus === 'declined' || storeStatus === 'rejected') ? 'Store Registration Declined' : 
          'Store Registration Required'}
       </Text>
       
@@ -92,7 +88,7 @@ export default function SellerProtectedScreen({ children, fallbackScreen = 'prof
         {!storeStatus && (
           <TouchableOpacity 
             style={styles.registerButton}
-            onPress={() => navigation.navigate('store-registration' as never)}
+            onPress={() => router.push('/store-registration')}
           >
             <FontAwesome5 name="store" size={16} color="#fff" style={styles.buttonIcon} />
             <Text style={styles.registerButtonText}>Register Store</Text>
@@ -101,7 +97,7 @@ export default function SellerProtectedScreen({ children, fallbackScreen = 'prof
         
         <TouchableOpacity 
           style={styles.backButton}
-          onPress={() => navigation.navigate(fallbackScreen as never)}
+          onPress={() => router.push(fallbackScreen as any)}
         >
           <FontAwesome5 name="arrow-left" size={16} color="#4CAF50" style={styles.buttonIcon} />
           <Text style={styles.backButtonText}>Go Back</Text>
@@ -113,20 +109,51 @@ export default function SellerProtectedScreen({ children, fallbackScreen = 'prof
         visible={showAlertModal}
         transparent
         animationType="fade"
-        onRequestClose={hideAlert}
+        onRequestClose={() => {
+          if (!alertAction) {
+            hideAlert();
+          }
+        }}
       >
         <TouchableOpacity 
           style={styles.alertOverlay}
           activeOpacity={1}
           onPress={hideAlert}
         >
-          <View style={styles.alertBox}>
+          <TouchableOpacity 
+            style={styles.alertBox}
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+          >
             <Text style={styles.alertTitle}>{alertTitle}</Text>
             <Text style={styles.alertMessage}>{alertMessage}</Text>
-            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
-              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
-            </TouchableOpacity>
-          </View>
+            
+            {alertAction ? (
+              <View style={styles.alertButtonContainer}>
+                <TouchableOpacity 
+                  onPress={hideAlert} 
+                  style={[styles.alertButton, styles.cancelButton]}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  onPress={() => {
+                    hideAlert();
+                    if (alertAction) {
+                      alertAction();
+                    }
+                  }} 
+                  style={[styles.alertButton, styles.confirmButton]}
+                >
+                  <Text style={styles.confirmButtonText}>Confirm</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity onPress={hideAlert} style={styles.singleAlertButton}>
+                <Text style={styles.confirmButtonText}>OK</Text>
+              </TouchableOpacity>
+            )}
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
     </View>
@@ -225,6 +252,43 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     lineHeight: 20,
+  },
+  alertButtonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 20,
+    gap: 10,
+  },
+  alertButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  cancelButton: {
+    backgroundColor: '#f5f5f5',
+  },
+  confirmButton: {
+    backgroundColor: '#4CAF50',
+  },
+  cancelButtonText: {
+    color: '#666',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  confirmButtonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  singleAlertButton: {
+    marginTop: 20,
+    alignSelf: 'flex-end',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    backgroundColor: '#4CAF50',
   },
 });
 

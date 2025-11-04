@@ -131,8 +131,8 @@ export default function AboutUs({ onBack }: AboutUsProps) {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.versionText}>Version 1.0.0</Text>
-          <Text style={styles.copyrightText}>© 2024 AniHan. All rights reserved.</Text>
+          <Text style={styles.versionText}>Version 2.0</Text>
+          <Text style={styles.copyrightText}>© 2025 AniHan. All rights reserved.</Text>
         </View>
 
         <View style={{ height: 100 }} />

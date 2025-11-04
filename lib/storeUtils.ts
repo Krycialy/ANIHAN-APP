@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 
 export interface StoreStatus {
   hasStore: boolean;
-  status: 'pending' | 'accepted' | 'declined' | null;
+  status: 'pending' | 'accepted' | 'approved' | 'declined' | 'rejected' | null;
   storeData?: any;
 }
 
@@ -12,10 +12,12 @@ export const checkStoreStatus = async (): Promise<StoreStatus> => {
     const currentUserString = await AsyncStorage.getItem('currentUser');
     
     if (!currentUserString) {
+      console.log('[checkStoreStatus] No current user in AsyncStorage');
       return { hasStore: false, status: null };
     }
 
     const currentUser = JSON.parse(currentUserString);
+    console.log('[checkStoreStatus] Checking store for user:', currentUser.id);
 
     // Check if user has a store in the database
     const { data: storeData, error } = await supabase
@@ -25,6 +27,7 @@ export const checkStoreStatus = async (): Promise<StoreStatus> => {
       .single();
 
     if (error) {
+      console.log('[checkStoreStatus] No store found or error:', error.message);
       // Silently handle case where no store exists for user
       const updatedUser = {
         ...currentUser,
@@ -36,8 +39,11 @@ export const checkStoreStatus = async (): Promise<StoreStatus> => {
     }
 
     if (!storeData) {
+      console.log('[checkStoreStatus] No store data returned');
       return { hasStore: false, status: null };
     }
+
+    console.log('[checkStoreStatus] Store found! Status:', storeData.status);
 
     // Update user data in AsyncStorage with current store status
     const updatedUser = {
@@ -61,7 +67,8 @@ export const checkStoreStatus = async (): Promise<StoreStatus> => {
 
 export const canAccessSellerFunctions = async (): Promise<boolean> => {
   const storeStatus = await checkStoreStatus();
-  return storeStatus.hasStore && storeStatus.status === 'accepted';
+  // Accept both 'accepted' and 'approved' status
+  return storeStatus.hasStore && (storeStatus.status === 'accepted' || storeStatus.status === 'approved');
 };
 
 export const getStoreStatusMessage = (status: string | null): string => {
@@ -69,8 +76,10 @@ export const getStoreStatusMessage = (status: string | null): string => {
     case 'pending':
       return 'Your store registration is pending approval. Please wait for admin approval.';
     case 'declined':
+    case 'rejected':
       return 'Your store registration has been declined. Please contact support for more information.';
     case 'accepted':
+    case 'approved':
       return 'Your store has been approved! You can now access all seller functions.';
     default:
       return 'No store registration found.';

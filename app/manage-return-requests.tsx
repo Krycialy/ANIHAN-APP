@@ -4,16 +4,17 @@ import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-    FlatList,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  FlatList,
+  Image,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -35,6 +36,7 @@ interface ReturnRequest {
   status: string;
   refund_amount: number;
   admin_notes: string | null;
+  proof_image?: string;
   created_at: string;
   updated_at: string;
   users?: {
@@ -64,6 +66,10 @@ export default function ManageReturnRequestsScreen() {
   const [adminNotes, setAdminNotes] = useState('');
   const [processing, setProcessing] = useState(false);
 
+  // Image preview states
+  const [showImagePreview, setShowImagePreview] = useState(false);
+  const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
+
   // Alert modal states
   const [showAlertModal, setShowAlertModal] = useState(false);
   const [alertTitle, setAlertTitle] = useState('');
@@ -80,10 +86,7 @@ export default function ManageReturnRequestsScreen() {
 
   const hideAlert = () => {
     setShowAlertModal(false);
-    if (alertAction) {
-      alertAction();
-      setAlertAction(null);
-    }
+    setAlertAction(null);
   };
 
   useEffect(() => {
@@ -199,10 +202,32 @@ export default function ManageReturnRequestsScreen() {
     loadReturnRequests();
   };
 
+  const handleImagePreview = (imageBase64: string) => {
+    const imageUri = imageBase64.startsWith('data:') 
+      ? imageBase64 
+      : `data:image/jpeg;base64,${imageBase64}`;
+    setPreviewImageUri(imageUri);
+    setShowImagePreview(true);
+  };
+
+  const closeImagePreview = () => {
+    setShowImagePreview(false);
+    setPreviewImageUri(null);
+  };
+
   const handleRequestAction = (request: ReturnRequest) => {
     setSelectedRequest(request);
     setAdminNotes(request.admin_notes || '');
     setShowModal(true);
+  };
+
+  const confirmUpdateRequestStatus = (status: 'approved' | 'rejected') => {
+    const actionText = status === 'approved' ? 'approve' : 'reject';
+    showAlert(
+      'Confirm Action',
+      `Are you sure you want to ${actionText} this return request?`,
+      () => updateRequestStatus(status)
+    );
   };
 
   const updateRequestStatus = async (status: 'approved' | 'rejected') => {
@@ -318,6 +343,24 @@ export default function ManageReturnRequestsScreen() {
         <Text style={styles.reasonText}>{item.reason}</Text>
       </View>
 
+      {item.proof_image && (
+        <View style={styles.proofImageContainer}>
+          <Text style={styles.proofImageLabel}>Proof Image:</Text>
+          <TouchableOpacity 
+            style={styles.proofImageThumbnail}
+            onPress={() => handleImagePreview(item.proof_image!)}
+          >
+            <Image 
+              source={{ uri: `data:image/jpeg;base64,${item.proof_image}` }}
+              style={styles.thumbnailImage}
+            />
+            <View style={styles.imageOverlay}>
+              <FontAwesome5 name="search-plus" size={16} color="#fff" />
+            </View>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {item.admin_notes && (
         <View style={styles.notesContainer}>
           <Text style={styles.notesLabel}>Admin Notes:</Text>
@@ -396,13 +439,43 @@ export default function ManageReturnRequestsScreen() {
             activeOpacity={1}
             onPress={hideAlert}
           >
-            <View style={styles.alertBox}>
+            <TouchableOpacity 
+              style={styles.alertBox}
+              activeOpacity={1}
+              onPress={(e) => e.stopPropagation()}
+            >
               <Text style={styles.alertTitle}>{alertTitle}</Text>
               <Text style={styles.alertMessage}>{alertMessage}</Text>
-              <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
-                <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
-              </TouchableOpacity>
-            </View>
+              
+              {alertAction ? (
+                <View style={styles.alertButtonContainer}>
+                  <TouchableOpacity 
+                    onPress={hideAlert} 
+                    style={[styles.alertButton, styles.cancelButton]}
+                  >
+                    <Text style={styles.cancelButtonText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity 
+                    onPress={() => {
+                      hideAlert();
+                      if (alertAction) {
+                        alertAction();
+                      }
+                    }} 
+                    style={[styles.alertButton, styles.confirmButton]}
+                  >
+                    <Text style={styles.confirmButtonText}>Confirm</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <TouchableOpacity 
+                  onPress={hideAlert} 
+                  style={styles.singleAlertButton}
+                >
+                  <Text style={styles.confirmButtonText}>OK</Text>
+                </TouchableOpacity>
+              )}
+            </TouchableOpacity>
           </TouchableOpacity>
         </Modal>
 
@@ -426,7 +499,7 @@ export default function ManageReturnRequestsScreen() {
               </View>
 
               {selectedRequest && (
-                <View style={styles.modalBody}>
+                <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
                   <Text style={styles.requestSummary}>
                     Customer: {selectedRequest.users?.full_name}
                   </Text>
@@ -454,7 +527,7 @@ export default function ManageReturnRequestsScreen() {
                   <View style={styles.modalActions}>
                     <TouchableOpacity 
                       style={[styles.rejectButton, processing && styles.buttonDisabled]}
-                      onPress={() => updateRequestStatus('rejected')}
+                      onPress={() => confirmUpdateRequestStatus('rejected')}
                       disabled={processing}
                     >
                       <FontAwesome5 name="times" size={16} color="#fff" />
@@ -463,16 +536,40 @@ export default function ManageReturnRequestsScreen() {
                     
                     <TouchableOpacity 
                       style={[styles.approveButton, processing && styles.buttonDisabled]}
-                      onPress={() => updateRequestStatus('approved')}
+                      onPress={() => confirmUpdateRequestStatus('approved')}
                       disabled={processing}
                     >
                       <FontAwesome5 name="check" size={16} color="#fff" />
                       <Text style={styles.approveButtonText}>Approve</Text>
                     </TouchableOpacity>
                   </View>
-                </View>
+                </ScrollView>
               )}
             </View>
+          </View>
+        </Modal>
+
+        {/* Image Preview Modal */}
+        <Modal
+          visible={showImagePreview}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={closeImagePreview}
+        >
+          <View style={styles.imagePreviewOverlay}>
+            <TouchableOpacity 
+              style={styles.imagePreviewClose}
+              onPress={closeImagePreview}
+            >
+              <FontAwesome5 name="times" size={24} color="#fff" />
+            </TouchableOpacity>
+            {previewImageUri && (
+              <Image 
+                source={{ uri: previewImageUri }}
+                style={styles.fullImage}
+                resizeMode="contain"
+              />
+            )}
           </View>
         </Modal>
       </View>
@@ -738,6 +835,93 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     lineHeight: 20,
+  },
+  alertButtonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 20,
+    gap: 10,
+  },
+  alertButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  cancelButton: {
+    backgroundColor: '#f5f5f5',
+  },
+  confirmButton: {
+    backgroundColor: '#4CAF50',
+  },
+  cancelButtonText: {
+    color: '#666',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  confirmButtonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  singleAlertButton: {
+    marginTop: 20,
+    alignSelf: 'flex-end',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    backgroundColor: '#4CAF50',
+  },
+  proofImageContainer: {
+    marginTop: 12,
+    padding: 12,
+    backgroundColor: '#f9f9f9',
+    borderRadius: 8,
+  },
+  proofImageLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 8,
+  },
+  proofImageThumbnail: {
+    position: 'relative',
+    width: 120,
+    height: 120,
+    borderRadius: 8,
+    overflow: 'hidden',
+    backgroundColor: '#e0e0e0',
+  },
+  thumbnailImage: {
+    width: '100%',
+    height: '100%',
+  },
+  imageOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    padding: 8,
+    alignItems: 'center',
+  },
+  imagePreviewOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.9)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  imagePreviewClose: {
+    position: 'absolute',
+    top: 40,
+    right: 20,
+    zIndex: 1,
+    padding: 10,
+  },
+  fullImage: {
+    width: '90%',
+    height: '80%',
   },
 });
 

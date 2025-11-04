@@ -158,10 +158,24 @@ export default function HomeScreen() {
           return;
         }
 
-        // Fetch order items for revenue and transaction calculations
+        // Get all order items for the user's products (all time)
         const { data: orderItems, error: orderItemsError } = await supabase
           .from('order_items')
-          .select('id, product_id, order_id, orders!inner(status)')
+          .select(`
+            id,
+            product_id,
+            order_id,
+            quantity,
+            price,
+            created_at,
+            orders!inner (
+              id,
+              created_at,
+              status,
+              user_id,
+              total
+            )
+          `)
           .in('product_id', myProductIds)
           .not('orders.status', 'in', '(declined,cancelled)');
 
@@ -176,20 +190,15 @@ export default function HomeScreen() {
           return;
         }
 
-        const orderIds = Array.from(new Set(orderItems.map((oi: any) => oi.order_id)));
-        let totalRevenue = 0;
+        // Calculate total revenue from order items
+        const totalRevenue = orderItems.reduce((sum: number, item: any) => {
+          const itemRevenue = Number(item.price) * Number(item.quantity);
+          return sum + itemRevenue;
+        }, 0);
         
-        if (orderIds.length > 0) {
-          const { data: orders, error: ordersError } = await supabase
-            .from('orders')
-            .select('id, total, status')
-            .in('id', orderIds)
-            .not('status', 'in', '(declined,cancelled)');
-            
-          if (!ordersError && orders) {
-            totalRevenue = orders.reduce((sum: number, order: any) => sum + (Number(order.total) || 0), 0);
-          }
-        }
+        // Get unique customers from the orders data
+        const uniqueCustomers = new Set(orderItems.map((item: any) => item.orders?.user_id).filter(Boolean));
+        const customerCount = uniqueCustomers.size;
 
         // Update all dashboard data
         setDashboardData(prev => prev.map(card => {
@@ -197,10 +206,11 @@ export default function HomeScreen() {
             case 'Total Product':
               return { ...card, value: productCount.toString() };
             case 'Total Customer':
+              return { ...card, value: customerCount.toString() };
             case 'Total Transaction':
               return { ...card, value: orderItems.length.toString() };
             case 'Total Revenue':
-              return { ...card, value: `₱${totalRevenue.toLocaleString()}` };
+              return { ...card, value: `₱${totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` };
             default:
               return card;
           }

@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { BackHandler, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import AboutUs from '../components/settings-components/AboutUs';
@@ -41,10 +41,9 @@ export default function ProfileScreen() {
 
   const hideAlert = () => {
     setShowAlertModal(false);
-    if (alertAction) {
-      alertAction();
-      setAlertAction(null);
-    }
+    setAlertTitle('');
+    setAlertMessage('');
+    setAlertAction(null);
   };
 
   const { tab } = useLocalSearchParams();
@@ -58,6 +57,16 @@ export default function ProfileScreen() {
       });
     }
   }, [navigation]);
+
+  // Prevent back navigation to login screen
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      // Don't allow back to login - stay on current screen
+      return true;
+    });
+
+    return () => backHandler.remove();
+  }, []);
 
   useEffect(() => {
     if (tab === 'manage-account') {
@@ -290,15 +299,50 @@ export default function ProfileScreen() {
       <BottomNavigation activeTab="profile" />
 
       {/* Custom Alert Modal */}
-      <Modal visible={showAlertModal} transparent animationType="fade" onRequestClose={hideAlert}>
-        <TouchableOpacity style={styles.alertOverlay} activeOpacity={1} onPress={hideAlert}>
-          <View style={styles.alertBox}>
-            <Text style={styles.alertTitle}>{alertTitle}</Text>
-            <Text style={styles.alertMessage}>{alertMessage}</Text>
-            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
-              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
-            </TouchableOpacity>
-          </View>
+      <Modal
+        visible={showAlertModal}
+        transparent
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay}
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.alertBox}>
+              <Text style={styles.alertTitle}>{alertTitle}</Text>
+              <Text style={styles.alertMessage}>{alertMessage}</Text>
+              
+              {alertAction ? (
+                <View style={styles.alertButtonContainer}>
+                  <TouchableOpacity
+                    style={[styles.alertButton, styles.cancelButton]}
+                    onPress={hideAlert}
+                  >
+                    <Text style={styles.cancelButtonText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.alertButton, styles.confirmButton]}
+                    onPress={() => {
+                      hideAlert();
+                      if (alertAction) alertAction();
+                    }}
+                  >
+                    <Text style={styles.confirmButtonText}>Logout</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={[styles.alertButton, styles.confirmButton, styles.singleAlertButton]}
+                  onPress={hideAlert}
+                >
+                  <Text style={styles.confirmButtonText}>OK</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
     </View>
@@ -591,6 +635,39 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     lineHeight: 20,
+    marginBottom: 20,
+  },
+  alertButtonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 12,
+  },
+  alertButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  cancelButton: {
+    backgroundColor: '#f5f5f5',
+  },
+  confirmButton: {
+    backgroundColor: '#f44336',
+  },
+  cancelButtonText: {
+    color: '#666',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  confirmButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  singleAlertButton: {
+    alignSelf: 'flex-end',
+    backgroundColor: '#4CAF50',
   },
 });
 

@@ -4,7 +4,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { useDailyCoins } from '../hooks/useDailyCoins';
@@ -98,6 +98,7 @@ const CheckoutScreen = () => {
   const [alertTitle, setAlertTitle] = useState('');
   const [alertMessage, setAlertMessage] = useState('');
   const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+  const [isProcessingOrder, setIsProcessingOrder] = useState(false);
 
   // Alert helper functions
   const showAlert = (title: string, message: string, action?: () => void) => {
@@ -109,10 +110,7 @@ const CheckoutScreen = () => {
 
   const hideAlert = () => {
     setShowAlertModal(false);
-    if (alertAction) {
-      alertAction();
-      setAlertAction(null);
-    }
+    setAlertAction(null);
   };
   
   // Calculate distance between two coordinates using Haversine formula
@@ -175,7 +173,7 @@ const CheckoutScreen = () => {
   };
 
   // Fetch store locations for all sellers in the order
-  const fetchStoreLocations = async () => {
+  const fetchStoreLocations = useCallback(async () => {
     try {
       let userIds: string[] = [];
       
@@ -221,7 +219,7 @@ const CheckoutScreen = () => {
     } catch (error) {
       console.error('Error fetching store locations:', error);
     }
-  };
+  }, [isBuyNow, buyNowProduct, items]);
   
   const pickEmoneyImage = async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -588,7 +586,7 @@ const CheckoutScreen = () => {
     };
     
     initializeLocation();
-  }, [items, isBuyNow, buyNowProduct]);
+  }, [fetchStoreLocations]);
 
   // Calculate subtotal based on scenario
   const subtotal = isBuyNow ? parseFloat(buyNowSubtotal) : total;
@@ -677,26 +675,38 @@ const CheckoutScreen = () => {
   const finalSubtotal = bagTotal - shipping;
 
   const handlePlaceOrder = async () => {
+    // Prevent double submission
+    if (isProcessingOrder) {
+      console.log('Order already being processed, ignoring duplicate request');
+      return;
+    }
+
     try {
+      setIsProcessingOrder(true);
+      
       // Check if we have items for cart checkout or product for buy now
       if (!isBuyNow && (!items || items.length === 0)) {
         showAlert("No items", "Your cart is empty.");
+        setIsProcessingOrder(false);
         return;
       }
       
       if (isBuyNow && (!buyNowProduct || !productId)) {
         showAlert("Error", "Product information is missing.");
+        setIsProcessingOrder(false);
         return;
       }
 
       const currentUserStr = await AsyncStorage.getItem('currentUser');
       if (!currentUserStr) {
         showAlert("Error", "You must be logged in to place an order.");
+        setIsProcessingOrder(false);
         return;
       }
       const currentUser = JSON.parse(currentUserStr);
       if (!currentUser.id) {
         showAlert("Error", "User info missing. Please log in again.");
+        setIsProcessingOrder(false);
         return;
       }
 
@@ -741,6 +751,7 @@ const CheckoutScreen = () => {
       if (insertError || !orderInsertData) {
         console.error(insertError);
         showAlert("Error", "Failed to place order. Please try again.");
+        setIsProcessingOrder(false);
         return;
       }
 
@@ -763,6 +774,7 @@ const CheckoutScreen = () => {
       for (const item of orderItems) {
         if (!uuidRegex.test(item.product_id)) {
           showAlert("Error", `Product ID ${item.product_id} is not a valid uuid.`);
+          setIsProcessingOrder(false);
           return;
         }
       }
@@ -774,6 +786,7 @@ const CheckoutScreen = () => {
       if (orderItemsError) {
         console.error(orderItemsError);
         showAlert("Error", "Order placed but failed to save items.");
+        setIsProcessingOrder(false);
         return;
       }
 
@@ -911,9 +924,13 @@ const CheckoutScreen = () => {
           voucherDiscount: voucherDiscountAmount.toString(),
         },
       });
+      
+      // Reset processing state after successful navigation
+      setIsProcessingOrder(false);
     } catch (err) {
       console.error(err);
       showAlert("Error", "Something went wrong.");
+      setIsProcessingOrder(false);
     }
   };
 
@@ -1362,8 +1379,14 @@ const CheckoutScreen = () => {
         <Text style={styles.totalText}>
           Total: <Text style={styles.totalValue}>₱{bagTotal.toFixed(2)}</Text>
         </Text>
-        <TouchableOpacity style={styles.placeOrderBtn} onPress={handlePlaceOrder}>
-          <Text style={styles.placeOrderText}>PLACE ORDER</Text>
+        <TouchableOpacity 
+          style={[styles.placeOrderBtn, isProcessingOrder && styles.placeOrderBtnDisabled]} 
+          onPress={handlePlaceOrder}
+          disabled={isProcessingOrder}
+        >
+          <Text style={styles.placeOrderText}>
+            {isProcessingOrder ? 'PROCESSING...' : 'PLACE ORDER'}
+          </Text>
           <FontAwesome5 name="shopping-cart" size={18} color="#fff" style={styles.iconMarginLeft} />
         </TouchableOpacity>
       </View>
@@ -1373,20 +1396,54 @@ const CheckoutScreen = () => {
         visible={showAlertModal}
         transparent
         animationType="fade"
-        onRequestClose={hideAlert}
+        onRequestClose={() => {
+          if (!alertAction) {
+            hideAlert();
+          }
+        }}
       >
         <TouchableOpacity 
           style={styles.alertOverlay}
           activeOpacity={1}
           onPress={hideAlert}
         >
-          <View style={styles.alertBox}>
+          <TouchableOpacity 
+            style={styles.alertBox}
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+          >
             <Text style={styles.alertTitle}>{alertTitle}</Text>
             <Text style={styles.alertMessage}>{alertMessage}</Text>
-            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
-              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
-            </TouchableOpacity>
-          </View>
+            
+            {alertAction ? (
+              <View style={styles.alertButtonContainer}>
+                <TouchableOpacity 
+                  onPress={hideAlert} 
+                  style={[styles.alertButton, styles.cancelButton]}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  onPress={() => {
+                    hideAlert();
+                    if (alertAction) {
+                      alertAction();
+                    }
+                  }} 
+                  style={[styles.alertButton, styles.confirmButton]}
+                >
+                  <Text style={styles.confirmButtonText}>Confirm</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity 
+                onPress={hideAlert} 
+                style={styles.singleAlertButton}
+              >
+                <Text style={styles.confirmButtonText}>OK</Text>
+              </TouchableOpacity>
+            )}
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
     </View>
@@ -1660,6 +1717,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 24,
     paddingVertical: 10,
+  },
+  placeOrderBtnDisabled: {
+    backgroundColor: '#9E9E9E',
+    opacity: 0.6,
   },
   placeOrderText: { 
     color: '#fff', 
@@ -2023,6 +2084,43 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     lineHeight: 20,
+  },
+  alertButtonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 20,
+    gap: 10,
+  },
+  alertButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  cancelButton: {
+    backgroundColor: '#f5f5f5',
+  },
+  confirmButton: {
+    backgroundColor: '#4CAF50',
+  },
+  cancelButtonText: {
+    color: '#666',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  confirmButtonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  singleAlertButton: {
+    marginTop: 20,
+    alignSelf: 'flex-end',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    backgroundColor: '#4CAF50',
   },
 });
 

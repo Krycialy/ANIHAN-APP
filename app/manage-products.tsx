@@ -91,10 +91,7 @@ export default function ManageProductsScreen() {
 
   const hideAlert = () => {
     setShowAlertModal(false);
-    if (alertAction) {
-      alertAction();
-      setAlertAction(null);
-    }
+    setAlertAction(null);
   };
 
   const [cartSuccessFadeAnim] = useState(new Animated.Value(0));
@@ -475,9 +472,15 @@ export default function ManageProductsScreen() {
       }
 
       if (products && products.length > 0) {
+        // Filter out products that belong to the current user's stores
+        const filteredProducts = products.filter(product => {
+          const store = stores.find(s => s.id === product.store_id);
+          return store && store.user_id !== userData?.id;
+        });
+
         // Get ratings for each product by checking order_items -> orders -> reviews
         const productsWithRatings = await Promise.all(
-          products.map(async (product) => {
+          filteredProducts.map(async (product) => {
             try {
               // Get store name
               let storeName = '';
@@ -557,19 +560,11 @@ export default function ManageProductsScreen() {
           })
         );
 
-        // Filter products with ratings (only products that have been reviewed)
-        const productsWithActualRatings = productsWithRatings.filter(p => p.rating !== undefined && p.rating > 0);
+        // Recommended Products: Show any products within 10km (shuffled randomly)
+        const shuffledNearbyProducts = [...productsWithRatings].sort(() => 0.5 - Math.random());
+        setRecommendedProducts(shuffledNearbyProducts.slice(0, 6));
         
-        // If no products with ratings, use all products
-        const productsToShow = productsWithActualRatings.length > 0 ? productsWithActualRatings : productsWithRatings;
-        
-        // Sort by rating (highest first) for recommendations - only show high-rated products
-        const sortedByRating = [...productsToShow].sort((a, b) => (b.rating || 0) - (a.rating || 0));
-        
-        // Get top-rated products for "Recommended Products" section
-        setRecommendedProducts(sortedByRating.slice(0, 6));
-        
-        // You May Also Like: use random products from the entire catalog (NOT location-limited)
+        // You May Also Like: Use random products from anywhere (NOT location-limited)
         const { data: allForSimilar } = await supabase
           .from('my_products')
           .select('id, name, price, image_url, description, category, store_id')
@@ -581,16 +576,32 @@ export default function ManageProductsScreen() {
             const store = stores.find(s => s.id === p.store_id);
             return store && store.user_id !== userData?.id;
           });
-          const mappedSimilar = filteredForSimilar.map(p => ({
-            id: p.id,
-            name: p.name,
-            price: typeof p.price === 'number' ? p.price : parseFloat(p.price) || 0,
-            image_url: p.image_url,
-            description: p.description,
-            category: p.category,
-            rating: undefined,
-            reviewCount: 0,
-          }));
+          const mappedSimilar = await Promise.all(
+            filteredForSimilar.map(async (p) => {
+              // Get store name for similar products
+              let storeName = '';
+              if (p.store_id) {
+                const { data: storeData } = await supabase
+                  .from('store-owner')
+                  .select('store_name')
+                  .eq('id', p.store_id)
+                  .single();
+                storeName = storeData?.store_name || '';
+              }
+              
+              return {
+                id: p.id,
+                name: p.name,
+                price: typeof p.price === 'number' ? p.price : parseFloat(p.price) || 0,
+                image_url: p.image_url,
+                description: p.description,
+                category: p.category,
+                rating: undefined,
+                reviewCount: 0,
+                store_name: storeName,
+              };
+            })
+          );
           const shuffledAllProducts = mappedSimilar.sort(() => 0.5 - Math.random());
           setSimilarProducts(shuffledAllProducts.slice(0, 6));
         } else {
@@ -1021,30 +1032,22 @@ export default function ManageProductsScreen() {
                     )}
                   </View>
 
-                  {selectedProduct.store?.store_name && (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
-                      <FontAwesome5 name="store" size={14} color="#4CAF50" style={{ marginRight: 6 }} />
-                      <Text style={{ fontSize: 14, color: '#666' }}>
-                        Store: <Text style={{ fontWeight: '600', color: '#4CAF50' }}>{selectedProduct.store.store_name}</Text>
-                      </Text>
-                    </View>
-                  )}
-
                   {selectedProduct.discount && selectedProduct.discount !== '0' && (
                     <View style={{ backgroundColor: '#FFEBEE', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, alignSelf: 'flex-start', marginTop: 8 }}>
                       <Text style={{ color: '#f44336', fontWeight: 'bold', fontSize: 14 }}>Discount: {selectedProduct.discount}%</Text>
                     </View>
                   )}
+
+                  {selectedStoreInfo && (
+                    <TouchableOpacity
+                      style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}
+                      onPress={() => router.push({ pathname: '/store-products', params: { storeId: selectedStoreInfo.id, storeName: selectedStoreInfo.name } })}
+                    >
+                      <FontAwesome5 name="store" size={16} color="#4CAF50" />
+                      <Text style={{ marginLeft: 8, color: '#2e7d32', fontWeight: '700' }}>Store: {selectedStoreInfo.name || 'View Store'}</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
-                {selectedStoreInfo && (
-                  <TouchableOpacity
-                    style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}
-                    onPress={() => router.push({ pathname: '/store-products', params: { storeId: selectedStoreInfo.id, storeName: selectedStoreInfo.name } })}
-                  >
-                    <FontAwesome5 name="store" size={16} color="#4CAF50" />
-                    <Text style={{ marginLeft: 8, color: '#2e7d32', fontWeight: '700' }}>Store: {selectedStoreInfo.name || 'View Store'}</Text>
-                  </TouchableOpacity>
-                )}
                 {/* Info rows to mirror store-products */}
                 <View style={{ backgroundColor: '#fff', paddingHorizontal: 18, paddingTop: 10 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
@@ -1401,20 +1404,54 @@ export default function ManageProductsScreen() {
         visible={showAlertModal}
         transparent
         animationType="fade"
-        onRequestClose={hideAlert}
+        onRequestClose={() => {
+          if (!alertAction) {
+            hideAlert();
+          }
+        }}
       >
         <TouchableOpacity 
           style={styles.alertOverlay}
           activeOpacity={1}
           onPress={hideAlert}
         >
-          <View style={styles.alertBox}>
+          <TouchableOpacity 
+            style={styles.alertBox}
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+          >
             <Text style={styles.alertTitle}>{alertTitle}</Text>
             <Text style={styles.alertMessage}>{alertMessage}</Text>
-            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
-              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
-            </TouchableOpacity>
-          </View>
+            
+            {alertAction ? (
+              <View style={styles.alertButtonContainer}>
+                <TouchableOpacity 
+                  onPress={hideAlert} 
+                  style={[styles.alertButton, styles.alertCancelButton]}
+                >
+                  <Text style={styles.alertCancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  onPress={() => {
+                    hideAlert();
+                    if (alertAction) {
+                      alertAction();
+                    }
+                  }} 
+                  style={[styles.alertButton, styles.confirmButton]}
+                >
+                  <Text style={styles.confirmButtonText}>Confirm</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity 
+                onPress={hideAlert} 
+                style={styles.singleAlertButton}
+              >
+                <Text style={styles.confirmButtonText}>OK</Text>
+              </TouchableOpacity>
+            )}
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
 
@@ -2099,6 +2136,43 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     lineHeight: 20,
+  },
+  alertButtonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 20,
+    gap: 10,
+  },
+  alertButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  alertCancelButton: {
+    backgroundColor: '#f5f5f5',
+  },
+  confirmButton: {
+    backgroundColor: '#4CAF50',
+  },
+  alertCancelButtonText: {
+    color: '#666',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  confirmButtonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  singleAlertButton: {
+    marginTop: 20,
+    alignSelf: 'flex-end',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    backgroundColor: '#4CAF50',
   },
 });
 

@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Animated, Image, KeyboardAvoidingView, Modal, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Animated, BackHandler, Image, KeyboardAvoidingView, Modal, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { decryptText } from '../lib/encryptionUtils';
@@ -290,10 +290,7 @@ export default function HomeScreen() {
 
   const hideAlert = () => {
     setShowAlertModal(false);
-    if (alertAction) {
-      alertAction();
-      setAlertAction(null);
-    }
+    setAlertAction(null);
   };
 
   // Helper function to get price unit based on category
@@ -365,6 +362,14 @@ export default function HomeScreen() {
   };
 
   // Check for persistent authentication on app startup
+  // Prevent back navigation to login screen
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      return true; // Block back navigation
+    });
+    return () => backHandler.remove();
+  }, []);
+
   useEffect(() => {
     const checkAuthStatus = async () => {
       try {
@@ -713,17 +718,16 @@ export default function HomeScreen() {
           })
         );
 
-        // Filter products with ratings (only products that have been reviewed)
-        const productsWithActualRatings = productsWithRatings.filter(p => p.rating !== undefined && p.rating > 0);
+        // For "Recommended Products" section: show any products within 10km (location-based)
+        // If we have nearby stores (location available), show products from those stores
+        // Otherwise, show any available products
+        const recommendedList = nearbyStoreIds.length > 0 
+          ? productsWithRatings.filter(p => nearbyStoreIds.includes(p.store_id || ''))
+          : productsWithRatings;
         
-        // If no products with ratings, use all products
-        const productsToShow = productsWithActualRatings.length > 0 ? productsWithActualRatings : productsWithRatings;
-        
-        // Sort by rating (highest first) for recommendations - only show high-rated products
-        const sortedByRating = [...productsToShow].sort((a, b) => (b.rating || 0) - (a.rating || 0));
-        
-        // Get top-rated products for "Recommended Products" section
-        setRecommendedProducts(sortedByRating.slice(0, 6));
+        // Shuffle to show variety, then take first 6
+        const shuffled = [...recommendedList].sort(() => Math.random() - 0.5);
+        setRecommendedProducts(shuffled.slice(0, 6));
         
         // You May Also Like: use random products from the entire catalog (NOT location-limited)
         const { data: allForSimilar } = await supabase
@@ -1603,7 +1607,7 @@ export default function HomeScreen() {
                 style={{ flex: 1, backgroundColor: '#4CAF50', borderRadius: 8, padding: 10, marginLeft: 8, alignItems: 'center' }}
                 onPress={async () => {
                   if (showQuantityModal === 'buyNow') {
-                    // Buy Now logic - Deduct quantity from my_products
+                    // Buy Now logic - Check availability but DON'T deduct quantity yet
                     if (!selectedProduct) return;
                     
                     try {
@@ -1633,22 +1637,7 @@ export default function HomeScreen() {
                         return;
                       }
 
-                      // Deduct the quantity
-                      const newQuantity = currentStock - selectedQuantity;
-                      const { error: updateError } = await supabase
-                        .from('my_products')
-                        .update({ quantity: newQuantity.toString() })
-                        .eq('id', selectedProduct.id);
-
-                      if (updateError) {
-                        console.error('Error updating product quantity:', updateError);
-                        setShowQuantityModal(false);
-                        setCartSuccessMessage('Failed to update product quantity');
-                        setShowCartSuccessModal(true);
-                        showCartSuccessAnimation();
-                        return;
-                      }
-
+                      // DON'T deduct quantity here - it will be deducted in checkout after successful order
                       // Navigate to checkout
                       setShowQuantityModal(false);
                       setShowProductDetail(false);
@@ -1831,10 +1820,43 @@ export default function HomeScreen() {
           activeOpacity={1} 
           onPress={hideAlert}
         >
-          <View style={styles.alertBox}>
+          <TouchableOpacity 
+            style={styles.alertBox}
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+          >
             <Text style={styles.alertTitle}>{alertTitle}</Text>
             <Text style={styles.alertMessage}>{alertMessage}</Text>
-          </View>
+            
+            {alertAction ? (
+              <View style={styles.alertButtonContainer}>
+                <TouchableOpacity 
+                  onPress={hideAlert} 
+                  style={[styles.alertButton, styles.alertCancelButton]}
+                >
+                  <Text style={styles.alertCancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  onPress={() => {
+                    hideAlert();
+                    if (alertAction) {
+                      alertAction();
+                    }
+                  }} 
+                  style={[styles.alertButton, styles.confirmButton]}
+                >
+                  <Text style={styles.confirmButtonText}>Confirm</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity 
+                onPress={hideAlert} 
+                style={styles.singleAlertButton}
+              >
+                <Text style={styles.confirmButtonText}>OK</Text>
+              </TouchableOpacity>
+            )}
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
 
@@ -2824,5 +2846,42 @@ const styles = StyleSheet.create({
     color: '#555',
     lineHeight: 24,
     textAlign: 'center',
+  },
+  alertButtonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 20,
+    gap: 10,
+  },
+  alertButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  alertCancelButton: {
+    backgroundColor: '#f5f5f5',
+  },
+  confirmButton: {
+    backgroundColor: '#4CAF50',
+  },
+  alertCancelButtonText: {
+    color: '#666',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  confirmButtonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  singleAlertButton: {
+    marginTop: 20,
+    alignSelf: 'flex-end',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    backgroundColor: '#4CAF50',
   },
 });

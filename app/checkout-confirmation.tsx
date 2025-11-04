@@ -4,7 +4,7 @@ import * as Print from 'expo-print';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 
 const CheckoutConfirmation = () => {
@@ -71,6 +71,16 @@ const CheckoutConfirmation = () => {
     if (orderId) fetchOrder();
   }, [orderId]);
 
+  // Handle hardware back button on Android
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      router.replace('/home');
+      return true; // Prevent default back behavior
+    });
+
+    return () => backHandler.remove();
+  }, [router]);
+
   if (loading) {
     return (
       <View style={styles.centered}>
@@ -90,7 +100,11 @@ const CheckoutConfirmation = () => {
   return (
     <>
       <View style={styles.confirmContainer}>
-        <AppHeader title="Order Confirmation" showBackButton={false} />
+        <AppHeader 
+          title="Order Confirmation" 
+          showBackButton={true} 
+          onBackPress={() => router.replace('/home')}
+        />
         <View style={styles.confirmContent}>
           <View style={styles.confirmIconCircle}> 
             <FontAwesome5 name="check" size={32} color="#4CAF50" />

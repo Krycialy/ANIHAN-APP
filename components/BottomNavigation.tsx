@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { canAccessSellerFunctions } from '../lib/storeUtils';
+import { canAccessSellerFunctions, checkStoreStatus } from '../lib/storeUtils';
 
 interface NavIconProps {
   name: string;
@@ -51,29 +51,26 @@ export default function BottomNavigation({ activeTab = 'home' }: BottomNavigatio
   };
 
   const handleProfilePress = async () => {
-    const currentUserString = await AsyncStorage.getItem('currentUser');
-    let hasStore = false;
-    let status = null;
-    if (currentUserString) {
-      const currentUser = JSON.parse(currentUserString);
-      hasStore = !!currentUser.hasStore;
-      status = currentUser.storeStatus || null;
-    }
+    console.log('[BottomNav] Profile pressed, checking store status...');
+    // Check latest store status from database
+    const storeStatus = await checkStoreStatus();
+    console.log('[BottomNav] Store status result:', { hasStore: storeStatus.hasStore, status: storeStatus.status });
 
-    if (!hasStore) {
-      // User is NOT a store-owner, show manage-products (normal profile view)
+    if (!storeStatus.hasStore) {
+      // User is NOT registered as store owner - go to manage-products (regular user)
+      console.log('[BottomNav] No store, navigating to manage-products');
       router.push('/manage-products');
       return;
     }
 
-    // User is a store-owner
-    if (status === 'accepted') {
+    // User has a store - check if accepted/approved
+    if (storeStatus.status === 'accepted' || storeStatus.status === 'approved') {
+      // Store is accepted/approved - go to sellers-manageproducts
+      console.log('[BottomNav] Store accepted/approved, navigating to sellers-manageproducts');
       router.push('/sellers-manageproducts');
-    } else if (status === 'pending' || status === 'declined') {
-      // Show manage-products, but seller functions are blocked elsewhere
-      router.push('/manage-products');
     } else {
-      // Fallback: show manage-products
+      // Store is pending or declined - go to manage-products
+      console.log('[BottomNav] Store status:', storeStatus.status, ', navigating to manage-products');
       router.push('/manage-products');
     }
   };

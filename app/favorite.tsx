@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
+import { router } from 'expo-router';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { supabase } from '../lib/supabase';
 
@@ -103,6 +104,38 @@ export default function FavoriteScreen() {
     fetchFavorites();
   }, []);
 
+  const handleProductPress = async (productId: string) => {
+    try {
+      // Get the store ID for this product
+      const { data: productData, error } = await supabase
+        .from('my_products')
+        .select(`
+          store_id,
+          store:"store-owner"!store_id(id, store_name)
+        `)
+        .eq('id', productId)
+        .single();
+
+      if (error || !productData) {
+        console.error('Error fetching product store:', error);
+        return;
+      }
+
+      // Navigate to store-products page with the product's store
+      const storeData = Array.isArray(productData.store) ? productData.store[0] : productData.store;
+      router.push({
+        pathname: '/store-products',
+        params: {
+          storeId: productData.store_id,
+          storeName: storeData?.store_name || 'Store',
+          productId: productId, // Pass productId to auto-open the product detail
+        },
+      });
+    } catch (error) {
+      console.error('Error navigating to product:', error);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <AppHeader title="Favorites" />
@@ -121,7 +154,12 @@ export default function FavoriteScreen() {
               </View>
             ) : (
               favorites.map((product) => (
-                <View key={product.id} style={styles.productCard}>
+                <TouchableOpacity 
+                  key={product.id} 
+                  style={styles.productCard}
+                  onPress={() => handleProductPress(product.id)}
+                  activeOpacity={0.7}
+                >
                   <View style={styles.productImageWrap}>
                     {product.image ? (
                       <Image source={{ uri: product.image }} style={styles.productImageStyled} />
@@ -136,7 +174,7 @@ export default function FavoriteScreen() {
                       ₱{typeof product.price === 'number' && !isNaN(product.price) ? product.price.toFixed(2) : '99.99'}
                     </Text>
                   </View>
-                </View>
+                </TouchableOpacity>
               ))
             )}
           </View>

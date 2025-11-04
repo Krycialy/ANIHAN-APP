@@ -1,19 +1,21 @@
 import { FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-    FlatList,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  FlatList,
+  Image,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -50,6 +52,7 @@ interface Order {
     status: string;
     created_at: string;
     refund_amount: number;
+    proof_image?: string;
   };
 }
 
@@ -57,6 +60,7 @@ interface ReturnRequest {
   order_id: string;
   reason: string;
   refund_amount: number;
+  proof_image?: string;
 }
 
 export default function ReturnRefundScreen() {
@@ -69,6 +73,7 @@ export default function ReturnRefundScreen() {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [returnReason, setReturnReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [proofImage, setProofImage] = useState<string | null>(null);
 
   // Alert modal states
   const [showAlertModal, setShowAlertModal] = useState(false);
@@ -86,10 +91,7 @@ export default function ReturnRefundScreen() {
 
   const hideAlert = () => {
     setShowAlertModal(false);
-    if (alertAction) {
-      alertAction();
-      setAlertAction(null);
-    }
+    setAlertAction(null);
   };
 
   useEffect(() => {
@@ -232,7 +234,38 @@ export default function ReturnRefundScreen() {
   const handleReturnRequest = (order: Order) => {
     setSelectedOrder(order);
     setReturnReason('');
+    setProofImage(null);
     setShowReturnModal(true);
+  };
+
+  const pickImage = async () => {
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      
+      if (status !== 'granted') {
+        showAlert('Permission Required', 'Please grant permission to access your photos.');
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.5, // Reduce quality to keep file size manageable
+        base64: true,
+      });
+
+      if (!result.canceled && result.assets[0].base64) {
+        setProofImage(result.assets[0].base64);
+      }
+    } catch (error) {
+      console.error('Error picking image:', error);
+      showAlert('Error', 'Failed to pick image. Please try again.');
+    }
+  };
+
+  const removeImage = () => {
+    setProofImage(null);
   };
 
   const submitReturnRequest = async () => {
@@ -241,10 +274,15 @@ export default function ReturnRefundScreen() {
       return;
     }
 
+    if (!proofImage) {
+      showAlert('Error', 'Please upload a proof image for your return/refund request');
+      return;
+    }
+
     try {
       setSubmitting(true);
 
-      // Create return request
+      // Create return request with proof image
       const { error } = await supabase
         .from('return_requests')
         .insert({
@@ -253,6 +291,7 @@ export default function ReturnRefundScreen() {
           reason: returnReason.trim(),
           status: 'pending',
           refund_amount: selectedOrder.total,
+          proof_image: proofImage,
           created_at: new Date().toISOString()
         });
 
@@ -449,13 +488,43 @@ export default function ReturnRefundScreen() {
           activeOpacity={1}
           onPress={hideAlert}
         >
-          <View style={styles.alertBox}>
+          <TouchableOpacity 
+            style={styles.alertBox}
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+          >
             <Text style={styles.alertTitle}>{alertTitle}</Text>
             <Text style={styles.alertMessage}>{alertMessage}</Text>
-            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
-              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
-            </TouchableOpacity>
-          </View>
+            
+            {alertAction ? (
+              <View style={styles.alertButtonContainer}>
+                <TouchableOpacity 
+                  onPress={hideAlert} 
+                  style={[styles.alertButton, styles.cancelButton]}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  onPress={() => {
+                    hideAlert();
+                    if (alertAction) {
+                      alertAction();
+                    }
+                  }} 
+                  style={[styles.alertButton, styles.confirmButton]}
+                >
+                  <Text style={styles.confirmButtonText}>Confirm</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity 
+                onPress={hideAlert} 
+                style={styles.singleAlertButton}
+              >
+                <Text style={styles.confirmButtonText}>OK</Text>
+              </TouchableOpacity>
+            )}
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
 
@@ -479,7 +548,7 @@ export default function ReturnRefundScreen() {
             </View>
 
             {selectedOrder && (
-              <View style={styles.modalBody}>
+              <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
                 <Text style={styles.orderSummaryTitle}>Order Summary</Text>
                 <Text style={styles.orderSummaryText}>
                   Order #{selectedOrder.id.slice(-8).toUpperCase()}
@@ -498,6 +567,33 @@ export default function ReturnRefundScreen() {
                   numberOfLines={4}
                   textAlignVertical="top"
                 />
+
+                <Text style={styles.proofLabel}>Proof Image *</Text>
+                {proofImage ? (
+                  <View style={styles.imagePreviewContainer}>
+                    <Image 
+                      source={{ uri: `data:image/jpeg;base64,${proofImage}` }} 
+                      style={styles.imagePreview}
+                    />
+                    <TouchableOpacity 
+                      style={styles.removeImageButton}
+                      onPress={removeImage}
+                    >
+                      <FontAwesome5 name="times-circle" size={24} color="#F44336" />
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <TouchableOpacity 
+                    style={styles.uploadButton}
+                    onPress={pickImage}
+                  >
+                    <FontAwesome5 name="camera" size={32} color="#4CAF50" />
+                    <Text style={styles.uploadButtonText}>Upload Proof Image</Text>
+                    <Text style={styles.uploadButtonSubtext}>
+                      (Photo of damaged item, receipt, etc.)
+                    </Text>
+                  </TouchableOpacity>
+                )}
 
                 <Text style={styles.noteText}>
                   Note: Your request will be reviewed and you will be notified of the decision within 3-5 business days.
@@ -521,7 +617,7 @@ export default function ReturnRefundScreen() {
                     </Text>
                   </TouchableOpacity>
                 </View>
-              </View>
+              </ScrollView>
             )}
           </View>
         </View>
@@ -763,6 +859,60 @@ const styles = StyleSheet.create({
     minHeight: 100,
     textAlignVertical: 'top',
   },
+  proofLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
+    marginTop: 20,
+    marginBottom: 8,
+  },
+  uploadButton: {
+    borderWidth: 2,
+    borderColor: '#4CAF50',
+    borderStyle: 'dashed',
+    borderRadius: 8,
+    padding: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f9f9f9',
+  },
+  uploadButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#4CAF50',
+    marginTop: 12,
+  },
+  uploadButtonSubtext: {
+    fontSize: 12,
+    color: '#999',
+    marginTop: 4,
+  },
+  imagePreviewContainer: {
+    position: 'relative',
+    width: '100%',
+    height: 200,
+    borderRadius: 8,
+    overflow: 'hidden',
+    backgroundColor: '#f0f0f0',
+  },
+  imagePreview: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  removeImageButton: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
   noteText: {
     fontSize: 12,
     color: '#999',
@@ -824,6 +974,35 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     lineHeight: 20,
+  },
+  alertButtonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 20,
+    gap: 10,
+  },
+  alertButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  confirmButton: {
+    backgroundColor: '#4CAF50',
+  },
+  confirmButtonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  singleAlertButton: {
+    marginTop: 20,
+    alignSelf: 'flex-end',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    backgroundColor: '#4CAF50',
   },
 });
 

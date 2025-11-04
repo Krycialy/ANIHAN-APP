@@ -93,10 +93,7 @@ export default function MyStoreScreen() {
 
   const hideAlert = () => {
     setShowAlertModal(false);
-    if (alertAction) {
-      alertAction();
-      setAlertAction(null);
-    }
+    setAlertAction(null);
   };
   
   // Helper function to convert image to base64
@@ -851,20 +848,57 @@ export default function MyStoreScreen() {
         visible={showAlertModal}
         transparent
         animationType="fade"
-        onRequestClose={hideAlert}
+        onRequestClose={() => {
+          if (!alertAction) {
+            hideAlert();
+          }
+        }}
       >
         <TouchableOpacity 
           style={styles.alertOverlay}
           activeOpacity={1}
           onPress={hideAlert}
         >
-          <View style={styles.alertBox}>
-            <Text style={styles.alertTitle}>{alertTitle}</Text>
-            <Text style={styles.alertMessage}>{alertMessage}</Text>
-            <TouchableOpacity onPress={hideAlert} style={{ marginTop: 20, alignSelf: 'flex-end' }}>
-              <Text style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: 16 }}>OK</Text>
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.alertBox}>
+              <Text style={styles.alertTitle}>{alertTitle}</Text>
+              <Text style={styles.alertMessage}>{alertMessage}</Text>
+              
+              {alertAction ? (
+                // Show Cancel and Delete buttons for confirmation dialogs
+                <View style={styles.alertButtonContainer}>
+                  <TouchableOpacity 
+                    onPress={() => {
+                      setShowAlertModal(false);
+                      setAlertAction(null);
+                    }} 
+                    style={[styles.alertButton, styles.cancelButton]}
+                  >
+                    <Text style={styles.cancelButtonText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity 
+                    onPress={() => {
+                      setShowAlertModal(false);
+                      if (alertAction) {
+                        alertAction();
+                        setAlertAction(null);
+                      }
+                    }} 
+                    style={[styles.alertButton, styles.confirmButton]}
+                  >
+                    <Text style={styles.confirmButtonText}>
+                      {alertTitle === 'Delete Product' || alertTitle === 'Cannot Delete' ? 'OK' : 'OK'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                // Show single OK button for informational alerts
+                <TouchableOpacity onPress={hideAlert} style={styles.singleAlertButton}>
+                  <Text style={styles.confirmButtonText}>OK</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
     </View>
@@ -1228,6 +1262,40 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     lineHeight: 20,
+    marginBottom: 20,
+  },
+  alertButtonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 12,
+  },
+  alertButton: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 8,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  cancelButton: {
+    backgroundColor: '#f5f5f5',
+  },
+  confirmButton: {
+    backgroundColor: '#4CAF50',
+  },
+  cancelButtonText: {
+    color: '#666',
+    fontWeight: '600',
+    fontSize: 16,
+  },
+  confirmButtonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 16,
+  },
+  singleAlertButton: {
+    alignSelf: 'flex-end',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
   },
 });
 

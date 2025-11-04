@@ -67,20 +67,20 @@ export default function NotificationScreen() {
               created_at: storeData.created_at || new Date().toISOString(),
               message: `Your store "${storeData.store_name}" registration is pending approval by the admin.`,
             });
-          } else if (storeData.status === 'accepted') {
+          } else if (storeData.status === 'accepted' || storeData.status === 'approved') {
             storeNotif.push({
               id: 'store-accepted',
               type: 'store-approval',
-              status: 'accepted',
+              status: storeData.status,
               store_name: storeData.store_name,
               created_at: storeData.updated_at || storeData.created_at || new Date().toISOString(),
               message: `Your store "${storeData.store_name}" has been approved! You can now access seller functions.`,
             });
-          } else if (storeData.status === 'declined') {
+          } else if (storeData.status === 'declined' || storeData.status === 'rejected') {
             storeNotif.push({
               id: 'store-declined',
               type: 'store-approval',
-              status: 'declined',
+              status: storeData.status,
               store_name: storeData.store_name,
               created_at: storeData.updated_at || storeData.created_at || new Date().toISOString(),
               message: `Your store "${storeData.store_name}" registration has been declined. Please contact support for more information.`,
@@ -287,10 +287,10 @@ export default function NotificationScreen() {
                 <View style={styles.avatarContainer}>
                   <Ionicons 
                     name={notif.status === 'pending' ? 'time-outline' : 
-                          notif.status === 'accepted' ? 'checkmark-circle' : 'close-circle'} 
+                          (notif.status === 'accepted' || notif.status === 'approved') ? 'checkmark-circle' : 'close-circle'} 
                     size={48} 
                     color={notif.status === 'pending' ? '#FF9800' : 
-                           notif.status === 'accepted' ? '#4CAF50' : '#F44336'} 
+                           (notif.status === 'accepted' || notif.status === 'approved') ? '#4CAF50' : '#F44336'} 
                   />
                 </View>
                 <View style={{ flex: 1 }}>
@@ -302,10 +302,10 @@ export default function NotificationScreen() {
                   {notif.status === 'pending' && (
                     <Text style={styles.pendingText}>Pending Admin Approval</Text>
                   )}
-                  {notif.status === 'accepted' && (
+                  {(notif.status === 'accepted' || notif.status === 'approved') && (
                     <Text style={styles.acceptedText}>Approved</Text>
                   )}
-                  {notif.status === 'declined' && (
+                  {(notif.status === 'declined' || notif.status === 'rejected') && (
                     <Text style={styles.deniedText}>Declined</Text>
                   )}
                 </View>

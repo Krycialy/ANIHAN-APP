@@ -5,6 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import { router } from 'expo-router';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { Animated, Dimensions, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { WebView } from 'react-native-webview';
@@ -49,7 +50,7 @@ export default function StoreRegistrationScreen() {
   const [longitude, setLongitude] = useState('');
   const [cropsType, setCropsType] = useState('');
   const [landSize, setLandSize] = useState('');
-  const [landSizeUnit, setLandSizeUnit] = useState('square_meter');
+  const [landSizeUnit, setLandSizeUnit] = useState('square meter');
   const [showLandSizeUnitDropdown, setShowLandSizeUnitDropdown] = useState(false);
   const [soilType, setSoilType] = useState('');
   const [showSoilDropdown, setShowSoilDropdown] = useState(false);
@@ -87,10 +88,7 @@ export default function StoreRegistrationScreen() {
 
   const hideAlert = () => {
     setShowAlertModal(false);
-    if (alertAction) {
-      alertAction();
-      setAlertAction(null);
-    }
+    setAlertAction(null);
   };
 
   const createInteractiveMap = async () => {
@@ -326,7 +324,7 @@ export default function StoreRegistrationScreen() {
 
       // Launch image picker
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [4, 3],
         quality: 0.7,
@@ -492,7 +490,7 @@ export default function StoreRegistrationScreen() {
       showAlert(
         'Registration Submitted!', 
         'Your store registration has been submitted and is pending approval. You will be notified once your store is approved.\n\nNote: You cannot access seller functions until your store is approved.',
-        () => navigation.navigate('profile' as never)
+        () => router.replace('/home')
       );
 
     } catch (error) {
@@ -600,7 +598,7 @@ export default function StoreRegistrationScreen() {
                 style={[styles.inputWithIconText, { fontSize: 14 }]}
                 placeholder="Unit"
                 placeholderTextColor="#000"
-                value={landSizeUnit === 'square_meter' ? 'Square Meter' : landSizeUnit === 'hectare' ? 'Hectare' : 'Meter'}
+                value={landSizeUnit === 'square meter' ? 'Square Meter' : landSizeUnit === 'hectare' ? 'Hectare' : 'Meter'}
                 editable={false}
                 pointerEvents="none"
               />
@@ -611,7 +609,7 @@ export default function StoreRegistrationScreen() {
             <View style={{ backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#e0e0e0', marginBottom: 16 }}>
               {[
                 { value: 'hectare', label: 'Hectare' },
-                { value: 'square_meter', label: 'Square Meter' },
+                { value: 'square meter', label: 'Square Meter' },
                 { value: 'meter', label: 'Meter' }
               ].map((unit) => (
                 <TouchableOpacity
@@ -968,7 +966,7 @@ export default function StoreRegistrationScreen() {
       >
         <View style={styles.termsModalOverlay}>
           <TouchableOpacity 
-            style={StyleSheet.absoluteFill}
+            style={styles.modalBackdrop}
             activeOpacity={1} 
             onPress={() => setShowTermsModal(false)}
           />
@@ -981,12 +979,13 @@ export default function StoreRegistrationScreen() {
               >
                 <FontAwesome5 name="times" size={20} color="#666" />
               </TouchableOpacity>
-          </View>
-          <ScrollView 
-            style={styles.termsModalContent} 
-            showsVerticalScrollIndicator={true}
-            contentContainerStyle={{ paddingBottom: 20 }}
-          >
+            </View>
+            <ScrollView 
+              style={styles.termsModalContent} 
+              showsVerticalScrollIndicator={true}
+              contentContainerStyle={{ paddingBottom: 20 }}
+              nestedScrollEnabled={true}
+            >
               <Text style={styles.termsModalText}>
                 <Text style={styles.boldText}>Welcome to Anihan v2.0!</Text>{'\n\n'}
                 
@@ -1068,17 +1067,54 @@ export default function StoreRegistrationScreen() {
         transparent={true}
         animationType="fade"
         statusBarTranslucent={true}
-        onRequestClose={hideAlert}
+        onRequestClose={() => {
+          if (!alertAction) {
+            hideAlert();
+          }
+        }}
       >
         <TouchableOpacity 
           style={styles.alertOverlay} 
           activeOpacity={1} 
           onPress={hideAlert}
         >
-          <View style={styles.alertBox}>
+          <TouchableOpacity 
+            style={styles.alertBox}
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+          >
             <Text style={styles.alertTitle}>{alertTitle}</Text>
             <Text style={styles.alertMessage}>{alertMessage}</Text>
-          </View>
+            
+            {alertAction ? (
+              <View style={styles.alertButtonContainer}>
+                <TouchableOpacity 
+                  onPress={hideAlert} 
+                  style={[styles.alertButton, styles.cancelButton]}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  onPress={() => {
+                    hideAlert();
+                    if (alertAction) {
+                      alertAction();
+                    }
+                  }} 
+                  style={[styles.alertButton, styles.confirmButton]}
+                >
+                  <Text style={styles.confirmButtonText}>Confirm</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity 
+                onPress={hideAlert} 
+                style={styles.singleAlertButton}
+              >
+                <Text style={styles.confirmButtonText}>OK</Text>
+              </TouchableOpacity>
+            )}
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
     </KeyboardAvoidingView>
@@ -1644,6 +1680,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  modalBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
   termsModal: {
     backgroundColor: '#FFF',
     borderRadius: 16,
@@ -1655,6 +1698,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 12,
     elevation: 8,
+    overflow: 'hidden',
   },
   termsModalHeader: {
     flexDirection: 'row',
@@ -1717,5 +1761,42 @@ const styles = StyleSheet.create({
     color: '#555',
     lineHeight: 24,
     textAlign: 'center',
+  },
+  alertButtonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 20,
+    gap: 10,
+  },
+  alertButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  cancelButton: {
+    backgroundColor: '#f5f5f5',
+  },
+  confirmButton: {
+    backgroundColor: '#4CAF50',
+  },
+  cancelButtonText: {
+    color: '#666',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  confirmButtonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  singleAlertButton: {
+    marginTop: 20,
+    alignSelf: 'flex-end',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    backgroundColor: '#4CAF50',
   },
 });

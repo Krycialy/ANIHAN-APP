@@ -64,7 +64,9 @@ export default function RegisterScreen() {
     'Tysan': ['Bukal', 'Dagatan', 'Guinhawa', 'Laurel', 'Mabayabas', 'Mahanadiong', 'Mapulo', 'Mataas na lupa', 'Pag-Asa', 'Panghayaan', 'Sto Niño'],
   };
 
-  const [fullName, setFullName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [middleName, setMiddleName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [address, setAddress] = useState('');
   const [municipality, setMunicipality] = useState('');
   const [barangay, setBarangay] = useState('');
@@ -116,10 +118,7 @@ export default function RegisterScreen() {
 
   const hideAlert = () => {
     setShowAlertModal(false);
-    if (alertAction) {
-      alertAction();
-      setAlertAction(null);
-    }
+    setAlertAction(null);
   };
 
   // Check password strength
@@ -337,8 +336,12 @@ export default function RegisterScreen() {
   }, [navigation]);
 
   const validateForm = () => {
-  if (!fullName.trim()) {
-      showAlert('Error', 'Please enter your full name');
+    if (!firstName.trim()) {
+      showAlert('Error', 'Please enter your first name');
+      return false;
+    }
+    if (!lastName.trim()) {
+      showAlert('Error', 'Please enter your last name');
       return false;
     }
     if (!municipality) {
@@ -425,6 +428,8 @@ export default function RegisterScreen() {
     setIsLoading(true);
     
     try {
+      // Combine names into full_name for database storage
+      const fullName = `${firstName.trim()} ${middleName.trim() ? middleName.trim() + ' ' : ''}${lastName.trim()}`.trim();
       // Only check for existing email if email is provided and not empty
       if (emailAddress.trim() !== '') {
         const { data: existingUserByEmail, error: emailCheckError } = await supabase
@@ -510,13 +515,16 @@ export default function RegisterScreen() {
         // Don't block registration if push notifications fail
       }
 
-      setFullName('');
-  setPhoneNumber('');
-  setEmailAddress('');
-  setPassword('');
-  setConfirmPassword('');
-  setMunicipality('');
-  setAddress('');
+      setFirstName('');
+      setMiddleName('');
+      setLastName('');
+      setPhoneNumber('');
+      setEmailAddress('');
+      setPassword('');
+      setConfirmPassword('');
+      setMunicipality('');
+      setBarangay('');
+      setAddress('');
 
       setShowSuccessModal(true);
       
@@ -603,14 +611,43 @@ export default function RegisterScreen() {
           </View>
         )}
 
-        <TextInput
-          style={styles.input}
-          placeholder="Full Name"
-          placeholderTextColor="#999"
-          value={fullName}
-          onChangeText={setFullName}
-          autoCapitalize="words"
-        />
+        <View style={styles.nameFieldsContainer}>
+          <View style={styles.nameField}>
+            <Text style={styles.nameLabel}>First Name *</Text>
+            <TextInput
+              style={styles.nameInput}
+              placeholder="First Name"
+              placeholderTextColor="#999"
+              value={firstName}
+              onChangeText={setFirstName}
+              autoCapitalize="words"
+            />
+          </View>
+
+          <View style={styles.nameField}>
+            <Text style={styles.nameLabel}>Middle Name</Text>
+            <TextInput
+              style={styles.nameInput}
+              placeholder="Middle Name (Optional)"
+              placeholderTextColor="#999"
+              value={middleName}
+              onChangeText={setMiddleName}
+              autoCapitalize="words"
+            />
+          </View>
+
+          <View style={styles.nameField}>
+            <Text style={styles.nameLabel}>Last Name *</Text>
+            <TextInput
+              style={styles.nameInput}
+              placeholder="Last Name"
+              placeholderTextColor="#999"
+              value={lastName}
+              onChangeText={setLastName}
+              autoCapitalize="words"
+            />
+          </View>
+        </View>
         
         <TextInput
           style={styles.input}
@@ -878,26 +915,27 @@ export default function RegisterScreen() {
         statusBarTranslucent={true}
         onRequestClose={() => setShowTermsModal(false)}
       >
-        <TouchableOpacity 
-          style={styles.modalOverlay} 
-          activeOpacity={1} 
-          onPress={() => setShowTermsModal(false)}
-        >
-          <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.termsModal}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Terms of Conditions</Text>
-                <TouchableOpacity 
-                  onPress={() => setShowTermsModal(false)}
-                  style={styles.closeButton}
-                >
-                  <FontAwesome name="times" size={20} color="#666" />
-                </TouchableOpacity>
+        <View style={styles.modalOverlay}>
+          <TouchableOpacity 
+            style={styles.modalBackdrop} 
+            activeOpacity={1} 
+            onPress={() => setShowTermsModal(false)}
+          />
+          <View style={styles.termsModal}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Terms of Conditions</Text>
+              <TouchableOpacity 
+                onPress={() => setShowTermsModal(false)}
+                style={styles.closeButton}
+              >
+                <FontAwesome name="times" size={20} color="#666" />
+              </TouchableOpacity>
             </View>
             <ScrollView 
               style={styles.modalContent} 
               showsVerticalScrollIndicator={true}
               contentContainerStyle={{ paddingBottom: 20 }}
+              nestedScrollEnabled={true}
             >
               <Text style={styles.termsText}>
                 <Text style={styles.boldText}>Welcome to Anihan v2.0!</Text>{'\n\n'}
@@ -968,9 +1006,8 @@ export default function RegisterScreen() {
                 Upon termination, your right to use the Application will cease immediately.
               </Text>
             </ScrollView>
-            </View>
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
 
       {/* Privacy Policy Modal */}
@@ -981,27 +1018,28 @@ export default function RegisterScreen() {
         statusBarTranslucent={true}
         onRequestClose={() => setShowPrivacyModal(false)}
       >
-        <TouchableOpacity 
-          style={styles.modalOverlay} 
-          activeOpacity={1} 
-          onPress={() => setShowPrivacyModal(false)}
-        >
-          <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.termsModal}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Data Privacy Policy</Text>
-                <TouchableOpacity 
-                  onPress={() => setShowPrivacyModal(false)}
-                  style={styles.closeButton}
-                >
-                  <FontAwesome name="times" size={20} color="#666" />
-                </TouchableOpacity>
-              </View>
-              <ScrollView 
-                style={styles.modalContent} 
-                showsVerticalScrollIndicator={true}
-                contentContainerStyle={{ paddingBottom: 20 }}
+        <View style={styles.modalOverlay}>
+          <TouchableOpacity 
+            style={styles.modalBackdrop} 
+            activeOpacity={1} 
+            onPress={() => setShowPrivacyModal(false)}
+          />
+          <View style={styles.termsModal}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Data Privacy Policy</Text>
+              <TouchableOpacity 
+                onPress={() => setShowPrivacyModal(false)}
+                style={styles.closeButton}
               >
+                <FontAwesome name="times" size={20} color="#666" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView 
+              style={styles.modalContent} 
+              showsVerticalScrollIndicator={true}
+              contentContainerStyle={{ paddingBottom: 20 }}
+              nestedScrollEnabled={true}
+            >
                 <Text style={styles.termsText}>
                 Your Privacy Matters to Us{'\n\n'}
                 
@@ -1033,9 +1071,8 @@ export default function RegisterScreen() {
                 By using Anihan App, you consent to this privacy policy.
               </Text>
             </ScrollView>
-            </View>
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
 
       <Modal
@@ -1301,17 +1338,54 @@ export default function RegisterScreen() {
         transparent={true}
         animationType="fade"
         statusBarTranslucent={true}
-        onRequestClose={hideAlert}
+        onRequestClose={() => {
+          if (!alertAction) {
+            hideAlert();
+          }
+        }}
       >
         <TouchableOpacity 
           style={styles.alertOverlay} 
           activeOpacity={1} 
           onPress={hideAlert}
         >
-          <View style={styles.alertBox}>
+          <TouchableOpacity 
+            style={styles.alertBox}
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+          >
             <Text style={styles.alertTitle}>{alertTitle}</Text>
             <Text style={styles.alertMessage}>{alertMessage}</Text>
-          </View>
+            
+            {alertAction ? (
+              <View style={styles.alertButtonContainer}>
+                <TouchableOpacity 
+                  onPress={hideAlert} 
+                  style={[styles.alertButton, styles.cancelButton]}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  onPress={() => {
+                    hideAlert();
+                    if (alertAction) {
+                      alertAction();
+                    }
+                  }} 
+                  style={[styles.alertButton, styles.confirmButton]}
+                >
+                  <Text style={styles.confirmButtonText}>Confirm</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity 
+                onPress={hideAlert} 
+                style={styles.singleAlertButton}
+              >
+                <Text style={styles.confirmButtonText}>OK</Text>
+              </TouchableOpacity>
+            )}
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
       </ScrollView>
@@ -1349,6 +1423,29 @@ const styles = StyleSheet.create({
   },
   inputContainer: {
     marginBottom: screenHeight * 0.015,
+  },
+  nameFieldsContainer: {
+    marginBottom: screenHeight * 0.02,
+  },
+  nameField: {
+    marginBottom: screenHeight * 0.015,
+  },
+  nameLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#555',
+    marginBottom: 8,
+    marginLeft: 2,
+  },
+  nameInput: {
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: 10,
+    paddingHorizontal: screenWidth * 0.035,
+    paddingVertical: screenHeight * 0.015,
+    fontSize: Math.min(15, screenWidth * 0.04),
+    backgroundColor: '#fff',
+    minHeight: Math.max(48, screenHeight * 0.06),
   },
   inputGroup: {
     marginBottom: screenHeight * 0.02,
@@ -1502,6 +1599,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
   },
+  modalBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
   successModal: {
     backgroundColor: '#fff',
     borderRadius: 18,
@@ -1596,6 +1700,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 12,
     elevation: 8,
+    overflow: 'hidden',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1770,6 +1875,43 @@ const styles = StyleSheet.create({
     color: '#555',
     lineHeight: 24,
     textAlign: 'center',
+  },
+  alertButtonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 20,
+    gap: 10,
+  },
+  alertButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  cancelButton: {
+    backgroundColor: '#f5f5f5',
+  },
+  confirmButton: {
+    backgroundColor: '#4CAF50',
+  },
+  cancelButtonText: {
+    color: '#666',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  confirmButtonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  singleAlertButton: {
+    marginTop: 20,
+    alignSelf: 'flex-end',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    backgroundColor: '#4CAF50',
   },
   mapButton: {
     flexDirection: 'row',

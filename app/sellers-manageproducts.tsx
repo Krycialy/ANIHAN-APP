@@ -4,7 +4,7 @@ import { Picker } from '@react-native-picker/picker';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Dimensions, FlatList, Image, Modal, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Dimensions, FlatList, Image, Modal, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import SellerProtectedScreen from '../components/SellerProtectedScreen';
@@ -128,6 +128,21 @@ export default function SellersProfileScreen() {
   });
   const [refreshing, setRefreshing] = useState(false);
 
+  // Alert Modal State
+  const [alertVisible, setAlertVisible] = useState(false);
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertAction, setAlertAction] = useState<(() => void) | null>(null);
+
+  // Decline Order State
+  const [orderToDecline, setOrderToDecline] = useState<string | null>(null);
+  
+  // Claim Order State
+  const [orderToClaim, setOrderToClaim] = useState<string | null>(null);
+  
+  // Mark as Delivered State
+  const [orderToDeliver, setOrderToDeliver] = useState<string | null>(null);
+
 
   useEffect(() => {
     if (navigation && navigation.setOptions) {
@@ -151,12 +166,27 @@ export default function SellersProfileScreen() {
     }, [])
   );
 
+  // Alert Modal Helper Functions
+  const showAlert = (title: string, message: string, action?: () => void) => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertAction(action ? () => action : null);
+    setAlertVisible(true);
+  };
+
+  const hideAlert = () => {
+    setAlertVisible(false);
+    setAlertTitle('');
+    setAlertMessage('');
+    setAlertAction(null);
+  };
+
   const loadUserData = async () => {
     try {
       const currentUserString = await AsyncStorage.getItem('currentUser');
       
       if (!currentUserString) {
-        Alert.alert('Error', 'You must be logged in to view profile');
+        showAlert('Error', 'You must be logged in to view profile');
         return;
       }
 
@@ -562,7 +592,7 @@ export default function SellersProfileScreen() {
 
   const handleProductPress = (productId: string) => {
     // Navigate to product details or show product info
-    Alert.alert('Product Details', `Product ID: ${productId}\nThis will open product details screen.`);
+    showAlert('Product Details', `Product ID: ${productId}\nThis will open product details screen.`);
   };
 
 
@@ -573,7 +603,7 @@ export default function SellersProfileScreen() {
     // Find the order to get order details
     const order = customerOrders.find(o => o.id === orderId);
     if (!order) {
-      Alert.alert('Error', 'Order not found');
+      showAlert('Error', 'Order not found');
       return;
     }
 
@@ -588,7 +618,7 @@ export default function SellersProfileScreen() {
 
     // Validate rider selection
     if (!selectedRiderId) {
-      Alert.alert('Error', 'Please select a rider for delivery');
+      showAlert('Error', 'Please select a rider for delivery');
       return;
     }
 
@@ -603,43 +633,43 @@ export default function SellersProfileScreen() {
 
       if (error) {
         console.error('Error updating order status:', error);
-        Alert.alert('Error', 'Failed to update order status');
+        showAlert('Error', 'Failed to update order status');
         return;
       }
 
       const selectedRider = riders.find(r => r.id === selectedRiderId);
       setShowDeliveryModal(false);
-      Alert.alert('Success', `Order assigned to rider: ${selectedRider?.name || 'Unknown'}`);
+      showAlert('Success', `Order assigned to rider: ${selectedRider?.name || 'Unknown'}`);
       loadCustomerOrders(); // Refresh the orders
     } catch (error) {
       console.error('Error shipping order:', error);
-      Alert.alert('Error', 'An error occurred while updating order status');
+      showAlert('Error', 'An error occurred while updating order status');
     }
   };
 
   const addRider = async () => {
     // Validate inputs
     if (!newRiderName.trim()) {
-      Alert.alert('Error', 'Please enter rider name');
+      showAlert('Error', 'Please enter rider name');
       return;
     }
 
     if (!newRiderPhone.trim()) {
-      Alert.alert('Error', 'Please enter rider phone number');
+      showAlert('Error', 'Please enter rider phone number');
       return;
     }
 
     // Basic phone validation
     const phoneRegex = /^[\d\s\-\+\(\)]{10,}$/;
     if (!phoneRegex.test(newRiderPhone.trim())) {
-      Alert.alert('Error', 'Please enter a valid phone number');
+      showAlert('Error', 'Please enter a valid phone number');
       return;
     }
 
     try {
       const currentUserString = await AsyncStorage.getItem('currentUser');
       if (!currentUserString) {
-        Alert.alert('Error', 'You must be logged in');
+        showAlert('Error', 'You must be logged in');
         return;
       }
 
@@ -654,7 +684,7 @@ export default function SellersProfileScreen() {
 
       if (storeError || !storeOwner) {
         console.error('Error getting store owner:', storeError);
-        Alert.alert('Error', 'You must be a registered store owner to add riders');
+        showAlert('Error', 'You must be a registered store owner to add riders');
         return;
       }
 
@@ -672,7 +702,7 @@ export default function SellersProfileScreen() {
 
       if (error) {
         console.error('Error adding rider:', error);
-        Alert.alert('Error', 'Failed to add rider');
+        showAlert('Error', 'Failed to add rider');
         return;
       }
 
@@ -685,132 +715,125 @@ export default function SellersProfileScreen() {
       // Refresh riders list
       loadRiders();
       
-      Alert.alert('Success', 'Rider added successfully');
+      showAlert('Success', 'Rider added successfully');
     } catch (error) {
       console.error('Error adding rider:', error);
-      Alert.alert('Error', 'An error occurred while adding rider');
+      showAlert('Error', 'An error occurred while adding rider');
     }
   };
 
   const handleDeclineOrder = async (orderId: string) => {
+    setOrderToDecline(orderId);
+    showAlert(
+      'Decline Order',
+      'Are you sure you want to decline this order? This action cannot be undone.',
+      () => executeDeclineOrder(orderId)
+    );
+  };
+
+  const executeDeclineOrder = async (orderId: string) => {
     try {
-      Alert.alert(
-        'Decline Order',
-        'Are you sure you want to decline this order? This action cannot be undone.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Decline',
-            style: 'destructive',
-            onPress: async () => {
-              // First, get the order items to restore quantities
-              const { data: orderItems, error: itemsError } = await supabase
-                .from('order_items')
-                .select('product_id, quantity')
-                .eq('order_id', orderId);
+      // First, get the order items to restore quantities
+      const { data: orderItems, error: itemsError } = await supabase
+        .from('order_items')
+        .select('product_id, quantity')
+        .eq('order_id', orderId);
 
-              if (itemsError) {
-                console.error('Error fetching order items:', itemsError);
-                Alert.alert('Error', 'Failed to fetch order items. Please try again.');
-                return;
-              }
+      if (itemsError) {
+        console.error('Error fetching order items:', itemsError);
+        showAlert('Error', 'Failed to fetch order items. Please try again.');
+        return;
+      }
 
-              // Update order status to declined
-              const { error } = await supabase
-                .from('orders')
-                .update({ status: 'declined' })
-                .eq('id', orderId);
+      // Update order status to declined
+      const { error } = await supabase
+        .from('orders')
+        .update({ status: 'declined' })
+        .eq('id', orderId);
 
-              if (error) {
-                console.error('Error declining order:', error);
-                Alert.alert('Error', 'Failed to decline order');
-                return;
-              }
+      if (error) {
+        console.error('Error declining order:', error);
+        showAlert('Error', 'Failed to decline order');
+        return;
+      }
 
-              // Restore quantities back to my_products
-              if (orderItems && orderItems.length > 0) {
-                for (const item of orderItems) {
-                  try {
-                    // Get current product quantity
-                    const { data: productData, error: fetchError } = await supabase
-                      .from('my_products')
-                      .select('quantity')
-                      .eq('id', item.product_id)
-                      .single();
+      // Restore quantities back to my_products
+      if (orderItems && orderItems.length > 0) {
+        for (const item of orderItems) {
+          try {
+            // Get current product quantity
+            const { data: productData, error: fetchError } = await supabase
+              .from('my_products')
+              .select('quantity')
+              .eq('id', item.product_id)
+              .single();
 
-                    if (fetchError) {
-                      console.error('Error fetching product quantity:', fetchError);
-                      continue; // Skip this item but continue with others
-                    }
-
-                    if (productData) {
-                      const currentStock = parseInt(productData.quantity);
-                      const returnedQty = item.quantity;
-                      
-                      // Add back the quantity
-                      const newQuantity = currentStock + returnedQty;
-                      
-                      // Update the product quantity
-                      const { error: updateError } = await supabase
-                        .from('my_products')
-                        .update({ quantity: newQuantity.toString() })
-                        .eq('id', item.product_id);
-
-                      if (updateError) {
-                        console.error('Error restoring product quantity:', updateError);
-                      } else {
-                        console.log(`Restored product ${item.product_id}: ${currentStock} -> ${newQuantity}`);
-                      }
-                    }
-                  } catch (quantityErr) {
-                    console.error('Quantity restoration error:', quantityErr);
-                    // Don't fail the decline, just log the error
-                  }
-                }
-              }
-
-              Alert.alert('Success', 'Order declined. Product quantities have been restored.');
-              loadCustomerOrders(); // Refresh the orders
+            if (fetchError) {
+              console.error('Error fetching product quantity:', fetchError);
+              continue; // Skip this item but continue with others
             }
+
+            if (productData) {
+              const currentStock = parseInt(productData.quantity);
+              const returnedQty = item.quantity;
+              
+              // Add back the quantity
+              const newQuantity = currentStock + returnedQty;
+              
+              // Update the product quantity
+              const { error: updateError } = await supabase
+                .from('my_products')
+                .update({ quantity: newQuantity.toString() })
+                .eq('id', item.product_id);
+
+              if (updateError) {
+                console.error('Error restoring product quantity:', updateError);
+              } else {
+                console.log(`Restored product ${item.product_id}: ${currentStock} -> ${newQuantity}`);
+              }
+            }
+          } catch (quantityErr) {
+            console.error('Quantity restoration error:', quantityErr);
+            // Don't fail the decline, just log the error
           }
-        ]
-      );
+        }
+      }
+
+      showAlert('Success', 'Order declined. Product quantities have been restored.');
+      loadCustomerOrders(); // Refresh the orders
     } catch (error) {
       console.error('Error declining order:', error);
-      Alert.alert('Error', 'An error occurred while declining order');
+      showAlert('Error', 'An error occurred while declining order');
     }
   };
 
   const handleMarkAsDelivered = async (orderId: string) => {
+    setOrderToDeliver(orderId);
+    showAlert(
+      'Mark as Delivered',
+      'Are you sure this order has been delivered to the customer?',
+      () => executeMarkAsDelivered(orderId)
+    );
+  };
+
+  const executeMarkAsDelivered = async (orderId: string) => {
     try {
-      Alert.alert(
-        'Mark as Delivered',
-        'Are you sure this order has been delivered to the customer?',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Mark Delivered',
-            onPress: async () => {
-              const { error } = await supabase
-                .from('orders')
-                .update({ status: 'delivered' })
-                .eq('id', orderId);
+      const { error } = await supabase
+        .from('orders')
+        .update({ status: 'delivered' })
+        .eq('id', orderId);
 
-              if (error) {
-                console.error('Error marking order as delivered:', error);
-                Alert.alert('Error', 'Failed to update order status');
-                return;
-              }
+      if (error) {
+        console.error('Error marking order as delivered:', error);
+        showAlert('Error', 'Failed to update order status');
+        return;
+      }
 
-              Alert.alert('Success', 'Order marked as delivered');
-              loadCustomerOrders(); // Refresh the orders
-            }
-          }
-        ]
-      );
+      showAlert('Success', 'Order marked as delivered');
+      loadCustomerOrders(); // Refresh the orders
     } catch (error) {
       console.error('Error marking order as delivered:', error);
-      Alert.alert('Error', 'An error occurred while updating order status');
+      showAlert('Error', 'An error occurred while updating order status');
     }
   };
 
@@ -839,7 +862,7 @@ export default function SellersProfileScreen() {
 
       if (itemsError) {
         console.error('Error fetching order items:', itemsError);
-        Alert.alert('Error', 'Failed to fetch order items. Please try again.');
+        showAlert('Error', 'Failed to fetch order items. Please try again.');
         return;
       }
 
@@ -855,7 +878,7 @@ export default function SellersProfileScreen() {
 
       if (error) {
         console.error('Error approving cancellation:', error);
-        Alert.alert('Error', 'Failed to approve cancellation. Please try again.');
+        showAlert('Error', 'Failed to approve cancellation. Please try again.');
         return;
       }
 
@@ -902,40 +925,57 @@ export default function SellersProfileScreen() {
       }
 
       setShowCancellationModal(false);
-      Alert.alert('Success', 'Cancellation approved. Product quantities have been restored.');
+      showAlert('Success', 'Cancellation approved. Product quantities have been restored.');
       loadCustomerOrders(); // Refresh the orders list
     } catch (error) {
       console.error('Error approving cancellation:', error);
-      Alert.alert('Error', 'An unexpected error occurred.');
+      showAlert('Error', 'An unexpected error occurred.');
     }
   };
 
-  const denyCancellation = async () => {
-    if (!selectedCancellationOrder) return;
+  const denyCancellation = async (order?: CustomerOrder) => {
+    const orderToProcess = order || selectedCancellationOrder;
+    if (!orderToProcess) return;
 
     try {
       const { error } = await supabase
         .from('orders')
         .update({ 
-          status: 'confirmed', // Return to confirmed status
+          status: 'pending', // Return to pending status so seller can ship it
           cancellation_denied_at: new Date().toISOString(),
           cancellation_denied_by: userData?.id
         })
-        .eq('id', selectedCancellationOrder.id);
+        .eq('id', orderToProcess.id);
 
       if (error) {
         console.error('Error denying cancellation:', error);
-        Alert.alert('Error', 'Failed to deny cancellation. Please try again.');
+        showAlert('Error', 'Failed to deny cancellation. Please try again.');
         return;
       }
 
       setShowCancellationModal(false);
-      Alert.alert('Success', 'Cancellation request has been denied. Order remains active.');
+      showAlert('Success', 'Cancellation request has been denied. You can now ship the order.');
       loadCustomerOrders(); // Refresh the orders list
     } catch (error) {
       console.error('Error denying cancellation:', error);
-      Alert.alert('Error', 'An unexpected error occurred.');
+      showAlert('Error', 'An unexpected error occurred.');
     }
+  };
+
+  const handleDenyCancellationFromModal = () => {
+    showAlert(
+      'Deny Cancellation',
+      'Are you sure you want to deny this cancellation request? The order will return to pending status.',
+      () => denyCancellation()
+    );
+  };
+
+  const handleApproveCancellationFromModal = () => {
+    showAlert(
+      'Approve Cancellation',
+      'Are you sure you want to approve this cancellation? Product quantities will be restored.',
+      () => approveCancellation()
+    );
   };
 
   const closeImagePreview = () => {
@@ -960,35 +1000,32 @@ export default function SellersProfileScreen() {
   };
 
   const handleClaimOrder = async (orderId: string) => {
+    setOrderToClaim(orderId);
+    showAlert(
+      'Mark as Claimed',
+      'Confirm that the customer has picked up this order?',
+      () => executeClaimOrder(orderId)
+    );
+  };
+
+  const executeClaimOrder = async (orderId: string) => {
     try {
-      Alert.alert(
-        'Mark as Claimed',
-        'Confirm that the customer has picked up this order?',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Mark Claimed',
-            onPress: async () => {
-              const { error } = await supabase
-                .from('orders')
-                .update({ status: 'delivered' }) // Using 'delivered' as claimed status
-                .eq('id', orderId);
+      const { error } = await supabase
+        .from('orders')
+        .update({ status: 'delivered' }) // Using 'delivered' as claimed status
+        .eq('id', orderId);
 
-              if (error) {
-                console.error('Error marking order as claimed:', error);
-                Alert.alert('Error', 'Failed to update order status');
-                return;
-              }
+      if (error) {
+        console.error('Error marking order as claimed:', error);
+        showAlert('Error', 'Failed to update order status');
+        return;
+      }
 
-              Alert.alert('Success', 'Order marked as claimed');
-              loadCustomerOrders(); // Refresh the orders
-            }
-          }
-        ]
-      );
+      showAlert('Success', 'Order marked as claimed');
+      loadCustomerOrders(); // Refresh the orders
     } catch (error) {
       console.error('Error claiming order:', error);
-      Alert.alert('Error', 'An error occurred while updating order status');
+      showAlert('Error', 'An error occurred while updating order status');
     }
   };
 
@@ -1335,7 +1372,13 @@ export default function SellersProfileScreen() {
           <View style={styles.cancellationButtons}>
             <TouchableOpacity 
               style={[styles.orderActionButton, styles.denyButton]}
-              onPress={() => denyCancellation()}
+              onPress={() => {
+                showAlert(
+                  'Deny Cancellation',
+                  'Are you sure you want to deny this cancellation request? The order will return to pending status.',
+                  () => denyCancellation(item)
+                );
+              }}
             >
               <FontAwesome5 name="times" size={14} color="#fff" style={{ marginRight: 6 }} />
               <Text style={styles.orderActionButtonText}>Deny</Text>
@@ -1413,10 +1456,9 @@ export default function SellersProfileScreen() {
               <Text style={styles.sectionTitle}>My Orders</Text>
               <TouchableOpacity onPress={() => {
                 // Scroll to customer orders section or show customer purchase history
-                Alert.alert(
+                showAlert(
                   'Customer Purchase History',
-                  `Total Customer Orders: ${customerOrders.length}\nCompleted Orders: ${customerOrders.filter(order => order.status === 'delivered').length}\nTotal Revenue: ₱${customerOrders.filter(order => order.status === 'delivered').reduce((sum, order) => sum + order.total, 0).toFixed(2)}`,
-                  [{ text: 'OK' }]
+                  `Total Customer Orders: ${customerOrders.length}\nCompleted Orders: ${customerOrders.filter(order => order.status === 'delivered').length}\nTotal Revenue: ₱${customerOrders.filter(order => order.status === 'delivered').reduce((sum, order) => sum + order.total, 0).toFixed(2)}`
                 );
               }}>
                 <Text style={styles.seeAllText}>View History ›</Text>
@@ -1699,14 +1741,14 @@ export default function SellersProfileScreen() {
                 <View style={styles.modalButtons}>
                   <TouchableOpacity
                     style={styles.modalDenyButton}
-                    onPress={denyCancellation}
+                    onPress={handleDenyCancellationFromModal}
                   >
                     <FontAwesome5 name="times" size={16} color="#fff" style={{ marginRight: 8 }} />
                     <Text style={styles.modalButtonText}>Deny Request</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.modalApproveButton}
-                    onPress={approveCancellation}
+                    onPress={handleApproveCancellationFromModal}
                   >
                     <FontAwesome5 name="check" size={16} color="#fff" style={{ marginRight: 8 }} />
                     <Text style={styles.modalButtonText}>Approve Cancel</Text>
@@ -1900,6 +1942,52 @@ export default function SellersProfileScreen() {
             </View>
           </View>
         </View>
+      </Modal>
+
+      {/* Custom Alert Modal */}
+      <Modal
+        visible={alertVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={hideAlert}
+      >
+        <TouchableOpacity 
+          style={styles.alertOverlay} 
+          activeOpacity={1}
+          onPress={hideAlert}
+        >
+          <View style={styles.alertBox}>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
+            <Text style={styles.alertMessage}>{alertMessage}</Text>
+            
+            {alertAction ? (
+              <View style={styles.alertButtonContainer}>
+                <TouchableOpacity
+                  style={[styles.alertButton, styles.cancelButton]}
+                  onPress={hideAlert}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.alertButton, styles.confirmButton]}
+                  onPress={() => {
+                    hideAlert();
+                    if (alertAction) alertAction();
+                  }}
+                >
+                  <Text style={styles.confirmButtonText}>OK</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={[styles.alertButton, styles.confirmButton, styles.singleAlertButton]}
+                onPress={hideAlert}
+              >
+                <Text style={styles.confirmButtonText}>OK</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </TouchableOpacity>
       </Modal>
       </View>
     </SellerProtectedScreen>
@@ -3133,5 +3221,68 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 4,
+  },
+  // Alert Modal Styles
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  alertBox: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 24,
+    width: '80%',
+    maxWidth: 340,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  alertMessage: {
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  alertButtonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  alertButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  cancelButton: {
+    backgroundColor: '#f5f5f5',
+  },
+  confirmButton: {
+    backgroundColor: '#4CAF50',
+  },
+  cancelButtonText: {
+    color: '#666',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  confirmButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  singleAlertButton: {
+    alignSelf: 'center',
   },
 });
