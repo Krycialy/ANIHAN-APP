@@ -209,7 +209,6 @@ export const fetchWeatherData = async (): Promise<WeatherForecast> => {
     };
 
   } catch (error) {
-    console.error('Weather fetch error:', error);
     
     // Fallback weather data for Philippines/tropical climate
     const fallbackWeather = getSimulatedWeather(14.2456, 121.0317);

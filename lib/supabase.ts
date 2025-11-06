@@ -8,7 +8,6 @@ if (typeof window !== 'undefined') {
   try {
     AsyncStorage = require('@react-native-async-storage/async-storage').default;
   } catch (error) {
-    console.warn('AsyncStorage not available:', error);
   }
 }
 

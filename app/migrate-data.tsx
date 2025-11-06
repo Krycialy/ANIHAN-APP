@@ -97,7 +97,6 @@ export default function MigrateDataScreen() {
       updateResult(index, { encrypted, skipped, failed, status: 'completed' });
     } catch (error) {
       updateResult(index, { status: 'error' });
-      console.error('Community Posts error:', error);
     }
   };
 
@@ -143,7 +142,6 @@ export default function MigrateDataScreen() {
       updateResult(index, { encrypted, skipped, failed, status: 'completed' });
     } catch (error) {
       updateResult(index, { status: 'error' });
-      console.error('Community Comments error:', error);
     }
   };
 
@@ -189,7 +187,6 @@ export default function MigrateDataScreen() {
       updateResult(index, { encrypted, skipped, failed, status: 'completed' });
     } catch (error) {
       updateResult(index, { status: 'error' });
-      console.error('Order Messages error:', error);
     }
   };
 
@@ -235,7 +232,6 @@ export default function MigrateDataScreen() {
       updateResult(index, { encrypted, skipped, failed, status: 'completed' });
     } catch (error) {
       updateResult(index, { status: 'error' });
-      console.error('Task Descriptions error:', error);
     }
   };
 
@@ -281,7 +277,6 @@ export default function MigrateDataScreen() {
       updateResult(index, { encrypted, skipped, failed, status: 'completed' });
     } catch (error) {
       updateResult(index, { status: 'error' });
-      console.error('Product Descriptions error:', error);
     }
   };
 

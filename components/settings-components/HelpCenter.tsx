@@ -32,11 +32,9 @@ export default function HelpCenter({ onBack }: HelpCenterProps) {
     const mailtoURL = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     
     Linking.openURL(mailtoURL).catch((err) => {
-      console.error('Error opening email client:', err);
       // Fallback: try to open Gmail web interface
       const gmailURL = `https://mail.google.com/mail/?view=cm&fs=1&to=${email}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
       Linking.openURL(gmailURL).catch((webErr) => {
-        console.error('Error opening Gmail web:', webErr);
       });
     });
   };

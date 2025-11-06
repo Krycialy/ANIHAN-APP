@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import React, { useLayoutEffect, useState } from 'react';
 import {
     ActivityIndicator,
+    Alert,
     Animated,
     Dimensions,
     FlatList,
@@ -181,7 +182,6 @@ const CategoryScreen: React.FC = () => {
               try {
                 product.description = await decryptText(product.description);
               } catch (decryptError) {
-                console.error('Error decrypting product description:', decryptError);
                 // Keep original description if decryption fails
               }
             }
@@ -246,7 +246,6 @@ const CategoryScreen: React.FC = () => {
         .order('created_at', { ascending: false });
       
       if (reviewsError) {
-        console.error('Error loading reviews:', reviewsError);
         setProductReviews([]);
       } else {
         // Add product information to reviews
@@ -260,7 +259,6 @@ const CategoryScreen: React.FC = () => {
         setProductReviews(reviewsWithProducts);
       }
     } catch (error) {
-      console.error('Error in fetchProductReviews:', error);
       setProductReviews([]);
     }
   };
@@ -665,7 +663,7 @@ const CategoryScreen: React.FC = () => {
                 style={{ flex: 1, backgroundColor: '#4CAF50', borderRadius: 8, padding: 10, marginLeft: 8, alignItems: 'center' }}
                 onPress={async () => {
                   if (!cartQuantity || isNaN(Number(cartQuantity)) || Number(cartQuantity) <= 0) {
-                    alert('Please enter a valid quantity.');
+                    Alert.alert('Invalid Quantity', 'Please enter a valid quantity.');
                     return;
                   }
                   if (quantityModalVisible === 'buyNow') {
@@ -726,7 +724,6 @@ const CategoryScreen: React.FC = () => {
 
                       // DON'T deduct quantity here - it will be deducted in checkout after successful order
                     } catch (error) {
-                      console.error('Error in buy now:', error);
                       setQuantityModalVisible(false);
                       setCartSuccessMessage('An unexpected error occurred');
                       setShowCartSuccessModal(true);

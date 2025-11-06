@@ -98,7 +98,6 @@ export default function ProfileScreen() {
         const { data, error } = await query.maybeSingle();
         
         if (error) {
-          console.error('Error fetching municipality:', error);
         }
         
         setCurrentUser({ ...user, municipality: data?.municipality || '' });
@@ -108,7 +107,6 @@ export default function ProfileScreen() {
         }));
       }
     } catch (error) {
-      console.error('Error loading current user:', error);
     }
   };
 
@@ -137,7 +135,6 @@ export default function ProfileScreen() {
           
           router.replace('/login');
         } catch (error) {
-          console.error('Error during logout:', error);
           showAlert('Error', 'Failed to logout. Please try again.');
         }
       }

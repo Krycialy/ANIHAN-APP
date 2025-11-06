@@ -43,7 +43,6 @@ export const useDailyCoins = () => {
         setUserId(currentUser.id);
       }
     } catch (error) {
-      console.error('Error loading user:', error);
     }
   };
 
@@ -60,7 +59,6 @@ export const useDailyCoins = () => {
         .single();
 
       if (fetchError && fetchError.code !== 'PGRST116') {
-        console.error('Error fetching coins data:', fetchError);
         setLoading(false);
         return;
       }
@@ -77,7 +75,6 @@ export const useDailyCoins = () => {
         await createInitialCoinsRecord();
       }
     } catch (error) {
-      console.error('Error loading coins data:', error);
     } finally {
       setLoading(false);
     }

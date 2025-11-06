@@ -65,7 +65,6 @@ function NewJournal() {
           showAlert('Error', 'Store owner not found. Please complete store registration first.');
         }
       } catch (error) {
-        console.error('Error getting store owner data:', error);
         showAlert('Error', 'Failed to load store owner data.');
       }
     };
@@ -112,7 +111,6 @@ function NewJournal() {
       
       return dataUri;
     } catch (error) {
-      console.error('Error converting image to base64:', error);
       throw error;
     }
   };
@@ -190,7 +188,6 @@ function NewJournal() {
             const base64Uri = await convertImageToBase64(imageUri);
             base64Images.push(base64Uri);
           } catch (error) {
-            console.error('Error converting image:', imageUri, error);
             // Continue with other images even if one fails
           }
         }
@@ -224,7 +221,6 @@ function NewJournal() {
         .select();
 
       if (error) {
-        console.error('Error creating journal entry:', error);
         showAlert('Error', 'Failed to create journal entry. Please try again.');
         setLoading(false);
         return;
@@ -240,7 +236,6 @@ function NewJournal() {
       );
 
     } catch (error) {
-      console.error('Error creating journal entry:', error);
       setLoading(false);
       showAlert('Error', 'An unexpected error occurred. Please try again.');
     }

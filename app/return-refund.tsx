@@ -5,17 +5,17 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-  FlatList,
-  Image,
-  Modal,
-  RefreshControl,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
+    FlatList,
+    Image,
+    Modal,
+    RefreshControl,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -117,7 +117,6 @@ export default function ReturnRefundScreen() {
       const currentUser = JSON.parse(currentUserString);
       setUserData(currentUser);
     } catch (error) {
-      console.error('Error loading user data:', error);
     }
   };
 
@@ -150,7 +149,6 @@ export default function ReturnRefundScreen() {
         .order('created_at', { ascending: false });
 
       if (ordersError) {
-        console.error('Error loading delivered orders:', ordersError);
         return;
       }
 
@@ -174,7 +172,6 @@ export default function ReturnRefundScreen() {
         .order('created_at', { ascending: false });
 
       if (returnError) {
-        console.error('Error loading return requests:', returnError);
       }
 
       // Combine orders: delivered orders + orders with return requests
@@ -219,7 +216,6 @@ export default function ReturnRefundScreen() {
 
       setOrders(ordersWithItems);
     } catch (error) {
-      console.error('Error loading orders:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -259,7 +255,6 @@ export default function ReturnRefundScreen() {
         setProofImage(result.assets[0].base64);
       }
     } catch (error) {
-      console.error('Error picking image:', error);
       showAlert('Error', 'Failed to pick image. Please try again.');
     }
   };
@@ -296,7 +291,6 @@ export default function ReturnRefundScreen() {
         });
 
       if (error) {
-        console.error('Error submitting return request:', error);
         showAlert('Error', 'Failed to submit return request. Please try again.');
         return;
       }
@@ -312,7 +306,6 @@ export default function ReturnRefundScreen() {
         }
       );
     } catch (error) {
-      console.error('Error submitting return request:', error);
       showAlert('Error', 'An unexpected error occurred. Please try again.');
     } finally {
       setSubmitting(false);
@@ -636,6 +629,7 @@ const styles = StyleSheet.create({
   },
   listContainer: {
     padding: 16,
+    paddingBottom: 100,
   },
   loadingContainer: {
     padding: 40,

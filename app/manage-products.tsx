@@ -175,7 +175,6 @@ export default function ManageProductsScreen() {
         setUserData(currentUser);
       }
     } catch (error) {
-      console.error('Error loading user data:', error);
     } finally {
       setIsLoading(false);
     }
@@ -199,7 +198,6 @@ export default function ManageProductsScreen() {
         .order('created_at', { ascending: false });
 
       if (error) {
-        console.error('Error loading user orders:', error);
         return;
       }
 
@@ -242,7 +240,6 @@ export default function ManageProductsScreen() {
         setOrderCounts(counts);
       }
     } catch (error) {
-      console.error('Error loading user orders:', error);
     }
   };
 
@@ -267,7 +264,6 @@ export default function ManageProductsScreen() {
         try {
           data.description = await decryptText(data.description);
         } catch (decryptError) {
-          console.error('Error decrypting product description:', decryptError);
           // Keep the original description if decryption fails
         }
       }
@@ -312,7 +308,6 @@ export default function ManageProductsScreen() {
         .order('created_at', { ascending: false });
       
       if (reviewsError) {
-        console.error('Error loading reviews:', reviewsError);
         setProductReviews([]);
       } else {
         // Add product information to reviews
@@ -328,7 +323,6 @@ export default function ManageProductsScreen() {
       
       setShowProductDetail(true);
     } catch (error) {
-      console.error('Error in fetchProductDetail:', error);
       showAlert('Error', 'Failed to load product details');
     }
   };
@@ -347,7 +341,6 @@ export default function ManageProductsScreen() {
         .eq('user_id', currentUser.id)
         .maybeSingle();
       if (error) {
-        console.error('Error checking store data:', error);
         showAlert('Error', 'Failed to check store information. Please try again.');
         return;
       }
@@ -379,7 +372,6 @@ export default function ManageProductsScreen() {
       // Fallback: route to registration
       router.push('/store-registration');
     } catch (error) {
-      console.error('Error in handleStartSelling:', error);
       showAlert('Error', 'An unexpected error occurred. Please try again.');
     }
   };
@@ -403,7 +395,6 @@ export default function ManageProductsScreen() {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        console.log('Location permission denied');
         return;
       }
 
@@ -416,7 +407,6 @@ export default function ManageProductsScreen() {
         longitude: location.coords.longitude
       });
     } catch (error) {
-      console.error('Error getting location:', error);
     }
   };
 
@@ -431,13 +421,11 @@ export default function ManageProductsScreen() {
         .eq('status', 'accepted');
 
       if (error) {
-        console.error('Error fetching stores:', error);
         setStores([]);
       } else {
         setStores(storeOwnersData || []);
       }
     } catch (error) {
-      console.error('Error fetching stores:', error);
       setStores([]);
     }
   };
@@ -476,7 +464,6 @@ export default function ManageProductsScreen() {
       const { data: products, error } = await query;
 
       if (error) {
-        console.error('Error loading products:', error);
         return;
       }
 
@@ -543,7 +530,6 @@ export default function ManageProductsScreen() {
                 store_name: storeName
               };
             } catch (err) {
-              console.error('Error getting reviews for product:', product.id, err);
               // Try to get store name even if reviews fail
               let storeName = '';
               if (product.store_id) {
@@ -619,7 +605,6 @@ export default function ManageProductsScreen() {
         }
       }
     } catch (error) {
-      console.error('Error loading products:', error);
       // Fallback to basic products without ratings
       try {
         const { data: basicProducts, error: basicError } = await supabase
@@ -633,7 +618,6 @@ export default function ManageProductsScreen() {
           setSimilarProducts(shuffled.slice(3, 6).map(p => ({ ...p, rating: undefined, reviewCount: 0 })));
         }
       } catch (fallbackError) {
-        console.error('Fallback error:', fallbackError);
       }
     }
   };
@@ -660,7 +644,6 @@ export default function ManageProductsScreen() {
         .single();
 
       if (productError) {
-        console.error('Error fetching product:', productError);
         showAlert('Error', 'Product not found');
         return;
       }
@@ -674,7 +657,6 @@ export default function ManageProductsScreen() {
         .single();
 
       if (checkError && checkError.code !== 'PGRST116') {
-        console.error('Error checking cart:', checkError);
         showAlert('Error', 'Failed to check cart');
         return;
       }
@@ -689,7 +671,6 @@ export default function ManageProductsScreen() {
           .eq('id', existingItem.id);
 
         if (updateError) {
-          console.error('Error updating cart:', updateError);
           showAlert('Error', 'Failed to update cart');
           return;
         }
@@ -713,7 +694,6 @@ export default function ManageProductsScreen() {
           });
 
         if (insertError) {
-          console.error('Error adding to cart:', insertError);
           showAlert('Error', 'Failed to add product to cart');
           return;
         }
@@ -721,7 +701,6 @@ export default function ManageProductsScreen() {
         showAlert('Success', `${product.name} added to cart!`);
       }
     } catch (error) {
-      console.error('Error adding to cart:', error);
       showAlert('Error', 'Failed to add product to cart');
     }
   };
@@ -792,7 +771,6 @@ export default function ManageProductsScreen() {
         loadProducts()
       ]);
     } catch (error) {
-      console.error('Error refreshing data:', error);
     } finally {
       setRefreshing(false);
     }
@@ -1296,7 +1274,6 @@ export default function ManageProductsScreen() {
                       .single();
 
                     if (checkError && checkError.code !== 'PGRST116') {
-                      console.error('Error checking cart:', checkError);
                       setShowQuantityModal(false);
                       setCartSuccessMessage('Failed to check cart');
                       setShowCartSuccessModal(true);
@@ -1312,7 +1289,6 @@ export default function ManageProductsScreen() {
                         .eq('id', existingItem.id);
 
                       if (updateError) {
-                        console.error('Error updating cart:', updateError);
                         setShowQuantityModal(false);
                         setCartSuccessMessage('Failed to update cart');
                         setShowCartSuccessModal(true);
@@ -1342,7 +1318,6 @@ export default function ManageProductsScreen() {
                         }]);
 
                       if (insertError) {
-                        console.error('Error adding to cart:', insertError);
                         setShowQuantityModal(false);
                         setCartSuccessMessage('Failed to add to cart');
                         setShowCartSuccessModal(true);
@@ -1356,7 +1331,6 @@ export default function ManageProductsScreen() {
                       showCartSuccessAnimation();
                     }
                   } catch (error) {
-                    console.error('Error:', error);
                     setShowQuantityModal(false);
                     setCartSuccessMessage('An unexpected error occurred');
                     setShowCartSuccessModal(true);

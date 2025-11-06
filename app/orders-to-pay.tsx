@@ -127,7 +127,6 @@ export default function OrdersToPayScreen() {
         .order('created_at', { ascending: false });
 
       if (ordersError) {
-        console.error('Error loading orders:', ordersError);
         showAlert('Error', 'Failed to load orders');
         return;
       }
@@ -186,7 +185,6 @@ export default function OrdersToPayScreen() {
         .in('order_id', orderIds);
 
       if (itemsError) {
-        console.error('Error loading order items:', itemsError);
         return;
       }
 
@@ -198,7 +196,6 @@ export default function OrdersToPayScreen() {
         .in('user_id', sellerIds);
 
       if (storeError) {
-        console.error('Error loading store data:', storeError);
       }
 
       // Create a map of user_id to store_name for quick lookup
@@ -240,7 +237,6 @@ export default function OrdersToPayScreen() {
 
       setOrders(ordersWithItems);
     } catch (error) {
-      console.error('Error loading to pay orders:', error);
       showAlert('Error', 'An unexpected error occurred');
     } finally {
       setIsLoading(false);
@@ -302,7 +298,6 @@ export default function OrdersToPayScreen() {
         .eq('id', selectedOrderId);
 
       if (error) {
-        console.error('Error cancelling order:', error);
         showAlert('Error', 'Failed to cancel order. Please try again.');
         return;
       }
@@ -311,7 +306,6 @@ export default function OrdersToPayScreen() {
       showAlert('Cancellation Request Sent', 'Your cancellation request has been sent to the seller for review.');
       loadToPayOrders(); // Refresh the orders list
     } catch (error) {
-      console.error('Error cancelling order:', error);
       showAlert('Error', 'An unexpected error occurred.');
     }
   };
@@ -445,30 +439,28 @@ export default function OrdersToPayScreen() {
         onBackPress={() => router.back()}
       />
 
-      <View style={styles.content}>
-        {isLoading ? (
-          <View style={styles.loadingContainer}>
-            <Text style={styles.loadingText}>Loading orders...</Text>
-          </View>
-        ) : orders.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <FontAwesome5 name="receipt" size={64} color="#ccc" />
-            <Text style={styles.emptyTitle}>No Orders to Pay</Text>
-            <Text style={styles.emptySubtitle}>
-              Orders that require payment will appear here
-            </Text>
-          </View>
-        ) : (
-          <FlatList
-            data={orders}
-            keyExtractor={(item) => item.id}
-            renderItem={renderOrderItem}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.listContainer}
-            ItemSeparatorComponent={() => <View style={{ height: 16 }} />}
-          />
-        )}
-      </View>
+      {isLoading ? (
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>Loading orders...</Text>
+        </View>
+      ) : orders.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <FontAwesome5 name="receipt" size={64} color="#ccc" />
+          <Text style={styles.emptyTitle}>No Orders to Pay</Text>
+          <Text style={styles.emptySubtitle}>
+            Orders that require payment will appear here
+          </Text>
+        </View>
+      ) : (
+        <FlatList
+          data={orders}
+          keyExtractor={(item) => item.id}
+          renderItem={renderOrderItem}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.listContainer}
+          ItemSeparatorComponent={() => <View style={{ height: 16 }} />}
+        />
+      )}
 
       <BottomNavigation activeTab="profile" />
 
@@ -650,6 +642,7 @@ const styles = StyleSheet.create({
   },
   listContainer: {
     padding: 16,
+    paddingBottom: 100,
   },
   orderCard: {
     backgroundColor: '#fff',

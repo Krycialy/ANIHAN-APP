@@ -38,7 +38,6 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
   }
 
   if (finalStatus !== 'granted') {
-    console.log('Failed to get push token for push notification!');
     return null;
   }
 
@@ -46,14 +45,11 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
     const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
     
     if (!projectId) {
-      console.log('Project ID not found');
       return null;
     }
 
     token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-    console.log('Push token:', token);
   } catch (error) {
-    console.log('Error getting push token:', error);
   }
 
   return token;
@@ -70,12 +66,9 @@ export async function savePushTokenToDatabase(userId: string, pushToken: string)
       .eq('id', userId);
 
     if (error) {
-      console.error('Error saving push token:', error);
     } else {
-      console.log('Push token saved successfully');
     }
   } catch (error) {
-    console.error('Error saving push token:', error);
   }
 }
 
@@ -125,9 +118,7 @@ export async function sendAccountVerificationNotification(
     });
 
     const result = await response.json();
-    console.log('Notification sent:', result);
   } catch (error) {
-    console.error('Error sending push notification:', error);
   }
 }
 
@@ -140,7 +131,6 @@ export function setupNotificationListeners(
 ) {
   // Listener for when notification is received while app is open
   const receivedSubscription = Notifications.addNotificationReceivedListener((notification) => {
-    console.log('Notification received:', notification);
     if (onNotificationReceived) {
       onNotificationReceived(notification);
     }
@@ -148,7 +138,6 @@ export function setupNotificationListeners(
 
   // Listener for when user taps on notification
   const responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
-    console.log('Notification tapped:', response);
     if (onNotificationResponse) {
       onNotificationResponse(response);
     }

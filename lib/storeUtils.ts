@@ -12,12 +12,10 @@ export const checkStoreStatus = async (): Promise<StoreStatus> => {
     const currentUserString = await AsyncStorage.getItem('currentUser');
     
     if (!currentUserString) {
-      console.log('[checkStoreStatus] No current user in AsyncStorage');
       return { hasStore: false, status: null };
     }
 
     const currentUser = JSON.parse(currentUserString);
-    console.log('[checkStoreStatus] Checking store for user:', currentUser.id);
 
     // Check if user has a store in the database
     const { data: storeData, error } = await supabase
@@ -27,7 +25,6 @@ export const checkStoreStatus = async (): Promise<StoreStatus> => {
       .single();
 
     if (error) {
-      console.log('[checkStoreStatus] No store found or error:', error.message);
       // Silently handle case where no store exists for user
       const updatedUser = {
         ...currentUser,
@@ -39,11 +36,9 @@ export const checkStoreStatus = async (): Promise<StoreStatus> => {
     }
 
     if (!storeData) {
-      console.log('[checkStoreStatus] No store data returned');
       return { hasStore: false, status: null };
     }
 
-    console.log('[checkStoreStatus] Store found! Status:', storeData.status);
 
     // Update user data in AsyncStorage with current store status
     const updatedUser = {
@@ -60,7 +55,6 @@ export const checkStoreStatus = async (): Promise<StoreStatus> => {
       storeData
     };
   } catch (error) {
-    console.error('Error checking store status:', error);
     return { hasStore: false, status: null };
   }
 };

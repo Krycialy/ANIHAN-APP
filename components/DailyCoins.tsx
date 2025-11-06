@@ -87,7 +87,6 @@ export default function DailyCoins() {
         showAlert('Error', 'Please login to access daily coins');
       }
     } catch (error) {
-      console.error('Error loading user:', error);
       showAlert('Error', 'Failed to load user data');
     }
   };
@@ -106,7 +105,6 @@ export default function DailyCoins() {
         .single();
 
       if (fetchError && fetchError.code !== 'PGRST116') {
-        console.error('Error fetching coins data:', fetchError);
         setLoading(false);
         return;
       }
@@ -123,7 +121,6 @@ export default function DailyCoins() {
         await createInitialCoinsRecord();
       }
     } catch (error) {
-      console.error('Error loading coins data:', error);
       showAlert('Error', 'Failed to load coins data');
     } finally {
       setLoading(false);
@@ -150,7 +147,6 @@ export default function DailyCoins() {
       .single();
 
     if (error) {
-      console.error('Error creating initial coins record:', error);
       showAlert('Error', 'Failed to initialize coins data');
     } else {
       setCoinsData(data);
@@ -193,7 +189,6 @@ export default function DailyCoins() {
       .single();
 
     if (error) {
-      console.error('Error resetting monthly coins:', error);
     } else {
       setCoinsData(data);
     }
@@ -241,7 +236,6 @@ export default function DailyCoins() {
         .single();
 
       if (error) {
-        console.error('Error claiming coins:', error);
         showAlert('Error', 'Failed to claim coins. Please try again.');
         return;
       }
@@ -266,7 +260,6 @@ export default function DailyCoins() {
         `You received ${coinReward.toFixed(2)} coins!\nTotal: ${newTotalCoins.toFixed(2)} coins`
       );
     } catch (error) {
-      console.error('Error claiming daily coins:', error);
       showAlert('Error', 'An unexpected error occurred');
     }
   };

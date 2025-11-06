@@ -96,7 +96,6 @@ export default function BuyAgainScreen() {
       const currentUser = JSON.parse(currentUserString);
       setUserData(currentUser);
     } catch (error) {
-      console.error('Error loading user data:', error);
     }
   };
 
@@ -139,7 +138,6 @@ export default function BuyAgainScreen() {
         .order('created_at', { ascending: false });
 
       if (ordersError) {
-        console.error('Error loading delivered orders:', ordersError);
         return;
       }
 
@@ -182,7 +180,6 @@ export default function BuyAgainScreen() {
                   try {
                     decryptedDescription = await decryptText(decryptedDescription);
                   } catch (decryptError) {
-                    console.error('Error decrypting product description:', decryptError);
                     // Keep original description if decryption fails
                   }
                 }
@@ -255,7 +252,6 @@ export default function BuyAgainScreen() {
 
       setDeliveredProducts(productsArray);
     } catch (error) {
-      console.error('Error loading delivered products:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -285,7 +281,6 @@ export default function BuyAgainScreen() {
         .maybeSingle();
 
       if (checkError) {
-        console.error('Error checking cart:', checkError);
         showAlert('Error', 'Failed to check cart. Please try again.');
         return;
       }
@@ -301,7 +296,6 @@ export default function BuyAgainScreen() {
           .eq('id', existingItem.id);
 
         if (updateError) {
-          console.error('Error updating cart:', updateError);
           showAlert('Error', 'Failed to update cart. Please try again.');
           return;
         }
@@ -326,7 +320,6 @@ export default function BuyAgainScreen() {
           });
 
         if (insertError) {
-          console.error('Error adding to cart:', insertError);
           showAlert('Error', 'Failed to add item to cart. Please try again.');
           return;
         }
@@ -334,7 +327,6 @@ export default function BuyAgainScreen() {
         showAlert('Success', `${product.name} added to your cart!`);
       }
     } catch (error) {
-      console.error('Error adding to cart:', error);
       showAlert('Error', 'An unexpected error occurred. Please try again.');
     } finally {
       setAddingToCart(null);

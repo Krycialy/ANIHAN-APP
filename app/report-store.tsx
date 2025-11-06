@@ -88,7 +88,6 @@ export default function ReportStore() {
         setProofImage(base64String);
       }
     } catch (error) {
-      console.error('Error picking image:', error);
       showAlert('Error', 'Failed to pick image. Please try again.');
     }
   };
@@ -158,7 +157,6 @@ export default function ReportStore() {
       
 
       if (storeCheckError || !storeExists) {
-        console.error('Store not found:', storeCheckError);
         
         // Let's also try to see what stores actually exist - try both table name formats
         let allStores = null;
@@ -208,8 +206,6 @@ export default function ReportStore() {
       
 
       if (error) {
-        console.error('Error submitting report:', error);
-        console.error('Error details:', JSON.stringify(error, null, 2));
         showAlert('Error', `Failed to submit report: ${error.message || 'Unknown error'}. Please try again.`);
         return;
       }
@@ -221,7 +217,6 @@ export default function ReportStore() {
       );
 
     } catch (error) {
-      console.error('Error submitting report:', error);
       showAlert('Error', 'An unexpected error occurred. Please try again.');
     } finally {
       setLoading(false);

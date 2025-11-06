@@ -173,7 +173,7 @@ export default function JournalScreen() {
       const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${latitude}&lon=${longitude}&appid=${API_KEY}&units=metric`;
 
       const response = await fetch(weatherUrl);
-      const data = await response.json();
+      const data: any = await response.json();
 
       if (response.ok) {
         const weatherCode = getWeatherCodeFromOpenWeather(data.weather[0].main, data.weather[0].description);
@@ -205,7 +205,6 @@ export default function JournalScreen() {
         });
       }
     } catch (error) {
-      console.error('Weather fetch error:', error);
     
       const fallbackWeather = {
         temperature: Math.round(26 + Math.random() * 8), 

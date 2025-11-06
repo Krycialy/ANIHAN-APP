@@ -85,7 +85,6 @@ export default function ProfileEditFarmersScreen() {
         setCurrentLocation(coords);
       }
     } catch (error) {
-      console.log('Location error:', error);
     }
 
     const html = `<!DOCTYPE html>
@@ -217,7 +216,6 @@ export default function ProfileEditFarmersScreen() {
         const { data, error } = await query.maybeSingle();
         
         if (error) {
-          console.error('Error fetching user data:', error);
         }
 
         // Use database data if available, otherwise fall back to AsyncStorage
@@ -243,7 +241,6 @@ export default function ProfileEditFarmersScreen() {
         });
       }
     } catch (error) {
-      console.error('Error loading current user:', error);
     }
   };
 
@@ -293,7 +290,6 @@ export default function ProfileEditFarmersScreen() {
       const { data, error } = await updateQuery.select();
 
       if (error) {
-        console.error('Supabase error updating farmer:', error);
         showAlert('Error', `Failed to update personal details: ${error.message}`);
         return;
       }
@@ -316,7 +312,6 @@ export default function ProfileEditFarmersScreen() {
 
       showAlert('Success', 'Personal details updated successfully!', () => router.back());
     } catch (error) {
-      console.error('Error saving personal details:', error);
       showAlert('Error', 'An unexpected error occurred');
     }
   };
@@ -509,7 +504,6 @@ export default function ProfileEditFarmersScreen() {
                     });
                   }
                 } catch (error) {
-                  console.error('Error parsing message:', error);
                 }
               }}
               javaScriptEnabled={true}

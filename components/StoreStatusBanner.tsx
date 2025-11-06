@@ -40,7 +40,6 @@ export default function StoreStatusBanner({ onStatusChange }: StoreStatusBannerP
       setStoreStatus(status);
       onStatusChange?.(status);
     } catch (error) {
-      console.error('Error loading store status:', error);
     } finally {
       setLoading(false);
     }

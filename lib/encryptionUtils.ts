@@ -18,7 +18,6 @@ export const encryptText = async (text: string): Promise<string> => {
     
     return btoa(unescape(encodeURIComponent(text))) + ':' + hash;
   } catch (error) {
-    console.error('Encryption error:', error);
     return text; // Fallback to original text if encryption fails
   }
 };
@@ -60,7 +59,6 @@ export const decryptText = (cipher: string): string => {
     // If decryption fails, assume it's plain text and return it
     // Only log in development mode
     if (__DEV__) {
-      console.warn('Could not decrypt text, returning as plain text:', error);
     }
     return cipher;
   }

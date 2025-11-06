@@ -125,7 +125,6 @@ export default function OrdersToReviewScreen() {
         setReviewData(prev => ({ ...prev, imageBase64: base64 }));
       }
     } catch (error) {
-      console.error('Error picking image:', error);
       showAlert('Error', 'Failed to pick image');
     }
   };
@@ -164,7 +163,6 @@ export default function OrdersToReviewScreen() {
         setUserData(currentUser);
       }
     } catch (error) {
-      console.error('Error loading user data:', error);
     } finally {
       setIsLoading(false);
     }
@@ -197,7 +195,6 @@ export default function OrdersToReviewScreen() {
         .order('created_at', { ascending: false });
 
       if (ordersError || !orders) {
-        console.error('Error loading orders to review:', ordersError);
         return;
       }
 
@@ -221,7 +218,6 @@ export default function OrdersToReviewScreen() {
         .in('order_id', orderIds);
 
       if (itemsError || !orderItems) {
-        console.error('Error loading order items:', itemsError);
         return;
       }
 
@@ -247,7 +243,6 @@ export default function OrdersToReviewScreen() {
 
       setOrdersToReview(ordersWithItems);
     } catch (error) {
-      console.error('Error loading orders to review:', error);
     }
   };
 
@@ -290,7 +285,6 @@ export default function OrdersToReviewScreen() {
         });
 
       if (error) {
-        console.error('Error submitting review:', error);
         showAlert('Error', 'Failed to submit review');
         return;
       }
@@ -305,7 +299,6 @@ export default function OrdersToReviewScreen() {
       });
 
     } catch (error) {
-      console.error('Error submitting review:', error);
       showAlert('Error', 'An error occurred while submitting review');
     } finally {
       setSubmittingReview(false);
@@ -676,7 +669,7 @@ const styles = StyleSheet.create({
   },
   listContainer: {
     padding: 16,
-    paddingBottom: 80,
+    paddingBottom: 100,
   },
   orderCard: {
     backgroundColor: '#fff',

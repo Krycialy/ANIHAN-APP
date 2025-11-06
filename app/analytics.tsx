@@ -70,7 +70,6 @@ export default function HomeScreen() {
             userPhoneNumber = currentUser.phoneNumber;
           }
         } catch (error) {
-          console.error('Error getting current user:', error);
         }
 
         // If we don't have userId, userEmail, or phoneNumber, we can't proceed
@@ -96,7 +95,6 @@ export default function HomeScreen() {
           const { data: userData, error: userError } = await query.single();
             
           if (userError || !userData || !userData.id) {
-            console.error('Error fetching user data:', userError);
             setDashboardData(prev => prev.map(card => ({
               ...card,
               value: card.title === 'Total Product' ? 'User not found' : 
@@ -118,7 +116,6 @@ export default function HomeScreen() {
         
 
         if (prodError) {
-          console.error('Error fetching products:', prodError);
           setDashboardData(prev => prev.map(card => ({
             ...card,
             value: card.title === 'Total Product' ? 'Error' : card.value
@@ -180,7 +177,6 @@ export default function HomeScreen() {
           .not('orders.status', 'in', '(declined,cancelled)');
 
         if (orderItemsError || !orderItems) {
-          console.error('Error fetching order items:', orderItemsError);
           setDashboardData(prev => prev.map(card => {
             if (card.title === 'Total Customer' || card.title === 'Total Transaction' || card.title === 'Total Revenue') {
               return { ...card, value: 'Error' };
@@ -217,7 +213,6 @@ export default function HomeScreen() {
         }));
 
       } catch (error) {
-        console.error('Dashboard fetch error:', error);
         setDashboardData(prev => prev.map(card => ({
           ...card,
           value: 'Error'

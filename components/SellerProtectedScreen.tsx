@@ -53,7 +53,6 @@ export default function SellerProtectedScreen({ children, fallbackScreen = '/man
         );
       }
     } catch (error) {
-      console.error('Error checking seller access:', error);
       setCanAccess(false);
     }
   };

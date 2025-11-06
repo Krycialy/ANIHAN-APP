@@ -97,7 +97,6 @@ function TaskScreen() {
         .order('created_at', { ascending: false });
 
       if (error) {
-        console.error('Error fetching tasks:', error);
         showAlert('Error', 'Failed to load tasks');
         setLoading(false);
         return;
@@ -113,7 +112,6 @@ function TaskScreen() {
       setTasks(tasksWithCompleted);
       setLoading(false);
     } catch (error) {
-      console.error('Error fetching tasks:', error);
       setLoading(false);
     }
   };
@@ -182,7 +180,6 @@ function TaskScreen() {
         .select();
 
       if (error) {
-        console.error('Error updating task:', error);
         
         // Revert local state if database update fails
         const revertedTasks = [...tasks];
@@ -191,7 +188,6 @@ function TaskScreen() {
         showAlert('Error', 'Failed to update task completion status');
       }
     } catch (error) {
-      console.error('Error toggling task completion:', error);
       showAlert('Error', 'An unexpected error occurred');
     }
   };
@@ -218,7 +214,6 @@ function TaskScreen() {
             .eq('id', taskId);
 
           if (error) {
-            console.error('Error deleting task:', error);
             showAlert('Error', 'Failed to delete task');
             return;
           }
@@ -232,7 +227,6 @@ function TaskScreen() {
             setSelectedTask(null);
           }
         } catch (error) {
-          console.error('Error deleting task:', error);
           showAlert('Error', 'An unexpected error occurred while deleting the task');
         }
       }

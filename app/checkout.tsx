@@ -153,7 +153,6 @@ const CheckoutScreen = () => {
         .single();
 
       if (error) {
-        console.error('Error fetching user location:', error);
         setLocationLoading(false);
         return;
       }
@@ -166,7 +165,6 @@ const CheckoutScreen = () => {
         });
       }
     } catch (error) {
-      console.error('Error getting user location:', error);
     } finally {
       setLocationLoading(false);
     }
@@ -217,7 +215,6 @@ const CheckoutScreen = () => {
 
       setStoreLocations(locations);
     } catch (error) {
-      console.error('Error fetching store locations:', error);
     }
   }, [isBuyNow, buyNowProduct, items]);
   
@@ -262,7 +259,6 @@ const CheckoutScreen = () => {
         }
       }
     } catch (error) {
-      console.error('Error picking image:', error);
       showAlert('Error', 'Failed to pick image. Please try again.');
     } finally {
       setEmoneyUploading(false);
@@ -285,14 +281,12 @@ const CheckoutScreen = () => {
             .single();
           
           if (error) {
-            console.error('Error fetching product:', error);
             showAlert('Error', 'Failed to load product details');
             return;
           }
           
           setBuyNowProduct(data);
         } catch (error) {
-          console.error('Error:', error);
           showAlert('Error', 'An unexpected error occurred');
         }
       }
@@ -322,7 +316,6 @@ const CheckoutScreen = () => {
         .single();
         
       if (error) {
-        console.error('Error loading user profile:', error);
         return;
       }
       
@@ -330,7 +323,6 @@ const CheckoutScreen = () => {
         setUserProfileData(userData);
       }
     } catch (error) {
-      console.error('Error loading user profile data:', error);
     }
   };
 
@@ -350,7 +342,6 @@ const CheckoutScreen = () => {
         .order('created_at', { ascending: false });
 
       if (error) {
-        console.error('Error loading user vouchers:', error);
         return;
       }
 
@@ -366,7 +357,6 @@ const CheckoutScreen = () => {
           .gte('date_end', today); // Only non-expired vouchers
 
         if (vouchersError) {
-          console.error('Error loading voucher details:', vouchersError);
           return;
         }
 
@@ -391,7 +381,6 @@ const CheckoutScreen = () => {
         setMyVouchers(combinedData);
       }
     } catch (error) {
-      console.error('Error loading vouchers:', error);
     } finally {
       setVoucherLoading(false);
     }
@@ -488,7 +477,6 @@ const CheckoutScreen = () => {
         .maybeSingle();
 
       if (userVoucherError) {
-        console.error('Error checking user voucher:', userVoucherError);
         showAlert('Error', 'Failed to verify voucher. Please try again.');
         setVoucherLoading(false);
         return;
@@ -533,7 +521,6 @@ const CheckoutScreen = () => {
       showAlert('Success', `Voucher "${voucherData.voucher_name}" applied successfully!`);
       setVoucherLoading(false);
     } catch (error) {
-      console.error('Error applying voucher:', error);
       showAlert('Error', 'Failed to apply voucher. Please try again.');
       setVoucherLoading(false);
     }
@@ -687,7 +674,6 @@ const CheckoutScreen = () => {
   const handlePlaceOrder = async () => {
     // Prevent double submission
     if (isProcessingOrder) {
-      console.log('Order already being processed, ignoring duplicate request');
       return;
     }
 
@@ -759,7 +745,6 @@ const CheckoutScreen = () => {
         .single();
 
       if (insertError || !orderInsertData) {
-        console.error(insertError);
         showAlert("Error", "Failed to place order. Please try again.");
         setIsProcessingOrder(false);
         return;
@@ -794,7 +779,6 @@ const CheckoutScreen = () => {
         .insert(orderItems);
 
       if (orderItemsError) {
-        console.error(orderItemsError);
         showAlert("Error", "Order placed but failed to save items.");
         setIsProcessingOrder(false);
         return;
@@ -811,7 +795,6 @@ const CheckoutScreen = () => {
             .single();
 
           if (fetchError) {
-            console.error('Error fetching product quantity:', fetchError);
             continue; // Skip this item but continue processing others
           }
 
@@ -829,14 +812,11 @@ const CheckoutScreen = () => {
               .eq('id', item.product_id);
 
             if (updateError) {
-              console.error('Error updating product quantity:', updateError);
               // Don't fail the order, just log the error
             } else {
-              console.log(`Updated product ${item.product_id}: ${currentStock} -> ${newQuantity}`);
             }
           }
         } catch (quantityErr) {
-          console.error('Quantity deduction error:', quantityErr);
           // Don't fail the order, just log the error
         }
       }
@@ -852,7 +832,6 @@ const CheckoutScreen = () => {
             .single();
 
           if (fetchError) {
-            console.error('Error fetching coin balance:', fetchError);
             showAlert("Warning", "Order placed successfully but failed to deduct coins. Please contact support.");
           } else if (coinData) {
             const currentBalance = coinData.total_coins;
@@ -865,7 +844,6 @@ const CheckoutScreen = () => {
               .eq('user_id', currentUser.id);
 
             if (updateError) {
-              console.error('Coin deduction error:', updateError);
               showAlert("Warning", "Order placed successfully but failed to deduct coins. Please contact support.");
             } else {
               // Log the transaction
@@ -882,7 +860,6 @@ const CheckoutScreen = () => {
             }
           }
         } catch (coinErr) {
-          console.error('Coin deduction error:', coinErr);
           // Don't fail the order, just log the error
         }
       }
@@ -900,12 +877,10 @@ const CheckoutScreen = () => {
               .eq('id', selectedVoucher.id);
 
             if (voucherError) {
-              console.error('Voucher usage error:', voucherError);
               // Don't fail the order, just log the error
             }
           }
         } catch (voucherErr) {
-          console.error('Voucher usage error:', voucherErr);
           // Don't fail the order, just log the error
         }
       }
@@ -917,7 +892,6 @@ const CheckoutScreen = () => {
           .delete()
           .eq('user_id', currentUser.id);
         if (deleteCartError) {
-          console.error(deleteCartError);
         }
       }
 
@@ -938,7 +912,6 @@ const CheckoutScreen = () => {
       // Reset processing state after successful navigation
       setIsProcessingOrder(false);
     } catch (err) {
-      console.error(err);
       showAlert("Error", "Something went wrong.");
       setIsProcessingOrder(false);
     }

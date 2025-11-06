@@ -6,15 +6,15 @@ import { Buffer } from 'buffer';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import {
-    Image,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  Image,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import BottomNavigation from '../components/BottomNavigation';
 import { decryptText, encryptText } from '../lib/encryptionUtils';
@@ -155,7 +155,6 @@ export default function CommunityScreen() {
         
       }
     } catch (error) {
-      console.error('Error checking user status:', error);
     }
   };
 
@@ -167,7 +166,6 @@ export default function CommunityScreen() {
       // Simple base64 encoding for demonstration (can be decoded)
       return Buffer.from(message, 'utf-8').toString('base64');
     } catch (error) {
-      console.error('Error encoding message:', error);
       return message;
     }
   };
@@ -177,7 +175,6 @@ export default function CommunityScreen() {
       // Decode base64 back to original message
       return Buffer.from(encodedMessage, 'base64').toString('utf-8');
     } catch (error) {
-      console.error('Error decoding message:', error);
       return encodedMessage; // Return as-is if decoding fails
     }
   };
@@ -203,7 +200,6 @@ export default function CommunityScreen() {
         userId ? fetchUserCommunities() : Promise.resolve()
       ]);
     } catch (error) {
-      console.error('Error refreshing data:', error);
     } finally {
       setRefreshing(false);
     }
@@ -216,7 +212,6 @@ export default function CommunityScreen() {
     try {
       await fetchCommunityPosts(selectedCommunity.id);
     } catch (error) {
-      console.error('Error refreshing community posts:', error);
     } finally {
       setRefreshing(false);
     }
@@ -232,7 +227,6 @@ export default function CommunityScreen() {
         setCommunities(data);
       }
     } catch (error) {
-      console.error('Error fetching communities:', error);
     }
   };
 
@@ -277,10 +271,8 @@ export default function CommunityScreen() {
         
         setUserCommunities(uniqueCommunities as Community[]);
       } else {
-        console.error('Error fetching user communities:', { memberError, createdError });
       }
     } catch (error) {
-      console.error('Error fetching user communities:', error);
     }
   };
 
@@ -312,7 +304,6 @@ export default function CommunityScreen() {
       });
       return `data:image/jpeg;base64,${base64}`;
     } catch (error) {
-      console.error('Error converting image to base64:', error);
       throw new Error('Failed to process image. Please try again.');
     }
   };
@@ -342,7 +333,6 @@ export default function CommunityScreen() {
         .single();
 
       if (error) {
-        console.error('Supabase error details:', error);
         showAlert('Error', `Failed to create community: ${error.message}`);
         return;
       }
@@ -355,7 +345,6 @@ export default function CommunityScreen() {
       fetchCommunities();
       fetchUserCommunities(); // Refresh user communities
     } catch (error) {
-      console.error('Full error details:', error);
       if (error instanceof Error && error.message.includes('Failed to process image')) {
         showAlert('Image Error', error.message);
       } else {
@@ -397,7 +386,6 @@ export default function CommunityScreen() {
           showAlert('Info', 'You are already a member of this community');
         } else {
           showAlert('Error', 'Failed to join community');
-          console.error('Error joining community:', error);
         }
         return;
       }
@@ -409,7 +397,6 @@ export default function CommunityScreen() {
       fetchUserCommunities();
     } catch (error) {
       showAlert('Error', 'An unexpected error occurred');
-      console.error('Error:', error);
     }
   };
 
@@ -427,7 +414,6 @@ export default function CommunityScreen() {
       
 
       if (postsError) {
-        console.error('Error fetching posts:', postsError);
         return;
       }
 
@@ -495,7 +481,6 @@ export default function CommunityScreen() {
         setCommunityPosts([]);
       }
     } catch (error) {
-      console.error('Error fetching posts:', error);
     }
   };
 
@@ -522,11 +507,9 @@ export default function CommunityScreen() {
           }]);
 
         if (joinError) {
-          console.error('Error auto-joining community:', joinError);
         }
       }
     } catch (error) {
-      console.error('Error checking community membership:', error);
     }
   };
 
@@ -554,7 +537,6 @@ export default function CommunityScreen() {
 
       if (error) {
         showAlert('Error', 'Failed to create post');
-        console.error('Error creating post:', error);
         return;
       }
 
@@ -562,7 +544,6 @@ export default function CommunityScreen() {
       fetchCommunityPosts(selectedCommunity.id);
     } catch (error) {
       showAlert('Error', 'An unexpected error occurred');
-      console.error('Error:', error);
     }
   };
 
@@ -603,7 +584,6 @@ export default function CommunityScreen() {
         }
       }
     } catch (error) {
-      console.error('Error toggling like:', error);
     }
   };
 
@@ -633,7 +613,6 @@ export default function CommunityScreen() {
 
       if (error) {
         showAlert('Error', 'Failed to send barter message');
-        console.error('Error sending barter message:', error);
         return;
       }
 
@@ -647,7 +626,6 @@ export default function CommunityScreen() {
       // setSelectedPost(null);
     } catch (error) {
       showAlert('Error', 'An unexpected error occurred');
-      console.error('Error:', error);
     }
   };
 
@@ -665,7 +643,6 @@ export default function CommunityScreen() {
       
 
       if (messagesError) {
-        console.error('Error fetching barter messages:', messagesError);
         return;
       }
 
@@ -713,7 +690,6 @@ export default function CommunityScreen() {
         setBarterMessages([]);
       }
     } catch (error) {
-      console.error('Error fetching barter messages:', error);
     }
   };
 
@@ -737,7 +713,6 @@ export default function CommunityScreen() {
       
 
       if (commentsError) {
-        console.error('Error fetching comments:', commentsError);
         return;
       }
 
@@ -774,7 +749,6 @@ export default function CommunityScreen() {
         setPostComments([]);
       }
     } catch (error) {
-      console.error('Error fetching comments:', error);
     }
   };
 
@@ -804,7 +778,6 @@ export default function CommunityScreen() {
 
       if (error) {
         showAlert('Error', 'Failed to add comment');
-        console.error('Error adding comment:', error);
         return;
       }
 
@@ -817,7 +790,6 @@ export default function CommunityScreen() {
       setCommentContent('');
     } catch (error) {
       showAlert('Error', 'An unexpected error occurred');
-      console.error('Error:', error);
     }
   };
 

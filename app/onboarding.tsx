@@ -73,7 +73,6 @@ export default function OnboardingScreen() {
         router.replace('/home');
 
       } catch (error) {
-        console.error('Error checking auth status in onboarding:', error);
         // On error, show onboarding
         setIsCheckingAuth(false);
       }

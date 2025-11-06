@@ -105,11 +105,9 @@ export class EmailService {
         case 'console':
           return await this.sendWithConsole(email, code);
         default:
-          console.error('Unsupported email provider:', this.config.provider);
           return false;
       }
     } catch (error) {
-      console.error('Error sending email:', error);
       return false;
     }
   }
@@ -127,7 +125,6 @@ export class EmailService {
         });
         
       if (codeError) {
-        console.error('Error storing code:', codeError);
         return false;
       }
 
@@ -137,7 +134,6 @@ export class EmailService {
       
       
     } catch (error) {
-      console.error('Console email service error:', error);
       return false;
     }
   }
@@ -155,7 +151,6 @@ export class EmailService {
         });
         
       if (codeError) {
-        console.error('Error storing code:', codeError);
         return false;
       }
 
@@ -167,7 +162,6 @@ export class EmailService {
       return true;
       
     } catch (error) {
-      console.error('Supabase email service error:', error);
       return false;
     }
   }

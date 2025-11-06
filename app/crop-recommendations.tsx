@@ -57,7 +57,6 @@ export default function CropRecommendationsScreen() {
       setWeatherForecast(forecast);
 
     } catch (error) {
-      console.error('Weather fetch error:', error);
       
       // Fallback weather data - use the shared service fallback
       const fallbackForecast = await fetchWeatherFromService();

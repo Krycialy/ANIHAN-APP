@@ -111,7 +111,6 @@ export default function OrdersToReceiveScreen() {
         .single();
 
       if (userProfileError) {
-        console.error('Error loading user profile:', userProfileError);
       }
 
       // Get user's orders that are shipped (need to be received) with rider information
@@ -131,13 +130,6 @@ export default function OrdersToReceiveScreen() {
         .order('created_at', { ascending: false });
 
       if (ordersError) {
-        console.error('Error loading orders:', ordersError);
-        console.error('Orders error details:', {
-          message: ordersError.message,
-          details: ordersError.details,
-          hint: ordersError.hint,
-          code: ordersError.code
-        });
         showAlert('Error', 'Failed to load orders');
         return;
       }
@@ -200,7 +192,6 @@ export default function OrdersToReceiveScreen() {
         .in('order_id', orderIds);
 
       if (itemsError) {
-        console.error('Error loading order items:', itemsError);
         return;
       }
 
@@ -212,7 +203,6 @@ export default function OrdersToReceiveScreen() {
         .in('user_id', sellerIds);
 
       if (storeError) {
-        console.error('Error loading store data:', storeError);
       }
 
       // Create a map of user_id to store_name for quick lookup
@@ -268,7 +258,6 @@ export default function OrdersToReceiveScreen() {
 
       setOrders(ordersWithItems);
     } catch (error) {
-      console.error('Error loading to receive orders:', error);
       showAlert('Error', 'An unexpected error occurred');
     } finally {
       setIsLoading(false);
@@ -287,7 +276,6 @@ export default function OrdersToReceiveScreen() {
             .eq('id', orderId);
 
           if (error) {
-            console.error('Error updating order status:', error);
             showAlert('Error', 'Failed to update order status');
             return;
           }
@@ -297,7 +285,6 @@ export default function OrdersToReceiveScreen() {
         }
       );
     } catch (error) {
-      console.error('Error confirming order receipt:', error);
       showAlert('Error', 'An unexpected error occurred');
     }
   };

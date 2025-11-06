@@ -99,7 +99,6 @@ export default function StoreProductsScreen() {
         .single();
 
       if (storeError || !storeData) {
-        console.error('Error loading store:', storeError);
         showAlert('Error', 'Failed to load store information');
         setProducts([]);
         setLoading(false);
@@ -113,7 +112,6 @@ export default function StoreProductsScreen() {
         .eq('user_id', storeData.user_id);
 
       if (productsError) {
-        console.error('Error loading products:', productsError);
         showAlert('Error', 'Failed to load products');
         setProducts([]);
       } else {
@@ -129,7 +127,6 @@ export default function StoreProductsScreen() {
                 description: decryptedDescription
               };
             } catch (error) {
-              console.error('Error decrypting description:', error);
               return {
                 ...product,
                 description: 'Description unavailable'
@@ -140,7 +137,6 @@ export default function StoreProductsScreen() {
         setProducts(decryptedProducts);
       }
     } catch (error) {
-      console.error('Error:', error);
       showAlert('Error', 'An unexpected error occurred');
       setProducts([]);
     } finally {
@@ -265,7 +261,6 @@ export default function StoreProductsScreen() {
         .maybeSingle();
 
       if (checkError && checkError.code !== 'PGRST116') {
-        console.error('Error checking cart:', checkError);
         showAlert('Error', 'Failed to check cart');
         return;
       }
@@ -284,7 +279,6 @@ export default function StoreProductsScreen() {
           .eq('id', existingItem.id);
 
         if (updateError) {
-          console.error('Error updating cart:', updateError);
           showAlert('Error', 'Failed to update cart');
           return;
         }
@@ -306,7 +300,6 @@ export default function StoreProductsScreen() {
           }]);
 
         if (insertError) {
-          console.error('Error adding to cart:', insertError);
           showAlert('Error', 'Failed to add to cart');
           return;
         }
@@ -320,7 +313,6 @@ export default function StoreProductsScreen() {
       setCartQuantity('1');
       
     } catch (error) {
-      console.error('Error:', error);
       showAlert('Error', 'An unexpected error occurred');
     }
   };
@@ -402,7 +394,6 @@ export default function StoreProductsScreen() {
       });
       
     } catch (error) {
-      console.error('Error:', error);
       setCartSuccessMessage('An unexpected error occurred');
       setShowCartSuccessModal(true);
       Animated.timing(cartSuccessFadeAnim, {

@@ -108,7 +108,6 @@ export default function MyStoreScreen() {
       // Return as data URI
       return `data:image/jpeg;base64,${base64}`;
     } catch (error) {
-      console.error('Error converting image to base64:', error);
       throw error;
     }
   };
@@ -186,7 +185,6 @@ export default function MyStoreScreen() {
         .eq('user_id', currentUser.id);
 
       if (error) {
-        console.error('Error loading store data:', error);
         showAlert('Error', 'Failed to load store information');
         return;
       }
@@ -197,7 +195,6 @@ export default function MyStoreScreen() {
         setStoreData(null);
       }
     } catch (error) {
-      console.error('Error in loadStoreData:', error);
       showAlert('Error', 'An unexpected error occurred');
     } finally {
       setIsLoading(false);
@@ -210,7 +207,6 @@ export default function MyStoreScreen() {
       `Are you sure you want to delete "${productName}"? Tap OK to proceed or close this to cancel.`,
       async () => {
         try {
-              console.log('Attempting to delete product ID:', productId);
               
               // First try to actually delete the product
               const { data, error } = await supabase
@@ -220,7 +216,6 @@ export default function MyStoreScreen() {
                 .select();
 
               if (error) {
-                console.error('Supabase delete error:', JSON.stringify(error, null, 2));
                 
                 // Check if it's a foreign key constraint error
                 if (error.message.includes('foreign key constraint') || error.message.includes('order_items')) {
@@ -251,11 +246,9 @@ export default function MyStoreScreen() {
                 return;
               }
 
-              console.log('Delete successful, data:', data);
               showAlert('Success', 'Product deleted successfully!');
               await loadProducts(); // Refresh the products list
             } catch (error) {
-              console.error('Unexpected error deleting product:', error);
               showAlert('Error', `An unexpected error occurred: ${error}`);
             }
           }
@@ -339,7 +332,6 @@ export default function MyStoreScreen() {
         showAlert('Success', 'Image uploaded successfully!');
       }
     } catch (error) {
-      console.error('Image picker error:', error);
       showAlert('Error', 'Failed to pick image. Please try again.');
     }
   };
@@ -408,11 +400,8 @@ export default function MyStoreScreen() {
       // Convert image to base64 if it's a local file
       if (selectedImage && (selectedImage.startsWith('file://') || selectedImage.startsWith('content://'))) {
         try {
-          console.log('Converting image to base64...');
           imageUrl = await convertImageToBase64(selectedImage);
-          console.log('Image converted to base64 successfully');
         } catch (error) {
-          console.error('Error converting image:', error);
           showAlert('Warning', 'Failed to process image. Product will be saved without image.');
           imageUrl = null;
         }
@@ -473,11 +462,8 @@ export default function MyStoreScreen() {
       // Convert image to base64 if it's a new local file
       if (selectedImage && (selectedImage.startsWith('file://') || selectedImage.startsWith('content://'))) {
         try {
-          console.log('Converting image to base64...');
           imageUrl = await convertImageToBase64(selectedImage);
-          console.log('Image converted to base64 successfully');
         } catch (error) {
-          console.error('Error converting image:', error);
           showAlert('Warning', 'Failed to process image. Product will be updated without changing the image.');
           imageUrl = editingProduct.image_url; // Keep existing image
         }
@@ -500,7 +486,6 @@ export default function MyStoreScreen() {
         .eq('id', editingProduct.id);
 
       if (error) {
-        console.error('Update error:', error);
         showAlert('Error', 'Failed to update product.');
       } else {
         showAlert('Success', 'Product updated successfully!');
@@ -516,7 +501,6 @@ export default function MyStoreScreen() {
         loadProducts();
       }
     } catch (e) {
-      console.error('Unexpected error:', e);
       showAlert('Error', 'An unexpected error occurred.');
     }
   };

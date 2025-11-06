@@ -86,7 +86,6 @@ export default function ForgotPasswordScreen() {
         `Verification code "${verificationCode}" has been copied to your clipboard.\n\nYou can now paste it in the verification field.`
       );
     } catch (error) {
-      console.error('Error copying to clipboard:', error);
       
       // Fallback: Show the code in an alert if clipboard fails
       showAlert(
@@ -113,7 +112,6 @@ export default function ForgotPasswordScreen() {
       
       return success;
     } catch (error) {
-      console.error('?? Error sending email:', error);
       return false;
     }
   };
@@ -159,8 +157,6 @@ export default function ForgotPasswordScreen() {
           phoneFormat2 = '+63' + emailOrPhone.trim().substring(1); // +639XXXXXXXXX
         }
         
-        console.log('Searching for phone format 1:', phoneFormat1);
-        console.log('Searching for phone format 2:', phoneFormat2);
         
         // Try first format
         let { data, error } = await supabase
@@ -180,8 +176,6 @@ export default function ForgotPasswordScreen() {
           error = result.error;
         }
         
-        console.log('Query result:', data);
-        console.log('Query error:', error);
         
         userData = data;
         userError = error;
@@ -222,7 +216,6 @@ export default function ForgotPasswordScreen() {
         
         if (!emailSent) {
           // Email sending failed, but we can still show the code modal
-          console.warn('Email sending failed, showing code directly');
         }
       } else {
         // No email - we'll show the code directly in the modal
@@ -270,7 +263,6 @@ export default function ForgotPasswordScreen() {
         .insert(insertData);
 
       if (insertError) {
-        console.error('Error storing verification code:', insertError);
         showError('Error', 'Failed to store verification code. Please try again.');
         return;
       }
@@ -280,7 +272,6 @@ export default function ForgotPasswordScreen() {
       setShowCodeModal(true);
     } catch (error) {
       showError('Error', 'An unexpected error occurred. Please try again.');
-      console.error('Verification error:', error);
     }
   };
 
@@ -337,7 +328,6 @@ export default function ForgotPasswordScreen() {
       
 
       if (codeError) {
-        console.error('? Error verifying code:', codeError);
         showError('Error', 'Failed to verify code. Please try again.');
         return;
       }
@@ -354,7 +344,6 @@ export default function ForgotPasswordScreen() {
       setCurrentStep('reset');
       setIsLoading(false);
     } catch (error) {
-      console.error('?? Code verification error:', error);
       showError('Error', 'An unexpected error occurred. Please try again.');
     }
   };
@@ -389,8 +378,6 @@ export default function ForgotPasswordScreen() {
 
       // Encrypt password for admin viewing (as per panel requirement)
       const encryptedPassword = await encryptText(newPassword);
-      console.log('Password Reset - Encrypted password:', encryptedPassword);
-      console.log('Password Reset - User ID:', userId);
 
       // Update password in database (both hashed and encrypted)
       const { data: updateData, error: updateError } = await supabase
@@ -402,15 +389,12 @@ export default function ForgotPasswordScreen() {
         .eq('id', userId)
         .select();
 
-      console.log('Password update result:', { updateData, updateError });
 
       if (updateError) {
-        console.error('Failed to update password:', updateError);
         showError('Error', 'Failed to update password: ' + updateError.message);
         return;
       }
 
-      console.log('Password updated successfully!');
 
       // Verify the update by checking the database
       const { data: verifyData } = await supabase
@@ -419,8 +403,6 @@ export default function ForgotPasswordScreen() {
         .eq('id', userId)
         .single();
       
-      console.log('Verification - password_encrypted in DB:', verifyData?.password_encrypted);
-      console.log('Verification - password_hash in DB:', verifyData?.password_hash);
 
       // Clean up the verification code from database
       await supabase
@@ -433,7 +415,6 @@ export default function ForgotPasswordScreen() {
       setIsLoading(false);
     } catch (error) {
       showError('Error', 'An unexpected error occurred while updating your password. Please try again.');
-      console.error('Password reset error:', error);
     }
   };
 

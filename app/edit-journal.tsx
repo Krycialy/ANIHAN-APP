@@ -69,7 +69,6 @@ function EditJournal() {
         .single();
 
       if (error) {
-        console.error('Error fetching journal entry:', error);
         showAlert('Error', 'Failed to load journal entry for editing.');
         navigation.goBack();
         return;
@@ -96,7 +95,6 @@ function EditJournal() {
         }
       }
     } catch (error) {
-      console.error('Error:', error);
       showAlert('Error', 'An unexpected error occurred.');
       navigation.goBack();
     } finally {
@@ -123,7 +121,6 @@ function EditJournal() {
       const dataUri = `data:image/jpeg;base64,${base64}`;
       return dataUri;
     } catch (error) {
-      console.error('Error converting image to base64:', error);
       throw error;
     }
   };
@@ -163,7 +160,6 @@ function EditJournal() {
         const base64Uri = await convertImageToBase64(result.assets[0].uri);
         setSelectedImages(prev => [...prev, base64Uri]);
       } catch (error) {
-        console.error('Camera image conversion error:', error);
         showAlert('Error', 'Failed to convert image. Please try again.');
       }
     }
@@ -182,7 +178,6 @@ function EditJournal() {
         const base64Uri = await convertImageToBase64(result.assets[0].uri);
         setSelectedImages(prev => [...prev, base64Uri]);
       } catch (error) {
-        console.error('Library image conversion error:', error);
         showAlert('Error', 'Failed to convert image. Please try again.');
       }
     }
@@ -222,7 +217,6 @@ function EditJournal() {
         .select();
 
       if (error) {
-        console.error('Error updating journal entry:', error);
         showAlert('Error', 'Failed to update journal entry. Please try again.');
         setLoading(false);
         return;
@@ -238,7 +232,6 @@ function EditJournal() {
       );
 
     } catch (error) {
-      console.error('Error updating journal entry:', error);
       setLoading(false);
       showAlert('Error', 'An unexpected error occurred. Please try again.');
     }

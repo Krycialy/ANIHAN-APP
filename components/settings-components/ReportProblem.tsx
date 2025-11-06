@@ -17,7 +17,6 @@ export default function ReportProblem({ onBack }: ReportProblemProps) {
     const mailtoUrl = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     
     Linking.openURL(mailtoUrl).catch(err => {
-      console.error('Error opening email client:', err);
       // Fallback - copy email to clipboard or show alert
       Linking.openURL(`https://mail.google.com/mail/?view=cm&to=${email}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
     });

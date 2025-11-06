@@ -93,7 +93,6 @@ export default function NotificationScreen() {
           setStoreNotifications([]);
         }
       } catch (error) {
-        console.error('Error fetching store notifications:', error);
         setStoreNotifications([]);
       }
     };
@@ -172,7 +171,6 @@ export default function NotificationScreen() {
 
         setStoreReportNotifications(allReportNotifications);
       } catch (error) {
-        console.error('Error fetching store report notifications:', error);
         setStoreReportNotifications([]);
       }
     };
@@ -242,7 +240,6 @@ export default function NotificationScreen() {
       
       // The useEffect hooks will automatically refetch notifications when state updates
     } catch (error) {
-      console.error('Error refreshing notifications:', error);
     } finally {
       setRefreshing(false);
     }

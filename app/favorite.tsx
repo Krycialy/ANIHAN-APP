@@ -55,7 +55,6 @@ export default function FavoriteScreen() {
           .eq('user_id', userId);
         
         if (favError) {
-          console.error('Error fetching favorites:', favError);
           setFavorites([]);
           setLoading(false);
           return;
@@ -77,7 +76,6 @@ export default function FavoriteScreen() {
           .in('id', productIds);
         
         if (prodError) {
-          console.error('Error fetching products:', prodError);
           setFavorites([]);
         } else if (!prodData) {
           
@@ -94,7 +92,6 @@ export default function FavoriteScreen() {
           );
         }
       } catch (e) {
-        console.error('Error in fetchFavorites:', e);
         setFavorites([]);
       } finally {
         setLoading(false);
@@ -126,7 +123,6 @@ export default function FavoriteScreen() {
         .single();
 
       if (error || !productData) {
-        console.error('Error fetching product store:', error);
         return;
       }
 
@@ -141,7 +137,6 @@ export default function FavoriteScreen() {
         },
       });
     } catch (error) {
-      console.error('Error navigating to product:', error);
     }
   };
 

@@ -97,7 +97,6 @@ export default function MyReviewsScreen() {
         setUserData(currentUser);
       }
     } catch (error) {
-      console.error('Error loading user data:', error);
     }
   };
 
@@ -134,7 +133,6 @@ export default function MyReviewsScreen() {
         .in('product_id', productIds);
 
       if (orderItemsError || !orderItems) {
-        console.error('Error loading order items:', orderItemsError);
         setIsLoading(false);
         return;
       }
@@ -166,7 +164,6 @@ export default function MyReviewsScreen() {
         .order('created_at', { ascending: false });
 
       if (reviewsError) {
-        console.error('Error loading reviews:', reviewsError);
         setIsLoading(false);
         return;
       }
@@ -184,7 +181,6 @@ export default function MyReviewsScreen() {
       calculateReviewStats(reviewsWithProducts);
 
     } catch (error) {
-      console.error('Error loading reviews:', error);
     } finally {
       setIsLoading(false);
     }
@@ -322,6 +318,7 @@ export default function MyReviewsScreen() {
 
         <ScrollView 
           style={styles.content}
+          contentContainerStyle={{ paddingBottom: 100 }}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
           }

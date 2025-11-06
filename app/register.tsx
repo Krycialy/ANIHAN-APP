@@ -152,7 +152,6 @@ export default function RegisterScreen() {
         setCurrentLocation(coords);
       }
     } catch (error) {
-      console.log('Location error:', error);
     }
 
     const html = `<!DOCTYPE html>
@@ -322,7 +321,6 @@ export default function RegisterScreen() {
       
       setUploadingImage(false);
     } catch (error) {
-      console.error('Error picking image:', error);
       showAlert('Error', 'Failed to pick image. Please try again.');
       setUploadingImage(false);
     }
@@ -508,10 +506,8 @@ export default function RegisterScreen() {
             .from('users')
             .update({ push_token: pushToken })
             .eq('id', userId);
-          console.log('Push token saved for new user');
         }
       } catch (error) {
-        console.log('Could not register push notifications:', error);
         // Don't block registration if push notifications fail
       }
 
@@ -1308,7 +1304,6 @@ export default function RegisterScreen() {
                     });
                   }
                 } catch (error) {
-                  console.error('Error parsing message:', error);
                 }
               }}
               javaScriptEnabled={true}

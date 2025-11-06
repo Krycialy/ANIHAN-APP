@@ -29,12 +29,7 @@ export default function AdminPasswordsScreen() {
       
       if (result.success && result.users) {
         setUsers(result.users);
-        console.log('=== DECRYPTED PASSWORDS ===');
         result.users.forEach((user, index) => {
-          console.log(`${index + 1}. ${user.full_name} (${user.phone_number})`);
-          console.log(`   Password: ${user.password}`);
-          console.log(`   Status: ${user.status}`);
-          console.log('---');
         });
       } else {
         setError(result.error || 'Failed to load users');

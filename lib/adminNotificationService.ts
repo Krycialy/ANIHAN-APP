@@ -18,7 +18,6 @@ export async function updateUserAccountStatus(
       .single();
 
     if (fetchError) {
-      console.error('Error fetching user:', fetchError);
       return { success: false, error: fetchError.message };
     }
 
@@ -29,7 +28,6 @@ export async function updateUserAccountStatus(
       .eq('id', userId);
 
     if (updateError) {
-      console.error('Error updating status:', updateError);
       return { success: false, error: updateError.message };
     }
 
@@ -40,7 +38,6 @@ export async function updateUserAccountStatus(
 
     return { success: true };
   } catch (error) {
-    console.error('Error in updateUserAccountStatus:', error);
     return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
   }
 }
@@ -81,14 +78,11 @@ async function sendAccountStatusNotification(
       body: JSON.stringify(message),
     });
 
-    const result = await response.json();
-    console.log('Push notification sent:', result);
+    const result: any = await response.json();
     
     if (result.data?.status === 'error') {
-      console.error('Push notification error:', result.data.message);
     }
   } catch (error) {
-    console.error('Error sending push notification:', error);
   }
 }
 

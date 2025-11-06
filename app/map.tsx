@@ -115,13 +115,11 @@ export default function MapScreen() {
         .in('status', ['accepted', 'approved']);
 
       if (error) {
-        console.error('Error fetching store owners:', error);
         setStoreOwners([]);
       } else {
         setStoreOwners(storeOwnersData || []);
       }
     } catch (error) {
-      console.error('Error fetching store owners:', error);
       setStoreOwners([]);
     } finally {
       setLoadingStores(false);
@@ -269,7 +267,6 @@ export default function MapScreen() {
       setLocationSubscription(subscription);
       
     } catch (error) {
-      console.error('Location error:', error);
       setLocationStatus('📍 Location unavailable');
       showAlert(
         'Location Error',
@@ -629,11 +626,9 @@ export default function MapScreen() {
           }}
           onError={(syntheticEvent) => {
             const { nativeEvent } = syntheticEvent;
-            console.error('WebView error:', nativeEvent);
           }}
           onHttpError={(syntheticEvent) => {
             const { nativeEvent } = syntheticEvent;
-            console.error('WebView HTTP error:', nativeEvent);
           }}
           onMessage={(event) => {
             const message = event.nativeEvent.data;

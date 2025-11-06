@@ -52,13 +52,11 @@ export default function CancelledDeclinedOrdersScreen() {
         .order('created_at', { ascending: false });
 
       if (error) {
-        console.error('Error loading orders:', error);
         setOrders([]);
       } else {
         setOrders(data || []);
       }
     } catch (error) {
-      console.error('Error:', error);
       setOrders([]);
     } finally {
       setLoading(false);
@@ -280,6 +278,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: 16,
+    paddingBottom: 100,
     flexGrow: 1,
   },
   orderCard: {

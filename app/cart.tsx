@@ -203,7 +203,6 @@ const CartScreen: React.FC = () => {
         try {
           data.description = await decryptText(data.description);
         } catch (decryptError) {
-          console.error('Error decrypting product description:', decryptError);
           // Keep the original description if decryption fails
         }
       }
@@ -248,7 +247,6 @@ const CartScreen: React.FC = () => {
         .order('created_at', { ascending: false });
       
       if (reviewsError) {
-        console.error('Error loading reviews:', reviewsError);
         setProductReviews([]);
       } else {
         // Add product information to reviews
@@ -264,7 +262,6 @@ const CartScreen: React.FC = () => {
       
       setShowProductDetail(true);
     } catch (error) {
-      console.error('Error in fetchProductDetail:', error);
       showAlert('Error', 'Failed to load product details');
     }
   };
@@ -461,7 +458,6 @@ const CartScreen: React.FC = () => {
         setUserPhone('');
       }
     } catch (error) {
-      console.error('Error refreshing cart:', error);
     } finally {
       setRefreshing(false);
     }

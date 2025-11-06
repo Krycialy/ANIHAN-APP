@@ -79,7 +79,6 @@ function MyJournal() {
         .order('created_at', { ascending: false });
 
       if (error) {
-        console.error('Error fetching journal entries:', error);
         showAlert('Error', 'Failed to load journal entries');
         setLoading(false);
         return;
@@ -89,7 +88,6 @@ function MyJournal() {
       setJournalEntries(journalData || []);
       setLoading(false);
     } catch (error) {
-      console.error('Error fetching journal entries:', error);
       setLoading(false);
     }
   };
@@ -143,7 +141,6 @@ function MyJournal() {
         .eq('id', entryId);
 
       if (error) {
-        console.error('Error deleting journal entry:', error);
         showAlert('Error', 'Failed to delete journal entry.');
         return;
       }
@@ -152,7 +149,6 @@ function MyJournal() {
       fetchJournalEntries();
       showAlert('Success', 'Journal entry deleted successfully.');
     } catch (error) {
-      console.error('Error:', error);
       showAlert('Error', 'An unexpected error occurred.');
     }
   };

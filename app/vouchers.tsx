@@ -77,7 +77,6 @@ export default function VouchersScreen() {
         setCurrentUser(JSON.parse(userStr));
       }
     } catch (error) {
-      console.error('Error loading current user:', error);
     }
   };
 
@@ -97,7 +96,6 @@ export default function VouchersScreen() {
           .order('created_at', { ascending: false });
 
         if (error) {
-          console.error('Error loading vouchers:', error);
           showAlert('Error', 'Failed to load vouchers');
           return;
         }
@@ -112,7 +110,6 @@ export default function VouchersScreen() {
           .order('created_at', { ascending: false });
 
         if (error) {
-          console.error('Error loading user vouchers:', error);
           showAlert('Error', 'Failed to load your vouchers');
           return;
         }
@@ -127,7 +124,6 @@ export default function VouchersScreen() {
             .in('id', voucherIds);
 
           if (vouchersError) {
-            console.error('Error loading voucher details:', vouchersError);
             showAlert('Error', 'Failed to load voucher details');
             return;
           }
@@ -144,7 +140,6 @@ export default function VouchersScreen() {
         }
       }
     } catch (error) {
-      console.error('Error:', error);
       showAlert('Error', 'An unexpected error occurred');
     } finally {
       setLoading(false);
@@ -162,7 +157,6 @@ export default function VouchersScreen() {
         .maybeSingle();
 
       if (checkError) {
-        console.error('Error checking voucher:', checkError);
         showAlert('Error', 'Failed to check voucher status');
         return;
       }
@@ -181,7 +175,6 @@ export default function VouchersScreen() {
         });
 
       if (error) {
-        console.error('Error claiming voucher:', error);
         showAlert('Error', 'Failed to claim voucher');
         return;
       }
@@ -200,14 +193,12 @@ export default function VouchersScreen() {
           .eq('id', voucherId);
 
         if (updateError) {
-          console.error('Error updating voucher stock:', updateError);
         }
       }
 
       showAlert('Success', 'Voucher claimed successfully!');
       loadVouchers(); // Refresh the list
     } catch (error) {
-      console.error('Error:', error);
       showAlert('Error', 'An unexpected error occurred');
     }
   };
@@ -489,7 +480,7 @@ const styles = StyleSheet.create({
   },
   listContainer: {
     paddingHorizontal: 16,
-    paddingBottom: 20,
+    paddingBottom: 100,
   },
   voucherCard: {
     backgroundColor: '#fff',

@@ -71,7 +71,6 @@ function JournalDetail() {
         .single();
 
       if (error) {
-        console.error('Error fetching journal entry:', error);
         showAlert('Error', 'Failed to load journal entry details.');
         navigation.goBack();
         return;
@@ -89,7 +88,6 @@ function JournalDetail() {
         }
       }
     } catch (error) {
-      console.error('Error:', error);
       showAlert('Error', 'An unexpected error occurred.');
       navigation.goBack();
     } finally {
@@ -118,7 +116,6 @@ function JournalDetail() {
         .eq('id', entry?.id);
 
       if (error) {
-        console.error('Error deleting journal entry:', error);
         showAlert('Error', 'Failed to delete journal entry.');
         return;
       }
@@ -129,7 +126,6 @@ function JournalDetail() {
         () => navigation.goBack()
       );
     } catch (error) {
-      console.error('Error:', error);
       showAlert('Error', 'An unexpected error occurred.');
     }
   };

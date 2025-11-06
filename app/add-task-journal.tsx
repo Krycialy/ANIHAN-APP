@@ -86,7 +86,6 @@ function AddTaskJournalScreen() {
           
 
           if (error) {
-            console.error('Error getting store owner:', error);
             
             // Check if it's because no rows found vs other error
             if (error.code === 'PGRST116') {
@@ -110,7 +109,6 @@ function AddTaskJournalScreen() {
           showAlert('Error', 'Please log in again.');
         }
       } catch (error) {
-        console.error('Error getting store owner data:', error);
         showAlert('Error', 'Failed to load store owner data.');
       }
     };
@@ -207,7 +205,6 @@ function AddTaskJournalScreen() {
         .select();
 
       if (error) {
-        console.error('Error creating task:', error);
         
         // If it's a foreign key constraint error, provide helpful message
         if (error.code === '23503') {
@@ -225,7 +222,6 @@ function AddTaskJournalScreen() {
       showAlert('Success', 'Task created successfully!', () => navigation.goBack());
 
     } catch (error) {
-      console.error('Error creating task:', error);
       showAlert('Error', 'An unexpected error occurred. Please try again.');
     }
   };

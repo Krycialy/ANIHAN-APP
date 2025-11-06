@@ -184,7 +184,6 @@ export default function HomeScreen() {
         try {
           data.description = await decryptText(data.description);
         } catch (decryptError) {
-          console.error('Error decrypting product description:', decryptError);
           // Keep the original description if decryption fails
         }
       }
@@ -231,7 +230,6 @@ export default function HomeScreen() {
         .order('created_at', { ascending: false });
       
       if (reviewsError) {
-        console.error('❌ Error loading reviews:', reviewsError);
         setProductReviews([]);
       } else {
         // Add product information to reviews
@@ -247,7 +245,6 @@ export default function HomeScreen() {
       
       setShowProductDetail(true);
     } catch (error) {
-      console.error('❌ Error in fetchProductDetail:', error);
       showAlert('Error', 'Failed to load product details');
     }
   };
@@ -327,7 +324,6 @@ export default function HomeScreen() {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        console.log('Location permission denied');
         return;
       }
 
@@ -340,7 +336,6 @@ export default function HomeScreen() {
         longitude: location.coords.longitude
       });
     } catch (error) {
-      console.error('Error getting location:', error);
     }
   };
 
@@ -397,7 +392,6 @@ export default function HomeScreen() {
         setIsLoggedIn(true);
 
       } catch (error) {
-        console.error('Error checking auth status:', error);
         // On error, redirect to login
         setIsLoggedIn(false);
         router.replace('/login');
@@ -496,13 +490,11 @@ export default function HomeScreen() {
         .eq('status', 'accepted');
 
       if (error) {
-        console.error('Error fetching stores:', error);
         setStores([]);
       } else {
         setStores(storeOwnersData || []);
       }
     } catch (error) {
-      console.error('Error fetching stores:', error);
       setStores([]);
     }
   };
@@ -596,7 +588,6 @@ export default function HomeScreen() {
       const { data: allProducts, error } = await query;
 
       if (error) {
-        console.error('Error loading products:', error);
         return;
       }
 
@@ -691,7 +682,6 @@ export default function HomeScreen() {
                 store_id: product.store_id
               };
             } catch (err) {
-              console.error('Error getting reviews for product:', product.id, err);
               // Try to get store name even if reviews fail
               let storeName = '';
               if (product.store_id) {
@@ -766,7 +756,6 @@ export default function HomeScreen() {
         }
       }
     } catch (error) {
-      console.error('Error loading recommendations:', error);
     }
   };
 
@@ -799,7 +788,6 @@ export default function HomeScreen() {
         .single();
 
       if (productError) {
-        console.error('Error fetching product:', productError);
         showAlert('Error', 'Product not found');
         return;
       }
@@ -813,7 +801,6 @@ export default function HomeScreen() {
         .single();
 
       if (checkError && checkError.code !== 'PGRST116') {
-        console.error('Error checking cart:', checkError);
         showAlert('Error', 'Failed to add to cart');
         return;
       }
@@ -826,7 +813,6 @@ export default function HomeScreen() {
           .eq('id', existingItem.id);
 
         if (updateError) {
-          console.error('Error updating cart:', updateError);
           setCartSuccessMessage('Failed to update cart');
           setShowCartSuccessModal(true);
           showCartSuccessAnimation();
@@ -853,7 +839,6 @@ export default function HomeScreen() {
           }]);
 
         if (insertError) {
-          console.error('Error adding to cart:', insertError);
           setCartSuccessMessage('Failed to add to cart');
           setShowCartSuccessModal(true);
           showCartSuccessAnimation();
@@ -864,7 +849,6 @@ export default function HomeScreen() {
         showCartSuccessAnimation();
       }
     } catch (error) {
-      console.error('Error adding to cart:', error);
       showAlert('Error', 'An unexpected error occurred');
     }
   };
@@ -1009,7 +993,6 @@ export default function HomeScreen() {
       // Get current location
       await getCurrentLocation();
     } catch (error) {
-      console.error('Error refreshing data:', error);
     } finally {
       setRefreshing(false);
     }
@@ -1659,7 +1642,6 @@ export default function HomeScreen() {
                         })() : '0'
                       });
                     } catch (error) {
-                      console.error('Error in buy now:', error);
                       setShowQuantityModal(false);
                       setCartSuccessMessage('An unexpected error occurred');
                       setShowCartSuccessModal(true);
@@ -1697,7 +1679,6 @@ export default function HomeScreen() {
                         .single();
 
                       if (checkError && checkError.code !== 'PGRST116') {
-                        console.error('Error checking cart:', checkError);
                         setShowQuantityModal(false);
                         setCartSuccessMessage('Failed to check cart');
                         setShowCartSuccessModal(true);
@@ -1713,7 +1694,6 @@ export default function HomeScreen() {
                           .eq('id', existingItem.id);
 
                         if (updateError) {
-                          console.error('Error updating cart:', updateError);
                           setShowQuantityModal(false);
                           setCartSuccessMessage('Failed to update cart');
                           setShowCartSuccessModal(true);
@@ -1743,7 +1723,6 @@ export default function HomeScreen() {
                           }]);
 
                         if (insertError) {
-                          console.error('Error adding to cart:', insertError);
                           setShowQuantityModal(false);
                           setCartSuccessMessage('Failed to add to cart');
                           setShowCartSuccessModal(true);
@@ -1757,7 +1736,6 @@ export default function HomeScreen() {
                         showCartSuccessAnimation();
                       }
                     } catch (error) {
-                      console.error('Error:', error);
                       setShowQuantityModal(false);
                       setCartSuccessMessage('An unexpected error occurred');
                       setShowCartSuccessModal(true);

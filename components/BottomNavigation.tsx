@@ -46,19 +46,15 @@ export default function BottomNavigation({ activeTab = 'home' }: BottomNavigatio
         setStoreStatus(currentUser.storeStatus || null);
       }
     } catch (error) {
-      console.error('Error checking user store status:', error);
     }
   };
 
   const handleProfilePress = async () => {
-    console.log('[BottomNav] Profile pressed, checking store status...');
     // Check latest store status from database
     const storeStatus = await checkStoreStatus();
-    console.log('[BottomNav] Store status result:', { hasStore: storeStatus.hasStore, status: storeStatus.status });
 
     if (!storeStatus.hasStore) {
       // User is NOT registered as store owner - go to manage-products (regular user)
-      console.log('[BottomNav] No store, navigating to manage-products');
       router.push('/manage-products');
       return;
     }
@@ -66,11 +62,9 @@ export default function BottomNavigation({ activeTab = 'home' }: BottomNavigatio
     // User has a store - check if accepted/approved
     if (storeStatus.status === 'accepted' || storeStatus.status === 'approved') {
       // Store is accepted/approved - go to sellers-manageproducts
-      console.log('[BottomNav] Store accepted/approved, navigating to sellers-manageproducts');
       router.push('/sellers-manageproducts');
     } else {
       // Store is pending or declined - go to manage-products
-      console.log('[BottomNav] Store status:', storeStatus.status, ', navigating to manage-products');
       router.push('/manage-products');
     }
   };

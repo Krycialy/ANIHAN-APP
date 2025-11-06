@@ -154,7 +154,6 @@ export default function CropYieldTrackerScreen() {
         });
 
       if (error) {
-        console.error('Error saving crop yield:', error);
         showAlert('Error', 'Failed to save crop yield data. Please try again.');
         setSaving(false);
         return;
@@ -168,7 +167,6 @@ export default function CropYieldTrackerScreen() {
         navigation.goBack();
       }, 2000);
     } catch (error) {
-      console.error('Error in handleSave:', error);
       showAlert('Error', 'Failed to save crop yield data. Please try again.');
     } finally {
       setSaving(false);

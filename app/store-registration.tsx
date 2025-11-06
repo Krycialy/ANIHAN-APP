@@ -356,7 +356,6 @@ export default function StoreRegistrationScreen() {
       
       setUploadingImage(false);
     } catch (error) {
-      console.error('Error picking image:', error);
       showAlert('Error', 'Failed to pick image. Please try again.');
       setUploadingImage(false);
     }
@@ -472,7 +471,6 @@ export default function StoreRegistrationScreen() {
         .select();
 
       if (error) {
-        console.error('Database error:', error);
         showAlert('Error', `Failed to register store: ${error.message}`);
         return;
       }
@@ -494,7 +492,6 @@ export default function StoreRegistrationScreen() {
       );
 
     } catch (error) {
-      console.error('Registration error:', error);
       showAlert('Error', 'An unexpected error occurred. Please try again.');
     }
   };
@@ -932,7 +929,6 @@ export default function StoreRegistrationScreen() {
                     });
                   }
                 } catch (error) {
-                  console.error('Error parsing message:', error);
                 }
               }}
               javaScriptEnabled={true}

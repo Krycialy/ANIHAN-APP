@@ -119,7 +119,6 @@ export default function JournalScreen() {
         .limit(10); // Limit to 10 most recent entries
 
       if (error) {
-        console.error('Error fetching journal entries:', error);
         setIsLoadingFields(false);
         return;
       }
@@ -128,7 +127,6 @@ export default function JournalScreen() {
       setFields(journalData || []);
       setIsLoadingFields(false);
     } catch (error) {
-      console.error('Error fetching journal entries:', error);
       setIsLoadingFields(false);
     }
   };
@@ -151,13 +149,11 @@ export default function JournalScreen() {
         .order('start', { ascending: true });
 
       if (error) {
-        console.error('Error fetching tasks:', error);
         return;
       }
 
       setTasks(tasksData || []);
     } catch (error) {
-      console.error('Error fetching tasks:', error);
     }
   };
 
@@ -182,7 +178,6 @@ export default function JournalScreen() {
         .limit(5); // Limit to 5 most recent entries
 
       if (error) {
-        console.error('Error fetching crop yields:', error);
         setIsLoadingYields(false);
         return;
       }
@@ -190,7 +185,6 @@ export default function JournalScreen() {
       setCropYields(yieldsData || []);
       setIsLoadingYields(false);
     } catch (error) {
-      console.error('Error fetching crop yields:', error);
       setIsLoadingYields(false);
     }
   };
@@ -230,7 +224,6 @@ export default function JournalScreen() {
       setWeatherForecast(weatherData);
 
     } catch (error) {
-      console.error('Weather fetch error:', error);
       
       // The shared service already handles fallbacks
       const fallbackWeatherData = await fetchWeatherFromService();
@@ -371,7 +364,6 @@ export default function JournalScreen() {
         fetchCropYields()
       ]);
     } catch (error) {
-      console.error('Error refreshing data:', error);
     } finally {
       setRefreshing(false);
     }

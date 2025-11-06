@@ -4,7 +4,7 @@ import * as Print from 'expo-print';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Linking, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 
 const CheckoutConfirmation = () => {
@@ -244,10 +244,10 @@ const CheckoutConfirmation = () => {
                   if (Platform.OS === 'ios' || Platform.OS === 'android') {
                     await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'Share PDF Receipt' });
                   } else {
-                    window.open(uri, '_blank');
+                    await Linking.openURL(uri);
                   }
                 } catch (err) {
-                  alert('Failed to generate PDF receipt.');
+                  Alert.alert('Error', 'Failed to generate PDF receipt.');
                 }
               }}
             >

@@ -29,7 +29,6 @@ export default function DebugStoreStatus() {
         
       }
     } catch (error) {
-      console.error('Debug error:', error);
     } finally {
       setLoading(false);
     }

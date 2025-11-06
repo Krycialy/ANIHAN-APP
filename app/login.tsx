@@ -159,7 +159,6 @@ export default function LoginScreen() {
       
 
       if (userError) {
-        console.error('Database error:', userError);
         if (userError.message.includes('fetch')) {
           showError('Connection Error', 'Could not connect to the server. Please check your internet connection and try again.');
         } else {
@@ -234,7 +233,6 @@ export default function LoginScreen() {
       }, 100);
       
     } catch (error) {
-      console.error('Login error:', error);
       if (error instanceof Error) {
         if (error.message.includes('fetch') || error.message.includes('network') || error.message.includes('connection')) {
           showError('Connection Error', 'Could not connect to the server. Please check your internet connection and try again.');
