@@ -362,14 +362,6 @@ export default function HomeScreen() {
   };
 
   // Check for persistent authentication on app startup
-  // Prevent back navigation to login screen
-  useEffect(() => {
-    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
-      return true; // Block back navigation
-    });
-    return () => backHandler.remove();
-  }, []);
-
   useEffect(() => {
     const checkAuthStatus = async () => {
       try {
@@ -413,6 +405,16 @@ export default function HomeScreen() {
     };
 
     checkAuthStatus();
+  }, []);
+
+  // Prevent going back to login screen
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      // Prevent back navigation on home screen (don't go back to login)
+      return true;
+    });
+
+    return () => backHandler.remove();
   }, []);
 
   useEffect(() => {
@@ -718,16 +720,17 @@ export default function HomeScreen() {
           })
         );
 
-        // For "Recommended Products" section: show any products within 10km (location-based)
-        // If we have nearby stores (location available), show products from those stores
-        // Otherwise, show any available products
-        const recommendedList = nearbyStoreIds.length > 0 
-          ? productsWithRatings.filter(p => nearbyStoreIds.includes(p.store_id || ''))
-          : productsWithRatings;
+        // Filter products with ratings (only products that have been reviewed)
+        const productsWithActualRatings = productsWithRatings.filter(p => p.rating !== undefined && p.rating > 0);
         
-        // Shuffle to show variety, then take first 6
-        const shuffled = [...recommendedList].sort(() => Math.random() - 0.5);
-        setRecommendedProducts(shuffled.slice(0, 6));
+        // If no products with ratings, use all products
+        const productsToShow = productsWithActualRatings.length > 0 ? productsWithActualRatings : productsWithRatings;
+        
+        // Sort by rating (highest first) for recommendations - only show high-rated products
+        const sortedByRating = [...productsToShow].sort((a, b) => (b.rating || 0) - (a.rating || 0));
+        
+        // Get top-rated products for "Recommended Products" section
+        setRecommendedProducts(sortedByRating.slice(0, 6));
         
         // You May Also Like: use random products from the entire catalog (NOT location-limited)
         const { data: allForSimilar } = await supabase

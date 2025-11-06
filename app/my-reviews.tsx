@@ -4,6 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
+    BackHandler,
     FlatList,
     RefreshControl,
     ScrollView,
@@ -77,6 +78,15 @@ export default function MyReviewsScreen() {
     loadUserData();
     loadReviews();
   }, [navigation]);
+
+  // Handle Android hardware back button
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      router.back();
+      return true;
+    });
+    return () => backHandler.remove();
+  }, []);
 
   const loadUserData = async () => {
     try {

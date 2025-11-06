@@ -5,7 +5,7 @@ import { readAsStringAsync } from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, BackHandler, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import { useDailyCoins } from '../hooks/useDailyCoins';
 import { encryptText } from '../lib/encryptionUtils';
@@ -587,6 +587,16 @@ const CheckoutScreen = () => {
     
     initializeLocation();
   }, [fetchStoreLocations]);
+
+  // Handle Android hardware back button
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      router.back();
+      return true;
+    });
+
+    return () => backHandler.remove();
+  }, [router]);
 
   // Calculate subtotal based on scenario
   const subtotal = isBuyNow ? parseFloat(buyNowSubtotal) : total;

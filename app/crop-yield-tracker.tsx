@@ -116,6 +116,14 @@ export default function CropYieldTrackerScreen() {
       return;
     }
 
+    // Validate that shop sellable tons doesn't exceed total tons
+    const totalTons = calculateTons();
+    const sellableTons = parseFloat(shopSellableTons);
+    if (sellableTons > totalTons) {
+      showAlert('Invalid Data', `Shop sellable tons (${sellableTons.toFixed(2)}) cannot exceed total tons (${totalTons.toFixed(2)}).`);
+      return;
+    }
+
     try {
       setSaving(true);
       

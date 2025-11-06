@@ -58,16 +58,6 @@ export default function ProfileScreen() {
     }
   }, [navigation]);
 
-  // Prevent back navigation to login screen
-  useEffect(() => {
-    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
-      // Don't allow back to login - stay on current screen
-      return true;
-    });
-
-    return () => backHandler.remove();
-  }, []);
-
   useEffect(() => {
     if (tab === 'manage-account') {
       setShowProfileForm(true);
@@ -76,6 +66,15 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     loadCurrentUser();
+  }, []);
+
+  // Handle Android hardware back button
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      router.back();
+      return true;
+    });
+    return () => backHandler.remove();
   }, []);
 
   const loadCurrentUser = async () => {

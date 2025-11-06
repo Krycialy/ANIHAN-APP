@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
+import { router } from 'expo-router';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Dimensions, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { BackHandler, Dimensions, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -67,20 +68,20 @@ export default function NotificationScreen() {
               created_at: storeData.created_at || new Date().toISOString(),
               message: `Your store "${storeData.store_name}" registration is pending approval by the admin.`,
             });
-          } else if (storeData.status === 'accepted' || storeData.status === 'approved') {
+          } else if (storeData.status === 'accepted') {
             storeNotif.push({
               id: 'store-accepted',
               type: 'store-approval',
-              status: storeData.status,
+              status: 'accepted',
               store_name: storeData.store_name,
               created_at: storeData.updated_at || storeData.created_at || new Date().toISOString(),
               message: `Your store "${storeData.store_name}" has been approved! You can now access seller functions.`,
             });
-          } else if (storeData.status === 'declined' || storeData.status === 'rejected') {
+          } else if (storeData.status === 'declined') {
             storeNotif.push({
               id: 'store-declined',
               type: 'store-approval',
-              status: storeData.status,
+              status: 'declined',
               store_name: storeData.store_name,
               created_at: storeData.updated_at || storeData.created_at || new Date().toISOString(),
               message: `Your store "${storeData.store_name}" registration has been declined. Please contact support for more information.`,
@@ -247,6 +248,15 @@ export default function NotificationScreen() {
     }
   };
 
+  // Handle Android hardware back button
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      router.back();
+      return true;
+    });
+    return () => backHandler.remove();
+  }, []);
+
   return (
     <View style={styles.container}>
       <AppHeader title="Notifications" showBackButton={true} backgroundColor="#4CAF50" textColor="#fff" />
@@ -287,10 +297,10 @@ export default function NotificationScreen() {
                 <View style={styles.avatarContainer}>
                   <Ionicons 
                     name={notif.status === 'pending' ? 'time-outline' : 
-                          (notif.status === 'accepted' || notif.status === 'approved') ? 'checkmark-circle' : 'close-circle'} 
+                          notif.status === 'accepted' ? 'checkmark-circle' : 'close-circle'} 
                     size={48} 
                     color={notif.status === 'pending' ? '#FF9800' : 
-                           (notif.status === 'accepted' || notif.status === 'approved') ? '#4CAF50' : '#F44336'} 
+                           notif.status === 'accepted' ? '#4CAF50' : '#F44336'} 
                   />
                 </View>
                 <View style={{ flex: 1 }}>
@@ -302,10 +312,10 @@ export default function NotificationScreen() {
                   {notif.status === 'pending' && (
                     <Text style={styles.pendingText}>Pending Admin Approval</Text>
                   )}
-                  {(notif.status === 'accepted' || notif.status === 'approved') && (
+                  {notif.status === 'accepted' && (
                     <Text style={styles.acceptedText}>Approved</Text>
                   )}
-                  {(notif.status === 'declined' || notif.status === 'rejected') && (
+                  {notif.status === 'declined' && (
                     <Text style={styles.deniedText}>Declined</Text>
                   )}
                 </View>
