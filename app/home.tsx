@@ -487,7 +487,7 @@ export default function HomeScreen() {
         .select('*')
         .not('latitude', 'is', null)
         .not('longitude', 'is', null)
-        .eq('status', 'accepted');
+        .in('status', ['accepted', 'approved']);
 
       if (error) {
         setStores([]);

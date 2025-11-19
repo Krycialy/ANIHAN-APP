@@ -1,11 +1,9 @@
-import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useNavigation } from '@react-navigation/native';
-import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -19,7 +17,6 @@ export default function ReportStore() {
   const [violationDate, setViolationDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [proofImage, setProofImage] = useState<string | null>(null); // Base64 image string
 
   // Alert modal states
   const [showAlertModal, setShowAlertModal] = useState(false);
@@ -63,39 +60,6 @@ export default function ReportStore() {
     });
   };
 
-  const pickImage = async () => {
-    try {
-      // Request permission
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      
-      if (status !== 'granted') {
-        showAlert('Permission Denied', 'Sorry, we need camera roll permissions to upload proof images.');
-        return;
-      }
-
-      // Launch image picker
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [4, 3],
-        quality: 0.5, // Compress to reduce size
-        base64: true, // Get base64 string
-      });
-
-      if (!result.canceled && result.assets[0].base64) {
-        // Store the base64 string with data URI prefix
-        const base64String = `data:image/jpeg;base64,${result.assets[0].base64}`;
-        setProofImage(base64String);
-      }
-    } catch (error) {
-      showAlert('Error', 'Failed to pick image. Please try again.');
-    }
-  };
-
-  const removeImage = () => {
-    setProofImage(null);
-  };
-
   const handleSubmitReport = async () => {
     if (!reportText.trim()) {
       showAlert('Error', 'Please describe the issue you want to report.');
@@ -104,11 +68,6 @@ export default function ReportStore() {
 
     if (!violationDate) {
       showAlert('Error', 'Please select the date of violation.');
-      return;
-    }
-
-    if (!proofImage) {
-      showAlert('Error', 'Please upload a proof image to support your report.');
       return;
     }
 
@@ -157,6 +116,7 @@ export default function ReportStore() {
       
 
       if (storeCheckError || !storeExists) {
+        console.error('Store not found:', storeCheckError);
         
         // Let's also try to see what stores actually exist - try both table name formats
         let allStores = null;
@@ -190,8 +150,7 @@ export default function ReportStore() {
         date: formattedDate,
         reported_at: new Date().toISOString(),
         status: 'pending',
-        reporter_user_id: reporterUserId, // Add reporter's user ID
-        proof_image: proofImage // Add base64 proof image
+        reporter_user_id: reporterUserId // Add reporter's user ID
       };
 
       
@@ -206,6 +165,8 @@ export default function ReportStore() {
       
 
       if (error) {
+        console.error('Error submitting report:', error);
+        console.error('Error details:', JSON.stringify(error, null, 2));
         showAlert('Error', `Failed to submit report: ${error.message || 'Unknown error'}. Please try again.`);
         return;
       }
@@ -217,6 +178,7 @@ export default function ReportStore() {
       );
 
     } catch (error) {
+      console.error('Error submitting report:', error);
       showAlert('Error', 'An unexpected error occurred. Please try again.');
     } finally {
       setLoading(false);
@@ -266,38 +228,6 @@ export default function ReportStore() {
             numberOfLines={6}
             textAlignVertical="top"
           />
-        </View>
-
-        <View style={styles.formSection}>
-          <Text style={styles.label}>Proof Image *</Text>
-          <Text style={styles.helpText}>
-            Upload a screenshot or photo as evidence to support your report.
-          </Text>
-          
-          {!proofImage ? (
-            <TouchableOpacity 
-              style={styles.uploadButton}
-              onPress={pickImage}
-            >
-              <Ionicons name="cloud-upload-outline" size={32} color="#4CAF50" />
-              <Text style={styles.uploadButtonText}>Upload Proof Image</Text>
-              <Text style={styles.uploadButtonSubtext}>Tap to select from gallery</Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.imagePreviewContainer}>
-              <Image 
-                source={{ uri: proofImage }} 
-                style={styles.imagePreview}
-                resizeMode="cover"
-              />
-              <TouchableOpacity 
-                style={styles.removeImageButton}
-                onPress={removeImage}
-              >
-                <Ionicons name="close-circle" size={32} color="#f44336" />
-              </TouchableOpacity>
-            </View>
-          )}
         </View>
 
         <TouchableOpacity 
@@ -545,52 +475,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 6,
     backgroundColor: '#4CAF50',
-  },
-  uploadButton: {
-    backgroundColor: '#fff',
-    borderWidth: 2,
-    borderColor: '#4CAF50',
-    borderStyle: 'dashed',
-    borderRadius: 8,
-    padding: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 150,
-  },
-  uploadButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#4CAF50',
-    marginTop: 12,
-  },
-  uploadButtonSubtext: {
-    fontSize: 12,
-    color: '#999',
-    marginTop: 4,
-  },
-  imagePreviewContainer: {
-    position: 'relative',
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#ddd',
-  },
-  imagePreview: {
-    width: '100%',
-    height: 200,
-  },
-  removeImageButton: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    elevation: 3,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
   },
 });
 

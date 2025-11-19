@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { BackHandler, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { BackHandler, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -15,12 +15,15 @@ export default function Chats() {
       }, [navigation]);
   const [friends, setFriends] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [currentUserName, setCurrentUserName] = useState('');
   const [currentUserEmail, setCurrentUserEmail] = useState('');
+  const [currentUserId, setCurrentUserId] = useState('');
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [showAllFriends, setShowAllFriends] = useState(false);
   const [showAllSuggestions, setShowAllSuggestions] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [friendsWithNotifications, setFriendsWithNotifications] = useState<Set<string>>(new Set());
 
   // Alert modal states
   const [showAlertModal, setShowAlertModal] = useState(false);
@@ -41,78 +44,234 @@ export default function Chats() {
     setAlertAction(null);
   };
 
-  useEffect(() => {
-    const fetchCurrentUserAndData = async () => {
-      setLoading(true);
-     
-      let userEmail = '';
-      let userName = '';
-      let userId = '';
-      try {
-        const userData = await AsyncStorage.getItem('currentUser');
-        if (userData) {
-          const user = JSON.parse(userData);
-          userEmail = user.email || '';
-          userName = user.fullName || '';
-          userId = user.id || '';
-        }
-      } catch (e) {
-        
+  const fetchCurrentUserAndData = async () => {
+    setLoading(true);
+    
+    let userEmail = '';
+    let userName = '';
+    let userId = '';
+    try {
+      const userData = await AsyncStorage.getItem('currentUser');
+      if (userData) {
+        const user = JSON.parse(userData);
+        userEmail = user.email || '';
+        userName = user.fullName || '';
+        userId = user.id || '';
       }
-      setCurrentUserEmail(userEmail);
-      setCurrentUserName(userName);
+    } catch (e) {
+      
+    }
+    setCurrentUserEmail(userEmail);
+    setCurrentUserName(userName);
+    setCurrentUserId(userId);
 
-      let friendsQuery = supabase
-        .from('chat')
-        .select('id, friend_name, user_name, status')
-        .eq('status', 'accepted')
-        .or(`user_name.eq.${userEmail},user_name.eq.${userName},friend_name.eq.${userEmail},friend_name.eq.${userName}`);
-      const { data: friendsData, error: friendsError } = await friendsQuery;
-      if (!friendsError && friendsData) {
-        setFriends(friendsData);
-      } else {
-        setFriends([]);
-      }
+    let friendsQuery = supabase
+      .from('chat')
+      .select('id, friend_name, user_name, status')
+      .eq('status', 'accepted')
+      .or(`user_name.eq.${userEmail},user_name.eq.${userName},friend_name.eq.${userEmail},friend_name.eq.${userName}`);
+    const { data: friendsData, error: friendsError } = await friendsQuery;
+    if (!friendsError && friendsData) {
+      setFriends(friendsData);
+    } else {
+      setFriends([]);
+    }
 
-      if (userId) {
-        // Fetch all users except the current user (using ID instead of email)
-        const { data: usersData, error: usersError } = await supabase
-          .from('users')
-          .select('id, full_name, email, phone_number')
-          .neq('id', userId);
-        if (!usersError && usersData) {
-         
-          const { data: chatsData, error: chatsError } = await supabase
-            .from('chat')
-            .select('user_name, friend_name, status')
-            .or(`user_name.eq.${userName},user_name.eq.${userEmail},friend_name.eq.${userName},friend_name.eq.${userEmail}`)
-            .in('status', ['pending', 'accepted']);
-          let filteredSuggestions = usersData;
-          if (!chatsError && chatsData) {
-            filteredSuggestions = usersData.filter(s => {
-     
-              return !chatsData.some(chat =>
-                (
-                  (chat.user_name === userName || chat.user_name === userEmail) &&
-                  (chat.friend_name === s.full_name || chat.friend_name === (s.email || s.phone_number))
-                ) || (
-                  (chat.friend_name === userName || chat.friend_name === userEmail) &&
-                  (chat.user_name === s.full_name || chat.user_name === (s.email || s.phone_number))
-                )
-              );
-            });
-          }
-          setSuggestions(filteredSuggestions);
-        } else {
-          setSuggestions([]);
+    // Check for new messages for each friend
+    await checkForNewMessages(friendsData || [], userEmail, userName, userId);
+
+    if (userId) {
+      // Fetch all users except the current user (using ID instead of email)
+      const { data: usersData, error: usersError } = await supabase
+        .from('users')
+        .select('id, full_name, email, phone_number')
+        .neq('id', userId);
+      if (!usersError && usersData) {
+       
+        const { data: chatsData, error: chatsError } = await supabase
+          .from('chat')
+          .select('user_name, friend_name, status')
+          .or(`user_name.eq.${userName},user_name.eq.${userEmail},friend_name.eq.${userName},friend_name.eq.${userEmail}`)
+          .in('status', ['pending', 'accepted']);
+        let filteredSuggestions = usersData;
+        if (!chatsError && chatsData) {
+          filteredSuggestions = usersData.filter(s => {
+   
+            return !chatsData.some(chat =>
+              (
+                (chat.user_name === userName || chat.user_name === userEmail) &&
+                (chat.friend_name === s.full_name || chat.friend_name === (s.email || s.phone_number))
+              ) || (
+                (chat.friend_name === userName || chat.friend_name === userEmail) &&
+                (chat.user_name === s.full_name || chat.user_name === (s.email || s.phone_number))
+              )
+            );
+          });
         }
+        setSuggestions(filteredSuggestions);
       } else {
         setSuggestions([]);
       }
-      setLoading(false);
-    };
+    } else {
+      setSuggestions([]);
+    }
+    setLoading(false);
+    setRefreshing(false);
+  };
+
+  // Function to check for new messages
+  const checkForNewMessages = async (friendsList: any[], userEmail: string, userName: string, userId: string) => {
+    try {
+      const friendsWithNewMessages = new Set<string>();
+      
+      for (const friend of friendsList) {
+        let friendIdentifier = '';
+        if (friend.user_name === userEmail || friend.user_name === userName) {
+          friendIdentifier = friend.friend_name;
+        } else {
+          friendIdentifier = friend.user_name;
+        }
+
+        if (friendIdentifier === userEmail || friendIdentifier === userName) continue;
+
+        // First check if we just viewed this conversation
+        try {
+          const lastViewed = await AsyncStorage.getItem('lastViewedConversation');
+          const isJustViewed = lastViewed && lastViewed.includes(`${userId}_${friendIdentifier}`);
+          
+          if (isJustViewed) {
+            // Skip this friend - red dot should not appear if we just viewed
+            console.log(`🟢 JUST VIEWED: Skipping red dot for ${friendIdentifier} due to recent view`);
+            continue;
+          }
+        } catch (viewCheckError) {
+          console.error('Error checking last viewed conversation:', viewCheckError);
+        }
+
+        // Check ALL possible universal key formats for maximum compatibility
+        try {
+          const possibleReadKeys = [
+            `lastSeen_${userId}_${friendIdentifier}`,
+            `lastSeen_${friendIdentifier}_${userName}`,
+            `lastSeen_${friendIdentifier}_${userEmail}`,
+            `messagesSeen_${userName}_by_${friendIdentifier}`,
+            `messagesSeen_${userEmail}_by_${friendIdentifier}`,
+            `messagesSeen_${userId}_by_${friendIdentifier}`,
+            `SEEN_${friendIdentifier}_${userName}`,
+            `SEEN_${friendIdentifier}_${userEmail}`,
+            `SEEN_${friendIdentifier}_${userId}`,
+            `SEEN_${userName}_${friendIdentifier}`,
+            `SEEN_${userEmail}_${friendIdentifier}`,
+            `SEEN_${userId}_${friendIdentifier}`,
+            `conversationViewed_${userName}_by_${friendIdentifier}`,
+            `conversationViewed_${userEmail}_by_${friendIdentifier}`,
+            `conversationViewed_${userId}_by_${friendIdentifier}`,
+            `userSeen_${userId}_friend_${friendIdentifier}`,
+            `chatRead_${userId}_${friendIdentifier}`
+          ];
+
+          // Find the most recent timestamp from any key format
+          let lastSeenAt = '1970-01-01T00:00:00Z';
+          for (const key of possibleReadKeys) {
+            const timestamp = await AsyncStorage.getItem(key);
+            if (timestamp && timestamp > lastSeenAt) {
+              lastSeenAt = timestamp;
+              // console.log(`🟢 CHATS: Found timestamp for ${friendIdentifier}: ${key} = ${timestamp}`);
+            }
+          }
+
+          // Check for messages FROM the friend (messages received by current user)
+          const { data: newMessages } = await supabase
+            .from('messages')
+            .select('id, sender_name, receiver_name, created_at')
+            .or(`and(sender_name.eq.${friendIdentifier},receiver_name.eq.${userName}),and(sender_name.eq.${friendIdentifier},receiver_name.eq.${userEmail})`)
+            .gt('created_at', lastSeenAt)
+            .limit(1);
+
+          if (newMessages && newMessages.length > 0) {
+            // console.log(`🔴 RED DOT: Adding notification for ${friendIdentifier}, found ${newMessages.length} new messages after ${lastSeenAt}`);
+            friendsWithNewMessages.add(friendIdentifier);
+          } else {
+            // console.log(`🟢 NO RED DOT: No new messages for ${friendIdentifier} after ${lastSeenAt}`);
+          }
+        } catch (storageError) {
+          console.error('Error checking read status:', storageError);
+        }
+      }
+      
+      setFriendsWithNotifications(friendsWithNewMessages);
+    } catch (error) {
+      console.error('Error checking for new messages:', error);
+    }
+  };
+
+  // Function to mark messages as read
+  const markMessagesAsRead = async (friendIdentifier: string) => {
+    try {
+      // Store the current timestamp as last seen time for this friend
+      const readStatusKey = `lastSeen_${currentUserId}_${friendIdentifier}`;
+      const timestamp = new Date().toISOString();
+      await AsyncStorage.setItem(readStatusKey, timestamp);
+      // Store red dot removal key AND seen status keys (but only when opening from chats list)
+      const seenStatusKeys = [
+        // Red dot removal key
+        `lastSeen_${currentUserId}_${friendIdentifier}`,
+        
+        // Seen status keys - indicate current user has viewed friend's messages
+        `messagesSeen_${friendIdentifier}_by_${currentUserName}`,
+        `messagesSeen_${friendIdentifier}_by_${currentUserEmail}`,
+        `messagesSeen_${friendIdentifier}_by_${currentUserId}`,
+        `SEEN_${friendIdentifier}_by_${currentUserName}`,
+        `SEEN_${friendIdentifier}_by_${currentUserEmail}`,
+        `SEEN_${friendIdentifier}_by_${currentUserId}`,
+        
+        // Universal conversation viewed keys
+        `conversationViewed_${currentUserName}_by_${friendIdentifier}`,
+        `conversationViewed_${currentUserEmail}_by_${friendIdentifier}`,
+        `conversationViewed_${currentUserId}_by_${friendIdentifier}`,
+        
+        // Additional universal keys for maximum compatibility
+        `userSeen_${currentUserId}_friend_${friendIdentifier}`,
+        `chatRead_${currentUserId}_${friendIdentifier}`
+      ];
+      
+      for (const key of seenStatusKeys) {
+        await AsyncStorage.setItem(key, timestamp);
+      }
+
+      // Remove notification badge for this friend immediately
+      setFriendsWithNotifications(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(friendIdentifier);
+        return newSet;
+      });
+    } catch (error) {
+      console.error('Error marking messages as read:', error);
+    }
+  };
+
+  // Pull to refresh handler
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchCurrentUserAndData();
+  };
+
+  useEffect(() => {
     fetchCurrentUserAndData();
   }, []);
+
+  // Listen for focus events to refresh notifications
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      // Always refresh when coming back to this screen
+      if (currentUserId) {
+        // Re-fetch data to get updated notification status
+        fetchCurrentUserAndData();
+      }
+    });
+
+    return unsubscribe;
+  }, [navigation, currentUserId]);
 
   // Handle Android hardware back button
   useEffect(() => {
@@ -172,6 +331,14 @@ export default function Chats() {
         style={{ flex: 1 }} 
         contentContainerStyle={{ paddingBottom: 100 }}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={['#4CAF50']}
+            tintColor="#4CAF50"
+          />
+        }
       >
         <View style={styles.section}>
           <View style={styles.friendsHeader}>
@@ -189,7 +356,9 @@ export default function Chats() {
                  
                   {currentUserName ? (
                     <View key="current-user" style={styles.friendCircle}>
-                      <Ionicons name="person-circle" size={60} color="#4CAF50" style={styles.friendImage} />
+                      <View style={styles.friendImageContainer}>
+                        <Ionicons name="person-circle" size={60} color="#4CAF50" style={styles.friendImage} />
+                      </View>
                       <Text style={styles.friendName}>{currentUserName}</Text>
                     </View>
                   ) : null}
@@ -214,20 +383,35 @@ export default function Chats() {
                           <TouchableOpacity
                             key={friend.id}
                             style={styles.friendCircle}
-                            onPress={() => {
+                            onPress={async () => {
                               let friendEmail = '';
                               if (friend.friend_name === friendDisplay) {
                                 friendEmail = friend.friend_name.includes('@') ? friend.friend_name : '';
                               } else if (friend.user_name === friendDisplay) {
                                 friendEmail = friend.user_name.includes('@') ? friend.user_name : '';
                               }
-                              (navigation as any).navigate('message', {
-                                friendName: friendDisplay,
-                                friendEmail: friendEmail,
+                              
+                              // Mark messages as read when opening chat
+                              await markMessagesAsRead(friendDisplay);
+                              
+                              // Navigate to message screen
+                              router.push({
+                                pathname: '/message',
+                                params: {
+                                  friendName: friendDisplay,
+                                  friendEmail: friendEmail,
+                                }
                               });
                             }}
                           >
-                            <Ionicons name="person-circle" size={60} color="#BDBDBD" style={styles.friendImage} />
+                            <View style={styles.friendImageContainer}>
+                              <Ionicons name="person-circle" size={60} color="#BDBDBD" style={styles.friendImage} />
+                              {friendsWithNotifications.has(friendDisplay) && (
+                                <View style={styles.notificationBadge}>
+                                  <View style={styles.redDot} />
+                                </View>
+                              )}
+                            </View>
                             <Text style={styles.friendName}>{friendDisplay || 'No Name'}</Text>
                           </TouchableOpacity>
                         );
@@ -321,21 +505,37 @@ export default function Chats() {
               <TouchableOpacity
                 key={friend.id}
                 style={styles.fullScreenFriendRow}
-                onPress={() => {
+                onPress={async () => {
                   let friendEmail = '';
                   if (friend.friend_name === friendDisplay) {
                     friendEmail = friend.friend_name.includes('@') ? friend.friend_name : '';
                   } else if (friend.user_name === friendDisplay) {
                     friendEmail = friend.user_name.includes('@') ? friend.user_name : '';
                   }
+                  
+                  // Mark messages as read when opening chat
+                  await markMessagesAsRead(friendDisplay);
+                  
                   setShowAllFriends(false);
-                  (navigation as any).navigate('message', {
-                    friendName: friendDisplay,
-                    friendEmail: friendEmail,
+                  
+                  // Navigate to message screen
+                  router.push({
+                    pathname: '/message',
+                    params: {
+                      friendName: friendDisplay,
+                      friendEmail: friendEmail,
+                    }
                   });
                 }}
               >
-                <Ionicons name="person-circle" size={50} color="#BDBDBD" style={{ marginRight: 16 }} />
+                <View style={styles.fullScreenFriendImageContainer}>
+                  <Ionicons name="person-circle" size={50} color="#BDBDBD" />
+                  {friendsWithNotifications.has(friendDisplay) && (
+                    <View style={styles.fullScreenNotificationBadge}>
+                      <View style={styles.redDot} />
+                    </View>
+                  )}
+                </View>
                 <Text style={styles.fullScreenFriendName}>{friendDisplay || 'No Name'}</Text>
                 <Ionicons name="chevron-forward" size={24} color="#999" />
               </TouchableOpacity>
@@ -519,12 +719,37 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: 20,
   },
+  friendImageContainer: {
+    position: 'relative',
+    marginBottom: 6,
+  },
   friendImage: {
     width: 60,
     height: 60,
     borderRadius: 30,
-    marginBottom: 6,
     backgroundColor: '#E0E0E0',
+  },
+  notificationBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#fff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+  },
+  redDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#FF4444',
   },
   friendName: {
     fontSize: 13,
@@ -616,6 +841,26 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 2,
     elevation: 1,
+  },
+  fullScreenFriendImageContainer: {
+    position: 'relative',
+    marginRight: 16,
+  },
+  fullScreenNotificationBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#fff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
   },
   fullScreenFriendName: {
     flex: 1,

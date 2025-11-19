@@ -163,11 +163,11 @@ export default function ProfileScreen() {
           showAlert('Store Pending Approval', 'Your store registration is pending approval. You cannot access seller functions until approved.');
         } else if (currentUser?.storeStatus === 'declined') {
           showAlert('Store Registration Declined', 'Your store registration has been declined. Please contact support for more information.');
-        } else if (currentUser?.storeStatus === 'accepted') {
-          router.push({ pathname: '/my-store', params: { tab: 'Manage Product' } });
+        } else if (currentUser?.storeStatus === 'accepted' || currentUser?.storeStatus === 'approved') {
+          router.push('/sellers-manageproducts');
         } else {
           // Fallback: allow access
-          router.push({ pathname: '/my-store', params: { tab: 'Manage Product' } });
+          router.push('/sellers-manageproducts');
         }
         break;
       case 'buy-again':

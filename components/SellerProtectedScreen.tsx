@@ -1,5 +1,5 @@
 import { FontAwesome5 } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useState } from 'react';
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { canAccessSellerFunctions, checkStoreStatus, getStoreStatusMessage } from '../lib/storeUtils';
@@ -9,9 +9,10 @@ interface SellerProtectedScreenProps {
   fallbackScreen?: string;
 }
 
-export default function SellerProtectedScreen({ children, fallbackScreen = '/manage-products' }: SellerProtectedScreenProps) {
+export default function SellerProtectedScreen({ children, fallbackScreen = 'profile' }: SellerProtectedScreenProps) {
   const [canAccess, setCanAccess] = useState<boolean | null>(true);
   const [storeStatus, setStoreStatus] = useState<string | null>(null);
+  const navigation = useNavigation();
 
   // Alert modal states
   const [showAlertModal, setShowAlertModal] = useState(false);
@@ -49,10 +50,11 @@ export default function SellerProtectedScreen({ children, fallbackScreen = '/man
         showAlert(
           'Store Registration Required',
           'You need to register your store before accessing seller functions.',
-          () => router.push('/store-registration')
+          () => navigation.navigate('store-registration' as never)
         );
       }
     } catch (error) {
+      console.error('Error checking seller access:', error);
       setCanAccess(false);
     }
   };
@@ -67,15 +69,15 @@ export default function SellerProtectedScreen({ children, fallbackScreen = '/man
     <View style={styles.accessDeniedContainer}>
       <View style={styles.iconContainer}>
         <FontAwesome5 
-          name={storeStatus === 'pending' ? 'clock' : (storeStatus === 'declined' || storeStatus === 'rejected') ? 'times-circle' : 'store'} 
+          name={storeStatus === 'pending' ? 'clock' : storeStatus === 'declined' ? 'times-circle' : 'store'} 
           size={64} 
-          color={storeStatus === 'pending' ? '#FF9800' : (storeStatus === 'declined' || storeStatus === 'rejected') ? '#F44336' : '#757575'} 
+          color={storeStatus === 'pending' ? '#FF9800' : storeStatus === 'declined' ? '#F44336' : '#757575'} 
         />
       </View>
       
       <Text style={styles.title}>
         {storeStatus === 'pending' ? 'Store Pending Approval' : 
-         (storeStatus === 'declined' || storeStatus === 'rejected') ? 'Store Registration Declined' : 
+         storeStatus === 'declined' ? 'Store Registration Declined' : 
          'Store Registration Required'}
       </Text>
       
@@ -87,7 +89,7 @@ export default function SellerProtectedScreen({ children, fallbackScreen = '/man
         {!storeStatus && (
           <TouchableOpacity 
             style={styles.registerButton}
-            onPress={() => router.push('/store-registration')}
+            onPress={() => navigation.navigate('store-registration' as never)}
           >
             <FontAwesome5 name="store" size={16} color="#fff" style={styles.buttonIcon} />
             <Text style={styles.registerButtonText}>Register Store</Text>
@@ -96,7 +98,7 @@ export default function SellerProtectedScreen({ children, fallbackScreen = '/man
         
         <TouchableOpacity 
           style={styles.backButton}
-          onPress={() => router.push(fallbackScreen as any)}
+          onPress={() => navigation.navigate(fallbackScreen as never)}
         >
           <FontAwesome5 name="arrow-left" size={16} color="#4CAF50" style={styles.buttonIcon} />
           <Text style={styles.backButtonText}>Go Back</Text>

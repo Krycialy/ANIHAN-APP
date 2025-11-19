@@ -5,7 +5,6 @@ import { useNavigation } from '@react-navigation/native';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { router } from 'expo-router';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { Animated, Dimensions, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { WebView } from 'react-native-webview';
@@ -324,7 +323,7 @@ export default function StoreRegistrationScreen() {
 
       // Launch image picker
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [4, 3],
         quality: 0.7,
@@ -356,6 +355,7 @@ export default function StoreRegistrationScreen() {
       
       setUploadingImage(false);
     } catch (error) {
+      console.error('Error picking image:', error);
       showAlert('Error', 'Failed to pick image. Please try again.');
       setUploadingImage(false);
     }
@@ -471,6 +471,7 @@ export default function StoreRegistrationScreen() {
         .select();
 
       if (error) {
+        console.error('Database error:', error);
         showAlert('Error', `Failed to register store: ${error.message}`);
         return;
       }
@@ -488,10 +489,11 @@ export default function StoreRegistrationScreen() {
       showAlert(
         'Registration Submitted!', 
         'Your store registration has been submitted and is pending approval. You will be notified once your store is approved.\n\nNote: You cannot access seller functions until your store is approved.',
-        () => router.replace('/home')
+        () => navigation.navigate('profile' as never)
       );
 
     } catch (error) {
+      console.error('Registration error:', error);
       showAlert('Error', 'An unexpected error occurred. Please try again.');
     }
   };
@@ -929,6 +931,7 @@ export default function StoreRegistrationScreen() {
                     });
                   }
                 } catch (error) {
+                  console.error('Error parsing message:', error);
                 }
               }}
               javaScriptEnabled={true}

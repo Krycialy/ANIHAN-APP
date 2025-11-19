@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { canAccessSellerFunctions, checkStoreStatus } from '../lib/storeUtils';
+import { canAccessSellerFunctions } from '../lib/storeUtils';
 
 interface NavIconProps {
   name: string;
@@ -46,25 +46,34 @@ export default function BottomNavigation({ activeTab = 'home' }: BottomNavigatio
         setStoreStatus(currentUser.storeStatus || null);
       }
     } catch (error) {
+      console.error('Error checking user store status:', error);
     }
   };
 
   const handleProfilePress = async () => {
-    // Check latest store status from database
-    const storeStatus = await checkStoreStatus();
+    const currentUserString = await AsyncStorage.getItem('currentUser');
+    let hasStore = false;
+    let status = null;
+    if (currentUserString) {
+      const currentUser = JSON.parse(currentUserString);
+      hasStore = !!currentUser.hasStore;
+      status = currentUser.storeStatus || null;
+    }
 
-    if (!storeStatus.hasStore) {
-      // User is NOT registered as store owner - go to manage-products (regular user)
+    if (!hasStore) {
+      // User is NOT a store-owner, show manage-products (normal profile view)
       router.push('/manage-products');
       return;
     }
 
-    // User has a store - check if accepted/approved
-    if (storeStatus.status === 'accepted' || storeStatus.status === 'approved') {
-      // Store is accepted/approved - go to sellers-manageproducts
+    // User is a store-owner
+    if (status === 'accepted' || status === 'approved') {
       router.push('/sellers-manageproducts');
+    } else if (status === 'pending' || status === 'declined') {
+      // Show manage-products, but seller functions are blocked elsewhere
+      router.push('/manage-products');
     } else {
-      // Store is pending or declined - go to manage-products
+      // Fallback: show manage-products
       router.push('/manage-products');
     }
   };

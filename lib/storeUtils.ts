@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 
 export interface StoreStatus {
   hasStore: boolean;
-  status: 'pending' | 'accepted' | 'approved' | 'declined' | 'rejected' | null;
+  status: 'pending' | 'accepted' | 'approved' | 'declined' | null;
   storeData?: any;
 }
 
@@ -39,7 +39,6 @@ export const checkStoreStatus = async (): Promise<StoreStatus> => {
       return { hasStore: false, status: null };
     }
 
-
     // Update user data in AsyncStorage with current store status
     const updatedUser = {
       ...currentUser,
@@ -55,13 +54,13 @@ export const checkStoreStatus = async (): Promise<StoreStatus> => {
       storeData
     };
   } catch (error) {
+    console.error('Error checking store status:', error);
     return { hasStore: false, status: null };
   }
 };
 
 export const canAccessSellerFunctions = async (): Promise<boolean> => {
   const storeStatus = await checkStoreStatus();
-  // Accept both 'accepted' and 'approved' status
   return storeStatus.hasStore && (storeStatus.status === 'accepted' || storeStatus.status === 'approved');
 };
 
@@ -70,7 +69,6 @@ export const getStoreStatusMessage = (status: string | null): string => {
     case 'pending':
       return 'Your store registration is pending approval. Please wait for admin approval.';
     case 'declined':
-    case 'rejected':
       return 'Your store registration has been declined. Please contact support for more information.';
     case 'accepted':
     case 'approved':
