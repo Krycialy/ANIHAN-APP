@@ -8,6 +8,44 @@ import AppHeader from '../components/AppHeader';
 import { decryptText } from '../lib/encryptionUtils';
 import { supabase } from '../lib/supabase';
 
+// Barangay and Municipality data
+const barangaysByMunicipality: { [key: string]: string[] } = {
+  'Agoncillo': ['Alalum', 'Baguinge', 'Balangon', 'Banadero', 'Bangin', 'Bilibinwang', 'Coral na Munti', 'Guitna', 'Mabacong', 'Pamiga', 'Panhulan', 'Pansipit', 'Pook', 'San Jacinto', 'San Teodoro', 'Santa Cruz', 'Santo Tomas', 'Subig Ilaya', 'Subig Ibaba'],
+  'Alitagtag': ['Barangay I (Poblacion)', 'Barangay II (Poblacion)', 'Barangay III (Poblacion)', 'Barangay IV (Poblacion)', 'Dalipit East', 'Dalipit West', 'Dominador East', 'Dominador West', 'Muzon Primero', 'Muzon Segundo', 'Ping-as', 'Tadlac'],
+  'Balayan': ['Baclaran', 'Concordia', 'Barangay 10 (Pob.)', 'Barangay 11 (Pob.)', 'Barangay 12 (Pob.)', 'Barangay 2 (Pob.)', 'Barangay 3 (Pob.)', 'Barangay 4 (Pob.)', 'Barangay 5 (Pob.)', 'Barangay 6 (Pob.)', 'Barangay 7 (Pob.)', 'Barangay 8 (Pob.)', 'Barangay 9 (Pob.)', 'Barangay 10', 'Barangay 11', 'Barangay 12', 'Calan', 'Caloocan', 'Calzada', 'Canda', 'Carenahan', 'Caybunga', 'Cayponce', 'Dalig', 'Dao', 'Dilao', 'Duhatan', 'Durungao', 'Gimalas', 'Gumamela', 'Lagnas', 'Lanatan', 'Langgangan', 'Lucban Putol', 'Lucban Pook', 'Magabe', 'Malalay', 'Malibu City', 'Munting Tubig', 'Navotas', 'Patugo', 'Palikpikan', 'Palincaro', 'Pooc', 'Sambat', 'Sampaga', 'San Juan', 'San Piro', 'Santol', 'Sukol', 'Tactac', 'Taludtud', 'Tanggoy'],
+  'Balete': ['Alangilan', 'Calawit', 'Looc', 'Makina', 'Poblacion', 'Sala', 'Sampaga', 'San Sebastian'],
+  'Batangas City': ['Alangilan', 'Balagtas', 'Balete', 'Banaba Center', 'Banaba East', 'Banaba Kanluran', 'Banaba Silangan', 'Banaba Ibaba', 'Banaba Itaas', 'Banaba West', 'Barangay 1 (Poblacion)', 'Barangay 10 (Poblacion)', 'Barangay 11 (Poblacion)', 'Barangay 12 (Poblacion)', 'Barangay 13 (Poblacion)', 'Barangay 14 (Poblacion)', 'Barangay 15 (Poblacion)', 'Barangay 16 (Poblacion)', 'Barangay 17 (Poblacion)', 'Barangay 18 (Poblacion)', 'Barangay 19 (Poblacion)', 'Barangay 2 (Poblacion)', 'Barangay 20 (Poblacion)', 'Barangay 21 (Poblacion)', 'Barangay 22 (Poblacion)', 'Barangay 23 (Poblacion)', 'Barangay 24 (Poblacion)', 'Barangay 3 (Poblacion)', 'Barangay 4 (Poblacion)', 'Barangay 5 (Poblacion)', 'Barangay 6 (Poblacion)', 'Barangay 7 (Poblacion)', 'Barangay 8 (Poblacion)', 'Barangay 9 (Poblacion)', 'Bolbok', 'Bugtong na Pulo', 'Bulacnin', 'Bulaklakan', 'Calicanto', 'Catandala', 'Concepcion', 'Conde Itaas', 'Conde Labac', 'Cuta', 'Dalig', 'Dela Paz Proper', 'Dela Paz Pulot Aplaya', 'Dela Paz Pulot Itaas', 'Dumantay', 'Gulod Itaas', 'Gulod Labak', 'Haligue Kanluran', 'Haligue Silangan', 'Ilijan', 'Kumba', 'Kumintang Ibaba', 'Kumintang Ilaya', 'Libjo', 'Liponpon, Isla Verde', 'Mahabang Dahilig', 'Mahabang Parang', 'Mahacot Kanluran', 'Mahacot Silangan', 'Malalim', 'Malibayo', 'Malitam', 'Maruclap', 'Pagkilatan', 'Paharang Kanluran', 'Paharang Silangan', 'Pallocan Kanluran', 'Pallocan Silangan', 'Pinamucan', 'Pinamucan Ibaba', 'Pinamucan Silangan', 'Sampaga', 'San Agapito (Isla Verde)', 'San Agustin Kanluran (Isla Verde)', 'San Agustin Silangan (Isla Verde)', 'San Andres (Isla Verde)', 'San Antonio (Isla Verde)', 'San Isidro', 'San Jose Sico', 'San Miguel', 'Santa Clara', 'Santa Rita Aplaya', 'Santa Rita Karsada', 'Santo Domingo', 'Santo Nino', 'Sirang Lupa', 'Sorosoro Ibaba', 'Sorosoro Ilaya', 'Sorosoro Karsada', 'Tabangao Aplaya', 'Tabangao Ambulong', 'Tabangao Dao', 'Talahib Pandayan', 'Talahib Payapa', 'Talumpok Kanluran', 'Talumpok Silangan', 'Tingga Itaas', 'Tingga Labac', 'Wawa'],
+  'Bauan': ['Aplaya', 'As-Is', 'Bagalangit', 'Balaytigui', 'Banaba', 'Bataan', 'Bucal', 'Bulo', 'Cahigbingihan', 'Cal-is', 'Cogeo', 'Colibato', 'Cumba', 'Dao', 'Dela Cruz', 'Dilao', 'Duguan', 'Gahol', 'Galalan', 'Imel', 'Kapitan Luis', 'Katipunan', 'Kibuco', 'Lapu-lapu', 'Laurel', 'Libjo', 'Lugan', 'Magalay', 'Magsaysay', 'Maia', 'Malaking Ibayo', 'Malikboy', 'Malitong', 'Maruclap', 'Pagal-agan', 'Pahinga-hinga', 'Poblacion I', 'Poblacion II', 'Poblacion III', 'Poblacion IV', 'Poblacion V', 'Poblacion VI', 'Poblacion VII', 'Poblacion VIII', 'Poblacion IX', 'Poblacion X', 'Poblacion XI', 'Poblacion XII', 'Sabang', 'Sampaguita', 'San Agustin', 'San Antonio', 'San Isidro', 'San Jose', 'San Juan', 'San Nicolas', 'San Pedro', 'San Rafael', 'San Roque', 'Santa Cruz', 'Talaga', 'Villa Carmen', 'Walog'],
+  'Calaca': ['Alangilan', 'Bagong Sikat', 'Banaba', 'Banaba-Silangan', 'Barangay 1 (Poblacion)', 'Barangay 2 (Poblacion)', 'Barangay 3 (Poblacion)', 'Barangay 4 (Poblacion)', 'Barangay 5 (Poblacion)', 'Barangay 6 (Poblacion)', 'Dacanlao', 'Durungao', 'Lagnas', 'Lucsuhin', 'Munting Tubig', 'Sampaguita', 'Santa Cruz', 'Santaren', 'Talisay'],
+  'Calatagan': ['Bagong Silang', 'Balaytingui', 'Balibago', 'Poblacion 1', 'Poblacion 2', 'Poblacion 3', 'Quilitisan', 'Real', 'Sambungan', 'Talisayan'],
+  'Cuenca': ['Balagbag', 'Balisong', 'Barangay 1 (Poblacion)', 'Barangay 2 (Poblacion)', 'Barangay 3 (Poblacion)', 'Barangay 4 (Poblacion)', 'Barangay 5 (Poblacion)', 'Barangay 6 (Poblacion)', 'Calumayin', 'Don Juan', 'Emmanuel Bergado', 'Ibabao'],
+  'Ibaan': ['Bagong Silang', 'Bago', 'Balanga', 'Balagbag', 'Baligas', 'Balisong', 'Barangay 1 (Poblacion)', 'Barangay 2 (Poblacion)', 'Barangay 3 (Poblacion)', 'Barangay 4 (Poblacion)', 'Bilog-bilog', 'Coliat', 'Lapu-lapu', 'Lucsuhin', 'Matala', 'Mataas na Lupa', 'Munting Tubig', 'Palindan', 'Sabang', 'Santo Nino', 'Talaibon', 'Tumalim'],
+  'Laurel': ['Balakilong', 'Beringin', 'Bugaan East', 'Bugaan West', 'Gulod', 'Molinete', 'Niyugan', 'Poblacion 1', 'Poblacion 2', 'Poblacion 3', 'San Gabriel', 'Ticub'],
+  'Lemery': ['Anak Bayan', 'Bagong Pook', 'Bagong Sikat', 'Bilaran', 'Buhay na Tubig', 'Catandala', 'Dita', 'Ginalingang', 'Gulod', 'Halang Bago', 'Halang Kanluran', 'Halang Silangan', 'Kalyaan', 'Lubigan', 'Maligay', 'Mataas na Pulo', 'Niugan', 'Nonong Casto', 'Palihan', 'Poblacion 1', 'Poblacion 2', 'Poblacion 3', 'Poblacion 4', 'Poblacion 5', 'Poblacion 6', 'Poblacion 7', 'Poblacion 8', 'Poblacion 9', 'Poblacion 10', 'Poblacion 11', 'Poblacion 12', 'Sampaloc', 'San Isidro', 'Santo Tomas', 'Sinisian East', 'Sinisian West', 'Tubigan', 'Wawa'],
+  'Lian': ['Bagong Silang', 'Balibago', 'Barangay 1 (Poblacion)', 'Barangay 2 (Poblacion)', 'Barangay 3 (Poblacion)', 'Barangay 4 (Poblacion)', 'Barangay 5 (Poblacion)', 'Barangay 6 (Poblacion)', 'Barangay 7 (Poblacion)', 'Barangay 8 (Poblacion)', 'Binubusan', 'Cumba', 'Kapito', 'Luyahan', 'Matabungkay', 'Prenza', 'Sampaga', 'San Diego', 'Ulat'],
+  'Lipa City': ['Adya', 'Anilao-Labac', 'Antipolo del Norte', 'Antipolo del Sur', 'Bagong Pook', 'Balintawak', 'Banaybanay', 'Banay-banay', 'Barangay 1 (Poblacion)', 'Barangay 2 (Poblacion)', 'Barangay 3 (Poblacion)', 'Barangay 4 (Poblacion)', 'Barangay 5 (Poblacion)', 'Barangay 6 (Poblacion)', 'Barangay 7 (Poblacion)', 'Barangay 8 (Poblacion)', 'Barangay 9 (Poblacion)', 'Barangay 9-A (Poblacion)', 'Barangay 10 (Poblacion)', 'Barangay 11 (Poblacion)', 'Barangay 12 (Poblacion)', 'Bigaa', 'Bolbok', 'Bugtong na Pulo', 'Bulacnin', 'Bulaklakan', 'Calamias', 'Cumba', 'Dagatan', 'Duhatan', 'Halang', 'Inosloban', 'Kayumanggi', 'Latag', 'Lodlod', 'Lumbang', 'Mabini', 'Malagonlong', 'Malitlit', 'Marauoy', 'Mataas na Lupa', 'Munting Pulo', 'Pagolingin Bata', 'Pagolingin East', 'Pagolingin West', 'Pangao', 'Pinagkawitan', 'Pinagtongulan', 'Pusil', 'Quezon', 'Rizal', 'Sabang', 'Sampaguita', 'San Benito', 'San Carlos', 'San Celestino', 'San Francisco', 'San Guillermo', 'San Jose', 'San Lucas', 'San Nicolas', 'San Pedro', 'San Sebastian', 'Santo Nino', 'Santo Toribio', 'Sapac', 'Sico', 'Talisay', 'Tambo', 'Tangob', 'Tibig', 'Tipacan'],
+  'Lobo': ['Barangay 1 (Poblacion)', 'Barangay 2 (Poblacion)', 'Barangay 3 (Poblacion)', 'Barangay 4 (Poblacion)', 'Barangay 5 (Poblacion)', 'Lagadlarin', 'Nagtalongtong', 'Soloc'],
+  'Mabini': ['Acacia', 'Anilao Proper', 'Bagalangit', 'Balagbag', 'Balete', 'Banga', 'Batong Dalig', 'Bucana', 'Calatagan', 'Gasang', 'Gulod', 'Inosluban', 'Laurel', 'Ligaya', 'Mainaga', 'Majuben', 'Malimatoc I', 'Malimatoc II', 'Muzon', 'Poblacion', 'Saguing', 'San Francisco', 'San Teodoro', 'Santo Nino', 'Talaga', 'Talahib Payapa'],
+  'Malvar': ['Bagong Pook', 'Bilaran', 'Bulihan', 'Coralan', 'Duclap', 'Gayusan', 'Habay', 'Luta Norte', 'Luta Sur', 'Poblacion', 'Saimsim'],
+  'Mataas na Kahoy': ['Alalum', 'Bayorbor', 'Calingatan', 'Loob', 'Nangkaan', 'Poblacion East', 'Poblacion West', 'Santol'],
+  'Nasugbu': ['Aga', 'Balaytigui', 'Banilad', 'Bilaran', 'Bucana', 'Bulihan', 'Bunducan', 'Calayo', 'Catandala', 'Dayap', 'Kaylaway', 'Kayrilaw', 'Latag', 'Looc', 'Lumbangan', 'Madlangbayan', 'Malapad na Bato', 'Matabungkay', 'Munting Indang', 'Natipuan', 'Pantalan', 'Papaya', 'Poblacion East', 'Poblacion West', 'Reparo', 'Putat', 'Tumalim', 'Utod', 'Wawa'],
+  'Padre Garcia': ['Bagong Silang East', 'Bagong Silang West', 'Banaba', 'Bukal', 'Castillo', 'Dayapdapan', 'Inosluban', 'Kaingin', 'Katipunan', 'Mabunga', 'Marilag', 'Nangkaan', 'Pinagtawan', 'Poblacion East', 'Poblacion North', 'Poblacion South', 'Poblacion West', 'Sampaloc East', 'Sampaloc West'],
+  'Rosario': ['Antipolo', 'Bagong Silang', 'Bayorbor', 'Bulihan', 'Calumpang East', 'Calumpang West', 'Lumbang', 'Mabalanoy', 'Namnam', 'Namunga', 'Pangao', 'Poblacion East', 'Poblacion West', 'Pulong Anahao', 'Putingkahoy', 'Quiling', 'Quilingin', 'Quilingtubigan', 'Rosa Ibaba', 'Rosa Itaas', 'Sampaloc', 'San Carlos', 'San Isidro', 'San Jose', 'San Roque', 'Santa Cruz'],
+  'San Jose': ['Aguado', 'Aplaya', 'Bagong Pook', 'Bigain', 'Bigain East', 'Catmon', 'Don Luis', 'Hugom', 'Locloc', 'Mabalanoy', 'Magapi', 'Palahanan I', 'Palahanan II', 'Poblacion East', 'Poblacion West', 'San Isidro', 'San Mateo', 'Santo Cristo', 'Santo Tomas'],
+  'San Luis': ['Bagong Pook', 'Balite', 'Dulangan', 'Gawad Kalinga', 'Mabalanoy', 'Poblacion East', 'Poblacion West', 'Talisay', 'Tumaway'],
+  'San Nicolas': ['Abelo', 'Banad', 'Calangay', 'Dao', 'Hipit', 'Malinao', 'Munting Tubig', 'Nangkaan', 'Piit', 'Poblacion East', 'Poblacion West', 'San Andres', 'San Francisco', 'Santa Cruz', 'Sinisian', 'Taal', 'Tambo'],
+  'San Pascual': ['Alaminos', 'Atalaia', 'Batalan', 'Bonliw', 'Calangay', 'Libato', 'Malindig', 'Poblacion East', 'Poblacion West', 'Sambat', 'San Jose', 'San Lorenzo', 'Santa Cruz', 'Tubigan'],
+  'Santa Teresita': ['Bagong Silang', 'Calumpang', 'Malaking Pook', 'Poblacion East', 'Poblacion West', 'Poblacion Central'],
+  'Santo Tomas': ['Poblacion 1', 'Poblacion 2', 'Poblacion 3', 'Poblacion 4', 'Poblacion 5', 'Poblacion 6', 'Poblacion 7', 'Poblacion 8', 'Poblacion 9', 'Poblacion 10', 'Poblacion 11', 'Poblacion 12', 'Poblacion 13', 'Poblacion 14', 'Poblacion 15', 'Poblacion 16', 'Poblacion 17', 'Poblacion 18', 'Poblacion 19', 'Poblacion 20', 'Poblacion 21', 'Poblacion 22', 'Poblacion 23', 'Poblacion 24', 'Poblacion 25', 'Poblacion 26', 'Poblacion 27', 'Poblacion 28', 'Poblacion 29', 'Poblacion 30', 'Amtong', 'Bae', 'Bagumbayan', 'Bawi', 'Cabawang', 'Maabud', 'Magalog', 'Pahinga', 'Pantay Bata', 'Pantay Matanda', 'Pulong Anahao', 'Pulong Balibagbag', 'San Agustin', 'San Bartolome', 'San Feliz', 'San Joaquin', 'San Luis', 'San Mateo', 'San Miguel', 'San Pablo', 'San Pedro', 'San Rafael', 'San Roque', 'Santa Ana', 'Santa Anastacia', 'Santa Elena', 'Santa Maria', 'Santiago', 'Santo Domingo', 'Santo Nino', 'Socorro', 'Talahib', 'Teniente Kusog', 'Tulo'],
+  'Taal': ['Apacay', 'Aya', 'Bagumbayan', 'Balisong', 'Banaba', 'Barangay 1 (Poblacion)', 'Barangay 2 (Poblacion)', 'Barangay 3 (Poblacion)', 'Barangay 4 (Poblacion)', 'Barangay 5 (Poblacion)', 'Barangay 6 (Poblacion)', 'Bilog', 'Buli', 'Culaba', 'Ilog', 'Inga', 'Kalisungan', 'Luntal', 'Mayabobo', 'Poblacion 7', 'Poblacion 8', 'Poblacion 9', 'Poblacion 10', 'Poblacion 11', 'Poblacion 12', 'Poblacion 13', 'Poblacion 14', 'Poblacion 15', 'Poblacion 16', 'Quiling', 'Sampaloc', 'San Guillermo', 'Santa Cruz', 'Sinisian', 'Talaga', 'Talisay', 'Tangas', 'Tierra Alta', 'Tierra Baja', 'Togong'],
+  'Talisay': ['Alangilan', 'Balisong', 'Banadero', 'Banga', 'Bayorbor', 'Beringin', 'Bihis', 'Bilog-bilog', 'Caloocan', 'Calumpang', 'Dumantay', 'Escuela', 'Ipil', 'Janopol', 'Lagalag', 'Lemery', 'Mangalang', 'Mate', 'Navotas', 'Niugan', 'Poblacion', 'Quipot', 'San Guillermo', 'San Nicolas', 'Tranca'],
+  'Tanauan City': ['Altura', 'Ambulong', 'Balele', 'Banadero', 'Banjo East', 'Banjo Laurel', 'Banjo West', 'Barangay 1 (Poblacion)', 'Barangay 2 (Poblacion)', 'Barangay 3 (Poblacion)', 'Barangay 4 (Poblacion)', 'Barangay 5 (Poblacion)', 'Barangay 6 (Poblacion)', 'Bath', 'Bilog-bilog', 'Boot', 'Bugaan', 'Calangay', 'Darasa', 'Gonzales', 'Hidalgo', 'Janopol Oriental', 'Janopol Occidental', 'Laurel', 'Luyos', 'Maria Paz', 'Montana', 'Natatas', 'Pantay na Matanda', 'Pantay na Munti', 'Sala', 'Sambat', 'Santol', 'Sulpoc', 'Suplang', 'Talahib', 'Trapiche', 'Ulango', 'Wawa'],
+  'Taysan': ['Bacao', 'Balisong', 'Bilog-bilog', 'Bukal', 'Catandala', 'Dagatan', 'Locloc', 'Looc', 'Mataas na Lupa', 'Poblacion East', 'Poblacion West', 'San Isidro', 'San Jose', 'Sinisian East', 'Sinisian West'],
+  'Tingloy': ['Anilao', 'Bulaklakan', 'Corona', 'Maricaban', 'Poblacion', 'San Isidro', 'Talahib', 'Tingloy']
+};
+
+const municipalities = Object.keys(barangaysByMunicipality);
+
 interface CartItem {
   id: string;
   product_id: string;
@@ -54,6 +92,10 @@ const CartScreen: React.FC = () => {
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [newAddress, setNewAddress] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [newMunicipality, setNewMunicipality] = useState('');
+  const [newBarangay, setNewBarangay] = useState('');
+  const [showMunicipalityModal, setShowMunicipalityModal] = useState(false);
+  const [showBarangayModal, setShowBarangayModal] = useState(false);
   const [savingAddress, setSavingAddress] = useState(false);
   const [showAddressDetails, setShowAddressDetails] = useState(false);
   const [selectedItems, setSelectedItems] = useState<{ [id: string]: boolean }>({});
@@ -534,14 +576,71 @@ const CartScreen: React.FC = () => {
                 >
                   <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
                     <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 24, width: '85%' }}>
-                    <Text style={{ fontWeight: 'bold', fontSize: 18, marginBottom: 12 }}>Edit Details</Text>
+                    <Text style={{ fontWeight: 'bold', fontSize: 18, marginBottom: 12 }}>Edit Shipping Address</Text>
+                    
+                    {/* Municipality Selection */}
+                    <Text style={{ fontSize: 14, fontWeight: '500', marginBottom: 8, color: '#333' }}>Municipality</Text>
+                    <TouchableOpacity 
+                      style={{ 
+                        borderWidth: 1, 
+                        borderColor: '#ccc', 
+                        borderRadius: 8, 
+                        padding: 12, 
+                        marginBottom: 12, 
+                        flexDirection: 'row', 
+                        justifyContent: 'space-between', 
+                        alignItems: 'center',
+                        backgroundColor: '#fff'
+                      }}
+                      onPress={() => setShowMunicipalityModal(true)}
+                      disabled={savingAddress}
+                    >
+                      <Text style={{ fontSize: 15, color: newMunicipality ? '#333' : '#999' }}>
+                        {newMunicipality || 'Select Municipality'}
+                      </Text>
+                      <Text style={{ color: '#4CAF50' }}>▼</Text>
+                    </TouchableOpacity>
+
+                    {/* Barangay Selection */}
+                    {newMunicipality && (
+                      <>
+                        <Text style={{ fontSize: 14, fontWeight: '500', marginBottom: 8, color: '#333' }}>Barangay</Text>
+                        <TouchableOpacity 
+                          style={{ 
+                            borderWidth: 1, 
+                            borderColor: '#ccc', 
+                            borderRadius: 8, 
+                            padding: 12, 
+                            marginBottom: 12, 
+                            flexDirection: 'row', 
+                            justifyContent: 'space-between', 
+                            alignItems: 'center',
+                            backgroundColor: '#fff'
+                          }}
+                          onPress={() => setShowBarangayModal(true)}
+                          disabled={savingAddress}
+                        >
+                          <Text style={{ fontSize: 15, color: newBarangay ? '#333' : '#999' }}>
+                            {newBarangay || 'Select Barangay'}
+                          </Text>
+                          <Text style={{ color: '#4CAF50' }}>▼</Text>
+                        </TouchableOpacity>
+                      </>
+                    )}
+
+                    {/* Street Address */}
+                    <Text style={{ fontSize: 14, fontWeight: '500', marginBottom: 8, color: '#333' }}>Street Address</Text>
                     <TextInput
                       value={newAddress}
                       onChangeText={setNewAddress}
-                      placeholder="Enter new address"
-                      style={{ borderWidth: 1, borderColor: '#ccc', borderRadius: 8, padding: 10, marginBottom: 12, fontSize: 15 }}
+                      placeholder="Enter street address (Zone, Street Number/Home Number)"
+                      style={{ borderWidth: 1, borderColor: '#ccc', borderRadius: 8, padding: 12, marginBottom: 12, fontSize: 15, minHeight: 50 }}
                       editable={!savingAddress}
+                      multiline
                     />
+                    
+                    {/* Phone Number */}
+                    <Text style={{ fontSize: 14, fontWeight: '500', marginBottom: 8, color: '#333' }}>Phone Number</Text>
                     <TextInput
                       value={newPhone}
                       onChangeText={setNewPhone}
@@ -589,6 +688,108 @@ const CartScreen: React.FC = () => {
                         <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 15 }}>{savingAddress ? 'Saving...' : 'Save'}</Text>
                       </TouchableOpacity>
                     </View>
+                    </View>
+                  </TouchableOpacity>
+                </TouchableOpacity>
+              </Modal>
+
+              {/* Municipality Selection Modal */}
+              <Modal
+                visible={showMunicipalityModal}
+                animationType="slide"
+                transparent
+                onRequestClose={() => setShowMunicipalityModal(false)}
+              >
+                <TouchableOpacity 
+                  style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' }}
+                  activeOpacity={1}
+                  onPress={() => setShowMunicipalityModal(false)}
+                >
+                  <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+                    <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 20, width: '80%', maxHeight: '70%' }}>
+                      <Text style={{ fontWeight: 'bold', fontSize: 18, marginBottom: 16, textAlign: 'center' }}>Select Municipality</Text>
+                      <ScrollView showsVerticalScrollIndicator={false}>
+                        {municipalities.map((municipality) => (
+                          <TouchableOpacity
+                            key={municipality}
+                            style={{ 
+                              padding: 12, 
+                              borderBottomWidth: 1, 
+                              borderBottomColor: '#eee',
+                              flexDirection: 'row',
+                              justifyContent: 'space-between',
+                              alignItems: 'center'
+                            }}
+                            onPress={() => {
+                              setNewMunicipality(municipality);
+                              setNewBarangay(''); // Reset barangay when municipality changes
+                              setShowMunicipalityModal(false);
+                            }}
+                          >
+                            <Text style={{ fontSize: 16, color: '#333' }}>{municipality}</Text>
+                            {newMunicipality === municipality && (
+                              <Text style={{ color: '#4CAF50', fontSize: 16 }}>✓</Text>
+                            )}
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                      <TouchableOpacity
+                        style={{ marginTop: 16, padding: 12, backgroundColor: '#f5f5f5', borderRadius: 8 }}
+                        onPress={() => setShowMunicipalityModal(false)}
+                      >
+                        <Text style={{ textAlign: 'center', fontSize: 16, color: '#666' }}>Cancel</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </TouchableOpacity>
+                </TouchableOpacity>
+              </Modal>
+
+              {/* Barangay Selection Modal */}
+              <Modal
+                visible={showBarangayModal}
+                animationType="slide"
+                transparent
+                onRequestClose={() => setShowBarangayModal(false)}
+              >
+                <TouchableOpacity 
+                  style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' }}
+                  activeOpacity={1}
+                  onPress={() => setShowBarangayModal(false)}
+                >
+                  <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+                    <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 20, width: '80%', maxHeight: '70%' }}>
+                      <Text style={{ fontWeight: 'bold', fontSize: 18, marginBottom: 16, textAlign: 'center' }}>Select Barangay</Text>
+                      <Text style={{ fontSize: 14, color: '#666', marginBottom: 12, textAlign: 'center' }}>Municipality: {newMunicipality}</Text>
+                      <ScrollView showsVerticalScrollIndicator={false}>
+                        {newMunicipality && barangaysByMunicipality[newMunicipality]?.map((barangay) => (
+                          <TouchableOpacity
+                            key={barangay}
+                            style={{ 
+                              padding: 12, 
+                              borderBottomWidth: 1, 
+                              borderBottomColor: '#eee',
+                              flexDirection: 'row',
+                              justifyContent: 'space-between',
+                              alignItems: 'center'
+                            }}
+                            onPress={() => {
+                              setNewBarangay(barangay);
+                              setShowBarangayModal(false);
+                            }}
+                          >
+                            <Text style={{ fontSize: 16, color: '#333', flex: 1 }}>{barangay}</Text>
+                            {newBarangay === barangay && (
+                              <Text style={{ color: '#4CAF50', fontSize: 16 }}>✓</Text>
+                            )}
+                          </TouchableOpacity>
+                        )) || []}
+                      </ScrollView>
+                      <TouchableOpacity
+                        style={{ marginTop: 16, padding: 12, backgroundColor: '#f5f5f5', borderRadius: 8 }}
+                        onPress={() => setShowBarangayModal(false)}
+                      >
+                        <Text style={{ textAlign: 'center', fontSize: 16, color: '#666' }}>Cancel</Text>
+                      </TouchableOpacity>
                     </View>
                   </TouchableOpacity>
                 </TouchableOpacity>

@@ -343,7 +343,7 @@ export default function MyStoreScreen() {
       return 'Price per Piece';
     } else if (productCategory === 'Seeds') {
       return 'Price per Pack';
-    } else if (productCategory === 'Fertilizer') {
+    } else if (productCategory === 'Fertilizer' || productCategory === 'Rice') {
       return 'Price per Sack';
     }
     return 'Price';
@@ -626,6 +626,7 @@ export default function MyStoreScreen() {
                     <Picker.Item label="Fertilizer" value="Fertilizer" />
                     <Picker.Item label="Farming tools" value="Farming tools" />
                     <Picker.Item label="Fruits" value="Fruits" />
+                    <Picker.Item label="Rice" value="Rice" />
                   </Picker>
                 </View>
 
@@ -766,6 +767,7 @@ export default function MyStoreScreen() {
                     <Picker.Item label="Fertilizer" value="Fertilizer" />
                     <Picker.Item label="Sapling" value="Sapling" />
                     <Picker.Item label="Farming tools" value="Farming tools" />
+                    <Picker.Item label="Rice" value="Rice" />
                   </Picker>
                 </View>
                 <Text style={styles.inputLabel}>{getPriceLabel()}</Text>

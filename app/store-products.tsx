@@ -254,11 +254,11 @@ export default function StoreProductsScreen() {
 
       // Check if item already exists in cart
       const { data: existingItem, error: checkError } = await supabase
-        .from('cart')
+        .from('add_to_cart')
         .select('id, quantity')
-        .eq('user_email', currentUser.email)
         .eq('product_id', selectedProduct.id)
-        .maybeSingle();
+        .eq('user_id', currentUser.id)
+        .single();
 
       if (checkError && checkError.code !== 'PGRST116') {
         showAlert('Error', 'Failed to check cart');
@@ -266,16 +266,12 @@ export default function StoreProductsScreen() {
       }
 
       if (existingItem) {
-        const newQuantity = parseInt(existingItem.quantity) + quantity;
-        
-        if (newQuantity > productQuantity) {
-          showAlert('Insufficient Stock', `Only ${productQuantity} items available`);
-          return;
-        }
-
+        // Update quantity if item already exists
         const { error: updateError } = await supabase
-          .from('cart')
-          .update({ quantity: newQuantity })
+          .from('add_to_cart')
+          .update({ 
+            quantity: existingItem.quantity + quantity
+          })
           .eq('id', existingItem.id);
 
         if (updateError) {
@@ -285,22 +281,24 @@ export default function StoreProductsScreen() {
 
         setCartSuccessMessage(`${selectedProduct.name} quantity updated in cart!`);
       } else {
+        // Add new item to cart
         const { error: insertError } = await supabase
-          .from('cart')
-          .insert([{
-            user_email: currentUser.email,
+          .from('add_to_cart')
+          .insert({
             product_id: selectedProduct.id,
             name: selectedProduct.name,
             price: selectedProduct.price,
-            quantity: quantity,
-            category: selectedProduct.category,
-            description: selectedProduct.description,
-            discount: selectedProduct.discount,
-            image_url: selectedProduct.image_url
-          }]);
+            category: selectedProduct.category || null,
+            description: selectedProduct.description || null,
+            discount: selectedProduct.discount || null,
+            image_url: selectedProduct.image_url || null,
+            user_email: currentUser.email || null,
+            user_id: currentUser.id,
+            quantity: quantity
+          });
 
         if (insertError) {
-          showAlert('Error', 'Failed to add to cart');
+          showAlert('Error', 'Failed to add product to cart');
           return;
         }
 
@@ -793,17 +791,40 @@ export default function StoreProductsScreen() {
       </Modal>
 
       {/* Cart Success Modal */}
-      {showCartSuccessModal && (
-        <Animated.View 
-          style={[
-            styles.cartSuccessModal,
-            { opacity: cartSuccessFadeAnim }
-          ]}
+      <Modal
+        visible={showCartSuccessModal}
+        transparent={true}
+        animationType="none"
+        statusBarTranslucent={true}
+        onRequestClose={() => setShowCartSuccessModal(false)}
+      >
+        <TouchableOpacity 
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => {
+            setShowCartSuccessModal(false);
+            cartSuccessFadeAnim.setValue(0);
+          }}
         >
-          <FontAwesome5 name="check-circle" size={24} color="#4CAF50" />
-          <Text style={styles.cartSuccessText}>{cartSuccessMessage}</Text>
-        </Animated.View>
-      )}
+          <Animated.View 
+            style={[styles.cartSuccessModal, { opacity: cartSuccessFadeAnim }]}
+            onStartShouldSetResponder={() => true}
+            onTouchEnd={(e) => e.stopPropagation()}
+          >
+            <View style={styles.successIconContainer}>
+              <FontAwesome5 
+                name={cartSuccessMessage.includes('Failed') || cartSuccessMessage.includes('Error') || cartSuccessMessage.includes('Please') ? "exclamation-circle" : "check-circle"} 
+                size={48} 
+                color={cartSuccessMessage.includes('Failed') || cartSuccessMessage.includes('Error') || cartSuccessMessage.includes('Please') ? "#FF9800" : "#4CAF50"} 
+              />
+            </View>
+            <Text style={styles.successTitle}>
+              {cartSuccessMessage.includes('Failed') || cartSuccessMessage.includes('Error') || cartSuccessMessage.includes('Please') ? 'Notice' : 'Success!'}
+            </Text>
+            <Text style={styles.cartSuccessMessage}>{cartSuccessMessage}</Text>
+          </Animated.View>
+        </TouchableOpacity>
+      </Modal>
 
       {/* Custom Alert Modal */}
       <Modal
@@ -1180,30 +1201,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
-  cartSuccessModal: {
-    position: 'absolute',
-    top: 100,
-    left: 20,
-    right: 20,
-    backgroundColor: '#fff',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
-    zIndex: 1000,
-  },
-  cartSuccessText: {
-    fontSize: 16,
-    color: '#333',
-    marginLeft: 12,
-    flex: 1,
-  },
   // Reviews styles (copied to match category)
   reviewsSection: {
     backgroundColor: '#fff',
@@ -1367,6 +1364,50 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 6,
     backgroundColor: '#4CAF50',
+  },
+  // Modal and Cart Success Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cartSuccessModal: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 24,
+    width: 320,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+  successIconContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#E8F5E9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  successTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  cartSuccessMessage: {
+    fontSize: 15,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 22,
   },
 });
 

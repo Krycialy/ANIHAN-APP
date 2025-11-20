@@ -2,7 +2,7 @@
   "expo": {
     "name": "anihanv2",
     "slug": "anihanv2",
-    "owner": "daijiigop",
+    "owner": "krycialy",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/logoicon.jpg",
@@ -79,7 +79,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "b4707d81-b27b-49aa-ba53-4f421b03a3d1"
+        "projectId": "f016a612-4410-4d31-840d-86bde402f868"
       }
     }
   }

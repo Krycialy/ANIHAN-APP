@@ -258,7 +258,7 @@ export default function SellersProfileScreen() {
 
         // Count orders by status
         const counts = {
-          toPay: orders.filter(order => order.status === 'pending' && order.payment_method === 'cod').length,
+          toPay: orders.filter(order => order.status === 'pending').length,
           toReceive: orders.filter(order => order.status === 'shipped').length,
           toReview: toReviewCount,
           returnRefund: returnRequests ? returnRequests.length : 0,

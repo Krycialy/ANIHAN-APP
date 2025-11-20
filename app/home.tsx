@@ -142,6 +142,7 @@ export default function HomeScreen() {
     { id: '4', name: 'Fertilizer', icon: 'flask', iconColor: '#8BC34A' },
     { id: '5', name: 'Farming', icon: 'tools', iconColor: '#607D8B' },
     { id: '6', name: 'Fruits', icon: 'apple-alt', iconColor: '#E91E63' },
+    { id: '7', name: 'Rice', icon: 'leaf', iconColor: '#D4AF37' },
   ];
 
   const getProductsByCategory = (category: string) => {
@@ -560,6 +561,9 @@ export default function HomeScreen() {
       let nearbyStoreIds: string[] = [];
       
       if (userLocation && stores.length > 0) {
+        console.log('Debug - User location:', userLocation);
+        console.log('Debug - Total stores:', stores.length);
+        
         nearbyStoreIds = stores
           .filter(store => {
             if (!store.latitude || !store.longitude) return false;
@@ -569,9 +573,15 @@ export default function HomeScreen() {
               parseFloat(store.latitude),
               parseFloat(store.longitude)
             );
-            return distance <= 10; // Within 10km
+            const isNearby = distance <= 10;
+            console.log(`Debug - Store ${store.store_name} (${store.id}) at distance ${distance.toFixed(2)}km, nearby: ${isNearby}`);
+            return isNearby; // Within 10km
           })
           .map(store => store.id);
+          
+        console.log('Debug - Nearby stores found:', nearbyStoreIds.length);
+      } else {
+        console.log('Debug - No user location or no stores available');
       }
 
       // If no nearby stores or no location, get all products
@@ -592,12 +602,20 @@ export default function HomeScreen() {
       }
 
       if (allProducts && allProducts.length > 0) {
+        console.log('Debug - Total products fetched:', allProducts.length);
+        console.log('Debug - Current user ID:', userId);
+        console.log('Debug - Nearby store IDs:', nearbyStoreIds);
+        
         // Filter out products that belong to the current user
         const filteredProducts = allProducts.filter(product => {
           // Get the store owner's user_id for this product
           const store = stores.find(s => s.id === product.store_id);
+          const isOwnStore = store && store.user_id === userId;
+          console.log(`Debug - Product "${product.name}" from store ${product.store_id}, owned by user ${store?.user_id}, is own store: ${isOwnStore}`);
           return store && store.user_id !== userId;
         });
+        
+        console.log('Debug - Products after filtering out own stores:', filteredProducts.length);
         
         // Get product ratings
         const productsWithRatings = await Promise.all(
@@ -710,17 +728,53 @@ export default function HomeScreen() {
           })
         );
 
-        // Filter products with ratings (only products that have been reviewed)
-        const productsWithActualRatings = productsWithRatings.filter(p => p.rating !== undefined && p.rating > 0);
+        // For proximity-based recommendations, use ALL products (don't filter by ratings first)
+        // Only use rating filtering as fallback when no location is available
         
-        // If no products with ratings, use all products
-        const productsToShow = productsWithActualRatings.length > 0 ? productsWithActualRatings : productsWithRatings;
+        console.log('Debug - All products before rating filter:', productsWithRatings.length);
+        productsWithRatings.forEach(p => console.log(`Product "${p.name}" has rating: ${p.rating}`));
         
-        // Sort by rating (highest first) for recommendations - only show high-rated products
-        const sortedByRating = [...productsToShow].sort((a, b) => (b.rating || 0) - (a.rating || 0));
-        
-        // Get top-rated products for "Recommended Products" section
-        setRecommendedProducts(sortedByRating.slice(0, 6));
+        // Sort by distance for nearby products, fallback to rating if no location-based filtering was applied
+        if (nearbyStoreIds.length > 0 && userLocation) {
+          console.log('Debug - Using proximity-based recommendations (NO rating filter)');
+          // Use ALL products from nearby stores, regardless of ratings - distance is priority!
+          const allNearbyProducts = productsWithRatings; // Use all products, don't filter by ratings
+          
+          const sortedByDistance = [...allNearbyProducts].sort((a, b) => {
+            const storeA = stores.find(s => s.id === a.store_id);
+            const storeB = stores.find(s => s.id === b.store_id);
+            
+            if (!storeA?.latitude || !storeA?.longitude) return 1;
+            if (!storeB?.latitude || !storeB?.longitude) return -1;
+            
+            const distanceA = calculateDistance(
+              userLocation.latitude,
+              userLocation.longitude,
+              parseFloat(storeA.latitude),
+              parseFloat(storeA.longitude)
+            );
+            const distanceB = calculateDistance(
+              userLocation.latitude,
+              userLocation.longitude,
+              parseFloat(storeB.latitude),
+              parseFloat(storeB.longitude)
+            );
+            
+            console.log(`Debug - Distance comparison: ${a.name} (${distanceA.toFixed(2)}km) vs ${b.name} (${distanceB.toFixed(2)}km)`);
+            
+            // PURE distance-based sorting - closest products first, ratings are secondary
+            return distanceA - distanceB;
+          });
+          console.log('Debug - Recommended products after distance sorting:', sortedByDistance.map(p => `${p.name} (distance from nearest store)`));
+          setRecommendedProducts(sortedByDistance.slice(0, 6));
+        } else {
+          console.log('Debug - Using rating-based fallback recommendations');
+          // No location or no nearby stores - fallback to highest rated products
+          const productsWithActualRatings = productsWithRatings.filter(p => p.rating !== undefined && p.rating > 0);
+          const productsToShow = productsWithActualRatings.length > 0 ? productsWithActualRatings : productsWithRatings;
+          const sortedByRating = [...productsToShow].sort((a, b) => (b.rating || 0) - (a.rating || 0));
+          setRecommendedProducts(sortedByRating.slice(0, 6));
+        }
         
         // You May Also Like: use random products from the entire catalog (NOT location-limited)
         const { data: allForSimilar } = await supabase

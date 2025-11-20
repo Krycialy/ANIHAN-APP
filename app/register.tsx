@@ -802,7 +802,7 @@ export default function RegisterScreen() {
         >
           <FontAwesome name="upload" size={20} color="#4CAF50" />
           <Text style={styles.uploadButtonText}>
-            {indigencyCertificateUri ? 'Change Certificate' : 'Upload Here'}
+            {indigencyCertificateUri ? 'Change ID' : 'Upload Here'}
           </Text>
         </TouchableOpacity>
         
@@ -823,7 +823,7 @@ export default function RegisterScreen() {
         
         {uploadingImage && (
           <View style={styles.uploadingContainer}>
-            <Text style={styles.uploadingText}>Processing certificate...</Text>
+            <Text style={styles.uploadingText}>Processing ID...</Text>
           </View>
         )}
       </View>

@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { BackHandler, FlatList, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { BackHandler, FlatList, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { decryptText } from '../lib/encryptionUtils';
@@ -117,13 +117,12 @@ export default function OrdersToPayScreen() {
 
       const currentUser = JSON.parse(currentUserString);
 
-      // Get user's orders that need payment (pending orders with COD payment method)
+      // Get user's orders that need payment (all pending orders)
       const { data: ordersData, error: ordersError } = await supabase
         .from('orders')
         .select('*')
         .eq('user_id', currentUser.id)
         .eq('status', 'pending')
-        .eq('payment_method', 'cod')
         .order('created_at', { ascending: false });
 
       if (ordersError) {
@@ -396,8 +395,20 @@ export default function OrdersToPayScreen() {
       </View>
 
       <View style={styles.paymentMethodContainer}>
-        <FontAwesome5 name="money-bill-wave" size={12} color="#666" style={{ marginRight: 4 }} />
-        <Text style={styles.paymentMethodText}>Cash on Delivery</Text>
+        <FontAwesome5 
+          name={item.payment_method === 'cod' ? 'money-bill-wave' : 
+                item.payment_method === 'pickup' ? 'hand-paper' : 
+                'credit-card'} 
+          size={12} 
+          color="#666" 
+          style={{ marginRight: 4 }} 
+        />
+        <Text style={styles.paymentMethodText}>
+          {item.payment_method === 'cod' ? 'Cash on Delivery' :
+           item.payment_method === 'pickup' ? 'Pickup' :
+           item.payment_method === 'emoney' ? 'E-Money' :
+           item.payment_method}
+        </Text>
       </View>
 
       {/* Voucher Information */}
@@ -414,6 +425,28 @@ export default function OrdersToPayScreen() {
           <FontAwesome5 name="comment" size={12} color="#4CAF50" style={{ marginRight: 6 }} />
           <Text style={styles.messageLabel}>Message: </Text>
           <Text style={styles.messageText}>{decryptText(item.message)}</Text>
+        </View>
+      )}
+
+      {/* E-Money Payment Image */}
+      {item.payment_method === 'emoney' && item.image && (
+        <View style={styles.paymentImageContainer}>
+          <FontAwesome5 name="image" size={12} color="#2196F3" style={{ marginRight: 6 }} />
+          <Text style={styles.paymentImageLabel}>Payment Receipt:</Text>
+          <TouchableOpacity
+            style={styles.paymentImageTouchable}
+            onPress={() => {
+              // You can add modal functionality here to view full image
+              console.log('View payment image:', item.image);
+            }}
+          >
+            <Image 
+              source={{ uri: item.image }} 
+              style={styles.paymentImage}
+              resizeMode="cover"
+            />
+            <FontAwesome5 name="expand" size={12} color="#fff" style={styles.expandIcon} />
+          </TouchableOpacity>
         </View>
       )}
 
@@ -958,6 +991,41 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#2E7D32',
     flex: 1,
+  },
+  paymentImageContainer: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    backgroundColor: '#E3F2FD',
+    borderRadius: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#2196F3',
+  },
+  paymentImageLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1565C0',
+    marginBottom: 8,
+  },
+  paymentImageTouchable: {
+    position: 'relative',
+    alignSelf: 'flex-start',
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  paymentImage: {
+    width: 120,
+    height: 120,
+    borderRadius: 8,
+  },
+  expandIcon: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    padding: 4,
+    borderRadius: 12,
   },
   deliveryPersonContainer: {
     backgroundColor: '#f8f9fa',

@@ -230,7 +230,7 @@ export default function ManageProductsScreen() {
 
         // Count orders by status
         const counts = {
-          toPay: orders.filter(order => order.status === 'pending' && order.payment_method === 'cod').length,
+          toPay: orders.filter(order => order.status === 'pending').length,
           toReceive: orders.filter(order => order.status === 'shipped').length,
           toReview: toReviewCount,
           returnRefund: returnRequests ? returnRequests.length : 0,
@@ -474,7 +474,7 @@ export default function ManageProductsScreen() {
           return store && store.user_id !== userData?.id;
         });
 
-        // Get ratings for each product by checking order_items -> orders -> reviews
+        // Get product ratings
         const productsWithRatings = await Promise.all(
           filteredProducts.map(async (product) => {
             try {
@@ -489,45 +489,63 @@ export default function ManageProductsScreen() {
                 storeName = storeData?.store_name || '';
               }
               
-              // Get reviews for this product through order_items
-              const { data: reviewData, error: reviewError } = await supabase
+              // Get all order items for this product
+              const { data: orderItems, error: orderItemsError } = await supabase
                 .from('order_items')
-                .select(`
-                  orders!inner(
-                    reviews(rating)
-                  )
-                `)
+                .select('order_id')
                 .eq('product_id', product.id);
 
-              let allRatings: number[] = [];
-              
-              if (!reviewError && reviewData) {
-                reviewData.forEach((orderItem: any) => {
-                  if (orderItem.orders && orderItem.orders.reviews) {
-                    orderItem.orders.reviews.forEach((review: any) => {
-                      if (review.rating) {
-                        allRatings.push(review.rating);
-                      }
-                    });
-                  }
-                });
+              if (orderItemsError || !orderItems || orderItems.length === 0) {
+                return {
+                  id: product.id,
+                  name: product.name,
+                  price: product.price,
+                  image: product.image_url,
+                  description: product.description,
+                  category: product.category,
+                  rating: undefined,
+                  reviewCount: 0,
+                  isFavorite: false,
+                  store_name: storeName,
+                  store_id: product.store_id
+                };
               }
 
-              // Calculate average rating
-              const averageRating = allRatings.length > 0 
-                ? allRatings.reduce((sum, rating) => sum + rating, 0) / allRatings.length
-                : undefined; // No rating if no reviews
+              // Get unique order IDs
+              const orderIds = [...new Set(orderItems.map((item: any) => item.order_id))];
+
+              // Get reviews for these orders
+              const { data: reviewsData, error: reviewsError } = await supabase
+                .from('reviews')
+                .select('rating')
+                .in('order_id', orderIds);
+
+              let averageRating = undefined;
+              let reviewCount = 0;
+
+              if (!reviewsError && reviewsData && reviewsData.length > 0) {
+                const ratings = reviewsData
+                  .filter((review: any) => review.rating)
+                  .map((review: any) => review.rating);
+                
+                if (ratings.length > 0) {
+                  averageRating = ratings.reduce((sum: number, rating: number) => sum + rating, 0) / ratings.length;
+                  reviewCount = ratings.length;
+                }
+              }
 
               return {
                 id: product.id,
                 name: product.name,
                 price: product.price,
-                image_url: product.image_url,
+                image: product.image_url,
                 description: product.description,
                 category: product.category,
                 rating: averageRating,
-                reviewCount: allRatings.length,
-                store_name: storeName
+                reviewCount: reviewCount,
+                isFavorite: false,
+                store_name: storeName,
+                store_id: product.store_id
               };
             } catch (err) {
               // Try to get store name even if reviews fail
@@ -544,20 +562,66 @@ export default function ManageProductsScreen() {
                 id: product.id,
                 name: product.name,
                 price: product.price,
-                image_url: product.image_url,
+                image: product.image_url,
                 description: product.description,
                 category: product.category,
                 rating: undefined,
                 reviewCount: 0,
-                store_name: storeName
+                isFavorite: false,
+                store_name: storeName,
+                store_id: product.store_id
               };
             }
           })
         );
 
-        // Recommended Products: Show any products within 10km (shuffled randomly)
-        const shuffledNearbyProducts = [...productsWithRatings].sort(() => 0.5 - Math.random());
-        setRecommendedProducts(shuffledNearbyProducts.slice(0, 6));
+        // For proximity-based recommendations, use ALL products (don't filter by ratings first)
+        // Only use rating filtering as fallback when no location is available
+        
+        console.log('Debug - All products before rating filter:', productsWithRatings.length);
+        productsWithRatings.forEach(p => console.log(`Product "${p.name}" has rating: ${p.rating}`));
+        
+        // Sort by distance for nearby products, fallback to rating if no location-based filtering was applied
+        if (nearbyStoreIds.length > 0 && userLocation) {
+          console.log('Debug - Using proximity-based recommendations (NO rating filter)');
+          // Use ALL products from nearby stores, regardless of ratings - distance is priority!
+          const allNearbyProducts = productsWithRatings; // Use all products, don't filter by ratings
+          
+          const sortedByDistance = [...allNearbyProducts].sort((a, b) => {
+            const storeA = stores.find(s => s.id === a.store_id);
+            const storeB = stores.find(s => s.id === b.store_id);
+            
+            if (!storeA?.latitude || !storeA?.longitude) return 1;
+            if (!storeB?.latitude || !storeB?.longitude) return -1;
+            
+            const distanceA = calculateDistance(
+              userLocation.latitude,
+              userLocation.longitude,
+              parseFloat(storeA.latitude),
+              parseFloat(storeA.longitude)
+            );
+            const distanceB = calculateDistance(
+              userLocation.latitude,
+              userLocation.longitude,
+              parseFloat(storeB.latitude),
+              parseFloat(storeB.longitude)
+            );
+            
+            console.log(`Debug - Distance comparison: ${a.name} (${distanceA.toFixed(2)}km) vs ${b.name} (${distanceB.toFixed(2)}km)`);
+            
+            // PURE distance-based sorting - closest products first, ratings are secondary
+            return distanceA - distanceB;
+          });
+          console.log('Debug - Recommended products after distance sorting:', sortedByDistance.map(p => `${p.name} (distance from nearest store)`));
+          setRecommendedProducts(sortedByDistance.slice(0, 6));
+        } else {
+          console.log('Debug - Using rating-based fallback recommendations');
+          // No location or no nearby stores - fallback to highest rated products
+          const productsWithActualRatings = productsWithRatings.filter(p => p.rating !== undefined && p.rating > 0);
+          const productsToShow = productsWithActualRatings.length > 0 ? productsWithActualRatings : productsWithRatings;
+          const sortedByRating = [...productsToShow].sort((a, b) => (b.rating || 0) - (a.rating || 0));
+          setRecommendedProducts(sortedByRating.slice(0, 6));
+        }
         
         // You May Also Like: Use random products from anywhere (NOT location-limited)
         const { data: allForSimilar } = await supabase
@@ -597,9 +661,11 @@ export default function ManageProductsScreen() {
               };
             })
           );
+          // Shuffle for random "You May Also Like" products
           const shuffledAllProducts = mappedSimilar.sort(() => 0.5 - Math.random());
           setSimilarProducts(shuffledAllProducts.slice(0, 6));
         } else {
+          // Fallback to shuffled nearby products
           const shuffledAllProducts = [...productsWithRatings].sort(() => 0.5 - Math.random());
           setSimilarProducts(shuffledAllProducts.slice(0, 6));
         }
