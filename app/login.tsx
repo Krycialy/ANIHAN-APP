@@ -106,11 +106,14 @@ export default function LoginScreen() {
     const phoneRegex63 = /^\+639\d{9}$/;
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     
-    const isPhoneNumber = phoneRegex09.test(emailOrPhone) || phoneRegex63.test(emailOrPhone);
+    // Remove spaces and dashes from phone number input for validation
+    const cleanedInput = emailOrPhone.replace(/[\s-]/g, '');
+    
+    const isPhoneNumber = phoneRegex09.test(cleanedInput) || phoneRegex63.test(cleanedInput);
     const isEmail = emailRegex.test(emailOrPhone);
     
     if (!isPhoneNumber && !isEmail) {
-      showError('Error', 'Please enter a valid email address or phone number');
+      showError('Error', 'Please enter a valid email address or phone number (09xxxxxxxxx or +639xxxxxxxxx format)');
       return false;
     }
 
@@ -126,19 +129,42 @@ export default function LoginScreen() {
       // Determine if the input is a phone number or email
       const phoneRegex09 = /^09\d{9}$/;
       const phoneRegex63 = /^\+639\d{9}$/;
-      let phoneNumber = emailOrPhone.trim();
+      
+      // Remove spaces and dashes from input
+      const cleanedInput = emailOrPhone.replace(/[\s-]/g, '').trim();
+      let phoneNumber = cleanedInput;
       
       // Convert 09 format to +639 format
       if (phoneRegex09.test(phoneNumber)) {
         phoneNumber = '+63' + phoneNumber.substring(1); // Remove leading 0 and add +63
       }
       
-      const isPhoneNumber = phoneRegex09.test(emailOrPhone.trim()) || phoneRegex63.test(emailOrPhone.trim());
+      const isPhoneNumber = phoneRegex09.test(cleanedInput) || phoneRegex63.test(cleanedInput);
+      
+      console.log('Login Debug:', {
+        originalInput: emailOrPhone.trim(),
+        cleanedInput: cleanedInput,
+        convertedPhone: phoneNumber,
+        isPhoneNumber: isPhoneNumber,
+        regex09Match: phoneRegex09.test(cleanedInput),
+        regex63Match: phoneRegex63.test(cleanedInput)
+      });
       
       // Query the user based on whether it's email or phone
       let userData, userError;
       
       if (isPhoneNumber) {
+        console.log('Querying with phone number:', phoneNumber);
+        
+        // First, let's see what phone numbers exist in the database for debugging
+        const { data: allPhones, error: allPhonesError } = await supabase
+          .from('users')
+          .select('phone_number')
+          .not('phone_number', 'is', null)
+          .limit(5);
+        
+        console.log('Sample phone numbers in database:', allPhones?.map(u => u.phone_number));
+        
         const { data, error } = await supabase
           .from('users')
           .select('*')
@@ -146,7 +172,39 @@ export default function LoginScreen() {
           .maybeSingle();
         userData = data;
         userError = error;
+        console.log('Phone query result:', { userData: !!userData, userError });
+        
+        // If no exact match, let's try different variations
+        if (!userData && !userError) {
+          console.log('Trying alternative phone number formats...');
+          
+          // Try with the original 09 format
+          const { data: alt1, error: err1 } = await supabase
+            .from('users')
+            .select('*')
+            .eq('phone_number', cleanedInput)
+            .maybeSingle();
+          
+          if (alt1) {
+            console.log('Found user with 09 format:', cleanedInput);
+            userData = alt1;
+            userError = err1;
+          } else {
+            // Try to find any phone number containing the digits
+            const phoneDigits = phoneNumber.replace(/[^0-9]/g, '');
+            console.log('Searching for phone digits:', phoneDigits);
+            
+            const { data: searchResults, error: searchError } = await supabase
+              .from('users')
+              .select('phone_number, full_name')
+              .like('phone_number', `%${phoneDigits.slice(-9)}%`)
+              .limit(3);
+            
+            console.log('Similar phone numbers found:', searchResults);
+          }
+        }
       } else {
+        console.log('Querying with email:', emailOrPhone.trim());
         const { data, error } = await supabase
           .from('users')
           .select('*')
@@ -154,6 +212,7 @@ export default function LoginScreen() {
           .maybeSingle();
         userData = data;
         userError = error;
+        console.log('Email query result:', { userData: !!userData, userError });
       }
 
       
