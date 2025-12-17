@@ -5,17 +5,17 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-    BackHandler,
-    FlatList,
-    Image,
-    Modal,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  BackHandler,
+  FlatList,
+  Image,
+  Modal,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -285,6 +285,7 @@ export default function OrdersToReviewScreen() {
         });
 
       if (error) {
+        setSubmittingReview(false);
         showAlert('Error', 'Failed to submit review');
         return;
       }
@@ -292,11 +293,13 @@ export default function OrdersToReviewScreen() {
       // Add the order to existing reviews set
       setExistingReviews(prev => new Set([...prev, reviewData.orderId]));
 
-      showAlert('Success', 'Review submitted successfully!', () => {
-        setShowReviewForm(false);
-        setSelectedOrder(null);
-        loadOrdersToReview(); // Refresh the list
-      });
+      // Close the review form and refresh immediately
+      setShowReviewForm(false);
+      setSelectedOrder(null);
+      await loadOrdersToReview(); // Refresh the list
+      
+      // Show success modal after closing the form
+      showAlert('Success', 'Review submitted successfully!');
 
     } catch (error) {
       showAlert('Error', 'An error occurred while submitting review');

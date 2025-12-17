@@ -4,17 +4,17 @@ import { useNavigation } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-    FlatList,
-    Image,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  FlatList,
+  Image,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
@@ -363,7 +363,7 @@ export default function ManageReturnRequestsScreen() {
 
       {item.admin_notes && (
         <View style={styles.notesContainer}>
-          <Text style={styles.notesLabel}>Admin Notes:</Text>
+          <Text style={styles.notesLabel}>Farmer Notes:</Text>
           <Text style={styles.notesText}>{item.admin_notes}</Text>
         </View>
       )}
@@ -513,7 +513,7 @@ export default function ManageReturnRequestsScreen() {
                     Reason: {selectedRequest.reason}
                   </Text>
 
-                  <Text style={styles.notesLabel}>Admin Notes (Optional):</Text>
+                  <Text style={styles.notesLabel}>Farmer Notes (Optional):</Text>
                   <TextInput
                     style={styles.notesInput}
                     placeholder="Add notes about your decision..."

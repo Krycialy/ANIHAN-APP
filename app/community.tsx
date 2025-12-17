@@ -1046,7 +1046,7 @@ export default function CommunityScreen() {
       </View>
       
       <ScrollView 
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingBottom: 100 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

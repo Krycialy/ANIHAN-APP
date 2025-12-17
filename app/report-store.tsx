@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useNavigation } from '@react-navigation/native';
+import { readAsStringAsync } from 'expo-file-system/legacy';
+import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Image, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import BottomNavigation from '../components/BottomNavigation';
 import { supabase } from '../lib/supabase';
@@ -17,6 +19,8 @@ export default function ReportStore() {
   const [violationDate, setViolationDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [proofImage, setProofImage] = useState<string | null>(null);
+  const [proofImageBase64, setProofImageBase64] = useState<string | null>(null);
 
   // Alert modal states
   const [showAlertModal, setShowAlertModal] = useState(false);
@@ -60,6 +64,51 @@ export default function ReportStore() {
     });
   };
 
+  const pickImage = async () => {
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      
+      if (status !== 'granted') {
+        showAlert('Permission Required', 'Please grant permission to access your photo library.');
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.5, // Reduced quality to keep base64 size manageable
+      });
+
+      if (!result.canceled && result.assets[0]) {
+        const imageUri = result.assets[0].uri;
+        setProofImage(imageUri);
+        
+        // Convert to base64
+        try {
+          const base64 = await readAsStringAsync(imageUri, {
+            encoding: 'base64',
+          });
+          
+          // Get file extension for proper mime type
+          const fileExt = imageUri.split('.').pop()?.toLowerCase() || 'jpg';
+          const mimeType = fileExt === 'png' ? 'image/png' : 'image/jpeg';
+          
+          // Store with data URI prefix for proper display
+          const base64WithPrefix = `data:${mimeType};base64,${base64}`;
+          setProofImageBase64(base64WithPrefix);
+        } catch (error) {
+          console.error('Error converting to base64:', error);
+          showAlert('Error', 'Failed to process image. Please try again.');
+          setProofImage(null);
+        }
+      }
+    } catch (error) {
+      console.error('Error picking image:', error);
+      showAlert('Error', 'Failed to pick image. Please try again.');
+    }
+  };
+
   const handleSubmitReport = async () => {
     if (!reportText.trim()) {
       showAlert('Error', 'Please describe the issue you want to report.');
@@ -68,6 +117,11 @@ export default function ReportStore() {
 
     if (!violationDate) {
       showAlert('Error', 'Please select the date of violation.');
+      return;
+    }
+
+    if (!proofImage) {
+      showAlert('Error', 'Please upload proof image of the violation.');
       return;
     }
 
@@ -150,7 +204,8 @@ export default function ReportStore() {
         date: formattedDate,
         reported_at: new Date().toISOString(),
         status: 'pending',
-        reporter_user_id: reporterUserId // Add reporter's user ID
+        reporter_user_id: reporterUserId, // Add reporter's user ID
+        proof_image: proofImageBase64 // Store base64 image directly
       };
 
       
@@ -228,6 +283,36 @@ export default function ReportStore() {
             numberOfLines={6}
             textAlignVertical="top"
           />
+        </View>
+
+        <View style={styles.formSection}>
+          <Text style={styles.label}>Proof Image *</Text>
+          <Text style={styles.helpText}>
+            Please upload an image as proof of the violation or issue.
+          </Text>
+          
+          {proofImage ? (
+            <View style={styles.imagePreviewContainer}>
+              <Image 
+                source={{ uri: proofImage }} 
+                style={styles.imagePreview}
+                resizeMode="cover"
+              />
+              <TouchableOpacity 
+                style={styles.changeImageButton}
+                onPress={pickImage}
+              >
+                <Text style={styles.changeImageButtonText}>Change Image</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity 
+              style={styles.uploadButton}
+              onPress={pickImage}
+            >
+              <Text style={styles.uploadButtonText}>📷 Upload Proof Image</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         <TouchableOpacity 
@@ -476,7 +561,47 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: '#4CAF50',
   },
+  uploadButton: {
+    backgroundColor: '#fff',
+    borderWidth: 2,
+    borderColor: '#4CAF50',
+    borderStyle: 'dashed',
+    borderRadius: 8,
+    padding: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 100,
+  },
+  uploadButtonText: {
+    color: '#4CAF50',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  imagePreviewContainer: {
+    alignItems: 'center',
+  },
+  imagePreview: {
+    width: '100%',
+    height: 200,
+    borderRadius: 8,
+    backgroundColor: '#f0f0f0',
+  },
+  changeImageButton: {
+    marginTop: 12,
+    backgroundColor: '#4CAF50',
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+  },
+  changeImageButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
 });
+
+
+
 
 
 
